@@ -82,6 +82,21 @@ function tokenRoles(tok: string): string[] {
 }
 const canWrite = (tok: string) => tokenRoles(tok).some((r) => /^Calendars\.ReadWrite/.test(r));
 
+// On every cold start, write to the function log what Microsoft lets the app
+// do: its permission names, and whether each mailbox opens (a status code,
+// never an event). "Did the permission land?" is then answered from the logs
+// instead of by somebody clicking Approve on the live calendar to find out.
+(async () => {
+  try {
+    const tok = await graphToken();
+    const probe = async (mb: string) => (await fetch(
+      `${GRAPH}/users/${encodeURIComponent(mb)}/calendar?$select=id`,
+      { headers: { Authorization: `Bearer ${tok}` } })).status;
+    console.log("graph-check", JSON.stringify({
+      roles: tokenRoles(tok), shared: await probe(MAILBOX), erwin: await probe(ERWIN) }));
+  } catch (e) { console.log("graph-check failed", String((e as Error)?.message || e).slice(0, 200)); }
+})();
+
 // ONE PAGE IS NOT THE WINDOW. calendarView returns a page and an
 // @odata.nextLink. This function used to read the first page only ($top=250)
 // over a ~14-month window, so everything after the 250th event — most of 2027 —
