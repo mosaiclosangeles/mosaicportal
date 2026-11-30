@@ -20,6 +20,8 @@
 .gate-card label{display:block;font-size:12px;font-weight:500;color:#8a8a8a;margin:14px 0 5px}
 .gate-card input{width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid #e6e6e5;border-radius:7px;font-size:14px;font-family:inherit;letter-spacing:inherit;color:#000;background:#fff}
 .gate-card input:focus{outline:none;border-color:#b5b5b3}
+/* 16px on a phone, or an iPhone zooms the page in when the box is tapped. */
+@media(max-width:640px){.gate-card input{font-size:16px}}
 .gate-btn{width:100%;margin-top:20px;padding:10px;border:none;border-radius:8px;background:#000;color:#fff;font-size:14px;font-weight:500;font-family:inherit;letter-spacing:inherit;cursor:pointer}
 .gate-btn:disabled{opacity:.55;cursor:default}
 .gate-ghost{display:block;margin:14px auto 0;border:none;background:none;font-size:12.5px;color:#8a8a8a;cursor:pointer;font-family:inherit}
@@ -1023,13 +1025,17 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
     <div class="gate-brand"><div class="mark"></div><div class="name">Mosaic Portal</div></div>
     <h1 id="gTitle">Welcome</h1>
     <p class="gsub" id="gSub">Sign in with your Mosaic account.</p>
+    <!-- A real form, so the phone's password manager offers to save the
+         password and fills it in next time (Paola, 30 Nov). Browsers look for
+         a form with a username, a current-password and a submit button. -->
+    <form id="gForm" method="post" action="#" autocomplete="on" novalidate>
     <div id="g-email-row">
       <label for="gEmail">Email</label>
-      <input id="gEmail" type="email" autocomplete="email" placeholder="you@mosaic.org">
+      <input id="gEmail" name="username" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="you@mosaic.org">
     </div>
     <div id="g-pass-row">
       <label for="gPass">Password</label>
-      <input id="gPass" type="password" autocomplete="current-password" placeholder="••••••••">
+      <input id="gPass" name="password" type="password" autocomplete="current-password" placeholder="••••••••">
     </div>
     <div id="g-newpass-rows" style="display:none">
       <div>
@@ -1041,11 +1047,12 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
         <input id="gNewPass2" type="password" autocomplete="new-password" placeholder="Type it again">
       </div>
     </div>
-    <button id="gLoginBtn" class="gate-btn">Sign in</button>
-    <button id="gSendResetBtn" class="gate-btn" style="display:none">Email me a reset link</button>
-    <button id="gUpdatePassBtn" class="gate-btn" style="display:none">Set new password</button>
-    <button id="gForgotLink" class="gate-ghost">Forgot your password?</button>
-    <button id="gBackToSignIn" class="gate-ghost" style="display:none">← Back to sign in</button>
+    <button id="gLoginBtn" class="gate-btn" type="submit">Sign in</button>
+    <button id="gSendResetBtn" class="gate-btn" type="button" style="display:none">Email me a reset link</button>
+    <button id="gUpdatePassBtn" class="gate-btn" type="button" style="display:none">Set new password</button>
+    <button id="gForgotLink" class="gate-ghost" type="button">Forgot your password?</button>
+    <button id="gBackToSignIn" class="gate-ghost" type="button" style="display:none">← Back to sign in</button>
+    </form>
     <div id="gateNote" class="gate-note"></div>
   </div>
 </div>
@@ -5616,10 +5623,26 @@ async function gateSignIn(){
   const {error}=await sb.auth.signInWithPassword({email,password});
   btn.disabled=false;btn.textContent="Sign in";
   if(error){gateNote(error.message,"err");return;}
+  /* Hand the browser the login that just worked, so Chrome and Android offer
+     "Save password?" and fill it in next time. Safari and iPhone go by the
+     form itself. Never stored by the portal — the browser keeps it, locked
+     behind the phone's own lock. */
+  try{
+    if(window.PasswordCredential&&navigator.credentials)
+      navigator.credentials.store(new PasswordCredential({id:email,password,name:email})).catch(()=>{});
+  }catch(_){}
   enterPortal();
 }
-$g("gLoginBtn").addEventListener("click",gateSignIn);
-$g("gPass").addEventListener("keydown",e=>{if(e.key==="Enter")gateSignIn();});
+/* One way in: the form's submit, which is the Sign in button, Enter in either
+   box, and the phone's own "Go". Enter in the new-password boxes sets the new
+   password instead, because that is the form on screen then. */
+$g("gForm").addEventListener("submit",e=>{
+  e.preventDefault();
+  const vis=id=>{const b=$g(id);return b&&b.style.display!=="none";};
+  if(vis("gUpdatePassBtn"))$g("gUpdatePassBtn").click();
+  else if(vis("gSendResetBtn"))$g("gSendResetBtn").click();
+  else gateSignIn();
+});
 $g("gSendResetBtn").addEventListener("click",async()=>{
   if(!sb){gateNote("Can't reach the sign-in service — check your connection and reload the page.","err");return;}
   const email=$g("gEmail").value.trim();
