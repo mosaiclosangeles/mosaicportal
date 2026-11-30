@@ -42,5 +42,5 @@ insert into public.portal_calendar_access (email, see_erwin, can_edit, note) val
   ('hannita@mosaic.org',     true, true, 'building it (Hannita, 30 Nov)'),
   ('paola.mejia@mosaic.org', true, true, 'building it (Hannita, 30 Nov)')
 on conflict (email) do nothing;
--- Aaron is on Hannita's list but has no clear Mosaic login yet: add his row
--- once we know which address he signs in with.
+-- Aaron McManus was added on 30 Nov, directly in the database: he signs in
+-- with a personal address, which is kept out of this repo on purpose.
