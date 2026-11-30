@@ -332,10 +332,14 @@ Carlos. It is the portal's own calendar with more on it, not a new one
   the page (what to show) and the function (what to read or write). Private
   entries come back as "Private" with nothing else. Never gate it on
   `profiles.role`: a Portal admin is not automatically in this group.
-- **Strategic colours** (`STRAT`, `strategicKey()`): approved indigo, proposed
-  amber and dashed, NYC blue, other campuses green, Erwin magenta; Staff and
-  Facilities keep theirs. "By row" puts Loyda's three-row colours back. LA's
-  colour is still Hannita's to pick.
+- **Strategic colours: one question each** (`STRAT`, `strategicKey()`;
+  Hannita and Paola, 30 Nov: "what's the approved colour?"). **Colour is where
+  it is or whose calendar**: LA & church-wide purple (a stand-in until Hannita
+  picks), NYC blue, other campuses & overseas green, Erwin's calendar gold,
+  Staff grey, Facilities red. **Shape is decided or not**: solid is approved,
+  a dashed outline (and its "?") is proposed, in its own colour. The first
+  version made colour mean decision, campus and calendar at once, so no key
+  could say what a colour meant. "By row" puts Loyda's three-row colours back.
 - **Quarter** is a third view (Month and List are Hannita's 10 Sep pair). It
   opens on the coming quarter and splits it into Needs approval / Approved.
 - **The function's source of record is `supabase/functions/calendar-events`**
@@ -365,7 +369,7 @@ Carlos. It is the portal's own calendar with more on it, not a new one
     `BOARD_PHASES`, copied verbatim). The board renamed them on 23 Nov; rename
     them there and they must be renamed here.
   - **Board campus "Global" is church-wide** (`CHURCHWIDE`), not a campus.
-  - **Erwin's colour is charcoal** (`--erwin`): magenta read as Facilities' red.
+  - **Erwin's colour is gold** (`--erwin`): magenta read as Facilities' red.
   - **The last calendar load is kept on the device** (`cal-cache-v1:<user>`,
     seven days, cleared on sign-out) and drawn at once, marked "Updating…".
   - **"Keep me signed in on this device"** on sign-in (`portal-remember`):

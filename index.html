@@ -196,7 +196,7 @@ html.dark{
   --red-t:#3a1f21;       --red-d:#ee9ca1;
   --slate-t:#272b2e;     --slate-d:#c3cbd0;
   --neutral-t:#2a2a27;   --neutral-d:#cfcfc8;
-  --erwin:#cfcfca; --erwin-t:#30302e; --erwin-d:#ececea; --erwin-s:#5d5d59;
+  --erwin:#e0a83c; --erwin-t:#3a2e17; --erwin-d:#f2cc85; --erwin-s:#946510;
 }
 html.dark .aff.on .affbox{background:var(--session-s);border-color:var(--session-s)}
 html.dark .chip{background:transparent;border-color:var(--hairline);color:var(--text2)}
@@ -400,12 +400,10 @@ html.dark .pa-name{color:var(--text)}
   --session-s:#2f8a70;   --amber-s:#b8791b; --magenta-s:#a63a72;
   --indigo-s:#4f4ec4;    --lime-s:#6f8a2f;  --red-s:#a63238;
   --slate-s:#5f6a70;     --neutral-s:#6e6e67;
-  /* Erwin's own calendar: charcoal. It was magenta, and next to Facilities'
-     red the two read as one (Hannita, 30 Nov: "the facility's colour and
-     Irwin's calendar are really similar"). Every hue left is near one already
-     taken — blue is NYC, teal the other campuses, indigo Approved, amber
-     Proposed — so his is the one colour that is not a hue. */
-  --erwin:#3a3a38; --erwin-t:#ececea; --erwin-d:#1f1f1e; --erwin-s:#2b2b2a;
+  /* Erwin's own calendar: gold. Magenta read as Facilities' red (Hannita,
+     30 Nov), and once proposed dates stopped being a colour of their own the
+     warm yellow was free — far from every other colour on the calendar. */
+  --erwin:#c98a12; --erwin-t:#fbf1dc; --erwin-d:#7a520a; --erwin-s:#9a660b;
   --r-ctrl:7px; --r-btn:8px; --r-card:10px;
 }
 *{box-sizing:border-box}
@@ -578,8 +576,8 @@ html.dark .btn-new{background:#fff;color:#111}
 .calhelp{font-size:12px;color:var(--text2);margin:-8px 0 14px}
 .seg .cnt{font-weight:600;margin-left:4px;background:var(--amber);color:#fff;border-radius:8px;padding:0 6px;font-size:10.5px}
 .legend-toggle{margin-left:auto;display:inline-flex;align-items:center;gap:6px}
-.pendbox{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;background:var(--amber-t);color:var(--amber-d);
-  border:1px dashed var(--amber);border-radius:10px;padding:12px 14px;margin:14px 0 4px;font-size:13.5px;line-height:1.45}
+.pendbox{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;background:var(--fill);color:var(--text);
+  border:1.5px dashed var(--text2);border-radius:10px;padding:12px 14px;margin:14px 0 4px;font-size:13.5px;line-height:1.45}
 .pendbox>div:first-child{flex:1;min-width:200px}
 .pendbox .nf-note{flex-basis:100%;min-height:0}
 .pendbox .nf-note:empty{display:none}
@@ -726,6 +724,10 @@ html.dark .btn-approve{background:#fff;color:#111}
   border-bottom:1px solid var(--grid)}
 .legend-wrap{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:14px}
 .legend-wrap .legend{margin-top:0}
+.lshape{white-space:nowrap;display:inline-flex;gap:6px;align-items:center}
+.lpill{font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:4px;line-height:1.3}
+.lpill.solid{background:var(--text);color:var(--surface)}
+.lpill.dash{border:1.5px dashed var(--text2);color:var(--text)}
 .fpop .lkey{padding:6px 8px 4px;margin:0}
 @media(max-width:640px){
   /* Three short rows: the title and +; the views and Filter; the period
@@ -1306,35 +1308,38 @@ function laneOf(e){
   if(e.type==='erwin')return SOURCES.erwin?'erwin':null;
   return INTERNAL.test(e.title||'')?'staff':'mosaic';
 }
-/* THE STRATEGIC COLOURS — Erwin, via Hannita, 30 Nov 2026, for the 2027
-   strategic calendar: "everything scheduled in one color, all the New York
-   City dates in another color, all other and overseas dates in a different
-   color, all proposed events in another color, all of my outside work —
-   Arena, MindShift, retreats and conferences — in another." NYC is blue and
-   the other campuses green (Hannita); LA's colour is still open, so approved
-   church dates take indigo until somebody picks.
-
-   It is a second way to colour the same calendar, not a second calendar
-   (Hannita: "we're not creating something new"). Staff and Facilities keep
-   their own colours either way, because they answer a different question.
-   A proposed date is proposed first and NYC second: the decision is what this
-   view is for, so it wins the colour and the campus rides along as a tag. */
+/* THE STRATEGIC COLOURS — ONE QUESTION EACH (Hannita and Paola, 30 Nov:
+   "what's the approved colour?", "we need the colours to make sense").
+   The first version had colour answer three questions at once — decided or
+   not (amber / indigo), which campus (blue / green), whose calendar
+   (magenta, lime, red) — so an approved NYC date was blue, not "Approved
+   indigo", and no legend could say what a colour meant. Now:
+     COLOUR = where it is, or whose calendar it is. Six, far apart:
+       LA & church-wide purple · New York City blue (Hannita) ·
+       other campuses & overseas green (Hannita) · Erwin's calendar gold ·
+       Staff grey · Facilities red
+     SHAPE = decided or not: solid is approved; a dashed outline (and its
+       "?") is proposed — in its own colour, so "NYC?" is dashed blue.
+   Erwin asked for proposed dates "in another color"; they are still set
+   apart at a glance, by the outline, without hiding where they are.
+   LA's purple is a stand-in until Hannita picks one. "By row" keeps Loyda's
+   three-row colours for everybody else. */
 const STRAT={
-  approved:{label:'Approved',hue:'var(--indigo)',tint:'var(--indigo-t)',deep:'var(--indigo-d)',solid:'var(--indigo-s)'},
-  pending: {label:'Proposed',hue:'var(--amber)',tint:'var(--amber-t)',deep:'var(--amber-d)',solid:'var(--amber-s)'},
-  nyc:     {label:'New York City',hue:'var(--gathering)',tint:'var(--gathering-t)',deep:'var(--gathering-d)',solid:'var(--gathering-s)'},
-  global:  {label:'Other campuses & overseas',hue:'var(--session)',tint:'var(--session-t)',deep:'var(--session-d)',solid:'var(--session-s)'},
-  erwin:   {label:"Erwin's calendar",hue:'var(--erwin)',tint:'var(--erwin-t)',deep:'var(--erwin-d)',solid:'var(--erwin-s)'}
+  la:     {label:'LA & church-wide',hue:'var(--comms)',tint:'var(--comms-t)',deep:'var(--comms-d)',solid:'var(--comms-s)'},
+  nyc:    {label:'New York City',hue:'var(--gathering)',tint:'var(--gathering-t)',deep:'var(--gathering-d)',solid:'var(--gathering-s)'},
+  global: {label:'Other campuses & overseas',hue:'var(--session)',tint:'var(--session-t)',deep:'var(--session-d)',solid:'var(--session-s)'},
+  erwin:  {label:"Erwin's calendar",hue:'var(--erwin)',tint:'var(--erwin-t)',deep:'var(--erwin-d)',solid:'var(--erwin-s)'},
+  staff:  {label:'Staff',hue:'var(--slate)',tint:'var(--slate-t)',deep:'var(--slate-d)',solid:'var(--slate-s)'},
+  fac:    {label:'Facilities',hue:'var(--red)',tint:'var(--red-t)',deep:'var(--red-d)',solid:'var(--red-s)'}
 };
 function strategicKey(e){
   const lane=laneOf(e);
-  if(lane==='erwin')return 'erwin';
-  if(lane!=='mosaic')return null;        // Staff and Facilities keep their own
-  if(e.pending)return 'pending';
+  if(lane==='erwin'||lane==='staff'||lane==='fac')return lane;
+  if(lane!=='mosaic')return null;
   const c=campusOf(e);
   if(c==='New York City')return 'nyc';
   if(c&&c!=='Los Angeles'&&c!=='Mosaic Online')return 'global';
-  return 'approved';
+  return 'la';
 }
 /* Hue follows the row, not the item's type: the three categories are what the
    calendar is now about, so they are what the colour has to mean — unless the
@@ -2206,8 +2211,11 @@ function partDots(e){
   const seen=[];
   e.parts.forEach(x=>{const src=laneOf(x);if(src&&!seen.includes(src))seen.push(src);});
   if(seen.length<2)return '';
-  return '<span class="evdots">'+seen.map(src=>
-    '<i style="background:'+SOURCES[src].hue+'" title="'+esc(SOURCES[src].label)+'"></i>').join('')+'</span>';
+  // Each dot in the colour the key gives that part, so a dot never means
+  // something the key does not say.
+  return '<span class="evdots">'+seen.map(src=>{
+    const part=e.parts.find(x=>laneOf(x)===src), t=palOf(part);
+    return '<i style="background:'+t.hue+'" title="'+esc(t.label||SOURCES[src].label)+'"></i>';}).join('')+'</span>';
 }
 /* What a merged card knows that no single part does: the room booking's
    decision, alongside the board's owner and phase. This is the "facilities
@@ -2926,7 +2934,7 @@ function filterPanel(){
   return '<div class="fpop" id="fPop">'+
     row('status','Status',S.state==='all'?'<span class="fall">All</span>':stLabel[S.state],
       opt('status:all','All',S.state==='all')+opt('status:approved','Approved',S.state==='approved')+
-      opt('status:pending','Pending'+(pend?' · '+pend+' in '+esc(periodLabel()):''),S.state==='pending',sw('var(--amber)',true)))+
+      opt('status:pending','Pending'+(pend?' · '+pend+' in '+esc(periodLabel()):''),S.state==='pending',sw('var(--text2)',true)))+
     row('cal','Calendars',allSrc?'<span class="fall">All</span>':Object.keys(SOURCES).filter(k=>S.filters.has(k)).map(k=>esc(SOURCES[k].label)).join(', '),
       Object.keys(SOURCES).map(k=>'<button class="fo fo2'+(S.filters.has(k)?' on':'')+'" data-fopt="cal:'+k+'">'+sw(SOURCES[k].hue)+
         '<span><b class="fot">'+esc(SOURCES[k].label)+(k==='erwin'&&ERWIN_STATE==='loading'?' · loading…':'')+'</b><small>'+esc(CAL_NOTE_OF[k]||'')+'</small></span>'+
@@ -2934,7 +2942,7 @@ function filterPanel(){
     (camps.length?row('campus','Campus',S.campus?esc(S.campus):'<span class="fall">All</span>',
       opt('campus:','All campuses',!S.campus)+camps.map(c=>opt('campus:'+c,esc(c),S.campus===c)).join('')):'')+
     row('colors','Colours',S.colorBy==='strategic'?'Strategic':'By row',
-      opt('colors:strategic','Strategic — approved, proposed, NYC, other campuses, Erwin',S.colorBy==='strategic')+
+      opt('colors:strategic','Strategic — colour is where it is or whose calendar; dashed is proposed',S.colorBy==='strategic')+
       opt('colors:source','By row — Mosaic Calendar, Staff, Facilities',S.colorBy==='source')+legendKey())+
     (filterCount()?'<button class="fclearall" data-fx="all">Clear filters</button>':'')+
     '<button class="fdone" data-fpanel="close">Done</button></div>';
@@ -2981,11 +2989,10 @@ function filterBar(){return '';}
 /* What each colour means, in the panel and under the calendar. */
 function legendKey(){
   if(S.colorBy==='strategic'){
-    const keys=['approved','pending','nyc','global'].concat(SOURCES.erwin?['erwin']:[]);
+    const keys=['la','nyc','global'].concat(SOURCES.erwin?['erwin']:[]).concat(['staff','fac']);
     return '<div class="legend lkey">'+keys.map(k=>
-      '<span><i style="background:'+(k==='pending'?'transparent;border:1px dashed '+STRAT[k].hue:STRAT[k].solid)+'"></i>'+STRAT[k].label+'</span>').join('')+
-      '<span><i style="background:'+SOURCES.staff.solid+'"></i>Staff</span>'+
-      '<span><i style="background:'+SOURCES.fac.solid+'"></i>Facilities</span></div>';
+      '<span><i style="background:'+STRAT[k].solid+'"></i>'+STRAT[k].label+'</span>').join('')+
+      '<span class="lshape"><b class="lpill solid">Approved</b><b class="lpill dash">Proposed?</b></span></div>';
   }
   return '<div class="legend lkey">'+
     ['mosaic','staff','fac'].concat(SOURCES.erwin?['erwin']:[]).map(k=>'<span><i style="background:'+SOURCES[k].solid+'"></i>'+SOURCES[k].label+'</span>').join('')+

@@ -60,11 +60,20 @@ await step('Pending is a "?" in the title',async()=>{
   const r=await p.evaluate(()=>EVENTS.filter(e=>e.pending).map(e=>e.title).sort());
   if(JSON.stringify(r)!==JSON.stringify(['NYC?','Team Night (test)?','Test Team Night? ']))throw new Error(JSON.stringify(r));
 });
-await step('strategic colours: proposed, NYC, other campus, approved, Erwin, staff',async()=>{
+await step('colour is where it is or whose calendar; proposed keeps its colour',async()=>{
   const r=await p.evaluate(()=>Object.fromEntries(EVENTS.filter(e=>/^(cal|erwin):/.test(e.id)).map(e=>[e.title,strategicKey(e)||laneOf(e)])));
-  const want={'NYC?':'pending','Test Team Night? ':'pending','Test Vision Sunday':'approved',
+  const want={'NYC?':'nyc','Test Team Night? ':'la','Test Vision Sunday':'la',
     'London Test Gathering':'global','Test Team Huddle':'staff','Test Arena Retreat':'erwin'};
   for(const k in want)if(r[k]!==want[k])throw new Error(k+' is '+r[k]+', want '+want[k]);
+});
+await step('a proposed date is dashed, an approved one solid, in the same colour',async()=>{
+  const r=await p.evaluate(()=>[statusStyle(EVENTS.find(e=>e.id==='cal:p1')),statusStyle(Object.assign({},EVENTS.find(e=>e.id==='cal:p1'),{pending:false,status:'done'}))]);
+  if(!/dashed/.test(r[0])||!/gathering/.test(r[0]))throw new Error('proposed: '+r[0]);
+  if(/dashed/.test(r[1])||!/gathering/.test(r[1]))throw new Error('approved: '+r[1]);
+});
+await step('every colour on the key is a different colour',async()=>{
+  const r=await p.evaluate(()=>{const c=Object.values(STRAT).map(x=>getComputedStyle(document.documentElement).getPropertyValue(x.hue.slice(4,-1)).trim());return c;});
+  if(new Set(r).size!==r.length)throw new Error(JSON.stringify(r));
 });
 await step('NYC once approved turns blue',async()=>{
   const k=await p.evaluate(()=>strategicKey({type:'other',title:'NYC',pending:false,campus:'New York City'}));
@@ -122,7 +131,7 @@ await step('"Add to Erwin\'s calendar" on a shared event that is not on his',asy
 });
 await step('a planning-board item marked Global is church-wide, not "other campuses"',async()=>{
   const k=await p.evaluate(()=>strategicKey({type:'event',campus:'Global',title:'Shape on Track'}));
-  if(k!=='approved')throw new Error(k);
+  if(k!=='la')throw new Error(k);
 });
 await step('calendar entries are never labelled "Sent"',async()=>{
   const r=await p.evaluate(()=>[statusLabel(EVENTS.find(e=>e.id==='cal:a1')),statusLabel(EVENTS.find(e=>e.id==='cal:p1'))]);
