@@ -192,8 +192,11 @@ Deno.serve(async (req) => {
         return json(400, { error: "start and end must be YYYY-MM-DD" });
       }
       const wantErwin = rights.see_erwin && Array.isArray(body.include) && body.include.includes("erwin");
+      // only:"erwin" is the portal's second request: the shared calendar has
+      // already arrived on its own, so it is not read twice.
+      const onlyErwin = wantErwin && body.only === "erwin";
       const [shared, erwin] = await Promise.all([
-        readView(token, MAILBOX, start, end),
+        onlyErwin ? Promise.resolve({ ok: true, events: [] as any[], complete: true, status: 200, error: "" }) : readView(token, MAILBOX, start, end),
         wantErwin ? readView(token, ERWIN, start, end) : Promise.resolve(null),
       ]);
       if (!shared.ok) return json(502, { error: `Calendar read failed (${shared.status}): ${shared.error}` });

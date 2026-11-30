@@ -603,6 +603,8 @@ html.dark .btn-approve{background:#fff;color:#111}
 .nf-check input{width:18px;height:18px;flex:none}
 .nf-check span{color:var(--text2)}
 .nf-note{font-size:12.5px;min-height:1em}
+.chip-wait{color:var(--text2);font-weight:400}
+.linkbtn{color:var(--gathering);font-weight:500;text-decoration:underline;padding:0}
 /* ON A PHONE THE CALENDAR STARTS AT THE TOP. Hannita, 30 Nov: Erwin, Aaron
    and Alisah are "on the go and on their phones, so the phone experience
    really needs to be amazing" — and the first entry sat halfway down the
@@ -1556,24 +1558,48 @@ async function loadCalendar(){
     if(!S.colorTouched)S.colorBy='strategic';
     if(!S.campusTouched)S.campus='';
   }
+  const hm=t=>{if(!t)return '';const [h,m]=t.split(':').map(Number);
+    return ((h%12)||12)+(m?':'+String(m).padStart(2,'0'):'')+(h<12?'am':'pm');};
+  /* TWO REQUESTS, NOT ONE. Erwin's calendar is ~500 entries over the window,
+     and asking for it with the shared one made everybody's calendar wait on
+     it: 11 seconds at the server, more on a phone, and past the 20-second
+     limit the whole Outlook answer was dropped without a word — which is how
+     Paola, on the list and allowed, saw no Erwin at all (30 Nov). The shared
+     calendar now comes on its own; Erwin's follows, with longer to arrive, and
+     says on screen if it does not. */
+  const ask=(body,ms)=>Promise.race([
+    sb.functions.invoke('calendar-events',{body}),
+    new Promise(r=>setTimeout(()=>r({error:new Error('timeout')}),ms))]);
   try{
-    const {data,error}=await Promise.race([
-      sb.functions.invoke('calendar-events',{body:{start:iso(from),end:iso(to),
-        include:CAL_RIGHTS.see_erwin?['erwin']:[]}}),
-      new Promise(r=>setTimeout(()=>r({error:new Error('timeout')}),20000))
-    ]);
+    const {data,error}=await ask({start:iso(from),end:iso(to)},30000);
     if(error||!data||!data.ok)return;
     CAL_ON=!!data.configured;
     CAL_CAN_WRITE=data.can_write===undefined?null:!!data.can_write;
-    CAL_NOTE=(data.erwin&&data.erwin.ok===false)?data.erwin.reason:
-             (data.complete===false?'The shared calendar has more events than the portal reads at once, so the furthest-out dates may be missing.':'');
-    const hm=t=>{if(!t)return '';const [h,m]=t.split(':').map(Number);
-      return ((h%12)||12)+(m?':'+String(m).padStart(2,'0'):'')+(h<12?'am':'pm');};
-    (data.events||[]).forEach(e=>{
-      EVENTS.push(calEvent(e,hm));
-    });
+    CAL_NOTE=data.complete===false?'The shared calendar has more events than the portal reads at once, so the furthest-out dates may be missing.':'';
+    (data.events||[]).forEach(e=>EVENTS.push(calEvent(e,hm)));
     EVENTS.sort((a,b)=>D(a.date)-D(b.date));
   }catch(_){/* the calendar is extra context; the board still stands on its own */}
+  if(CAL_RIGHTS.see_erwin){
+    // Not awaited: the shared calendar draws now, and Erwin's lands after.
+    loadErwin(iso(from),iso(to),ask,hm).then(()=>{if(BOOTED&&S.section==='calendar')render();});
+  }
+}
+let ERWIN_STATE='', ERWIN_ERR='', ERWIN_RANGE=null;   // state: '' | loading | ok | failed
+async function loadErwin(from,to,ask,hm){
+  ERWIN_STATE='loading'; ERWIN_ERR=''; ERWIN_RANGE={from,to,ask,hm};
+  EVENTS=EVENTS.filter(e=>e.type!=='erwin');
+  try{
+    const {data,error}=await ask({start:from,end:to,only:'erwin',include:['erwin']},45000);
+    if(error||!data||!data.ok)throw error||new Error((data&&data.error)||'no answer');
+    if(data.erwin&&data.erwin.ok===false)throw new Error(data.erwin.reason||'refused');
+    (data.events||[]).filter(e=>e.cal==='erwin').forEach(e=>EVENTS.push(calEvent(e,hm)));
+    EVENTS.sort((a,b)=>D(a.date)-D(b.date));
+    ERWIN_STATE='ok';
+  }catch(err){
+    ERWIN_STATE='failed';
+    const m=String((err&&err.message)||err);
+    ERWIN_ERR=m==='timeout'?"Erwin's calendar took too long to arrive.":"Erwin's calendar didn't load — "+m.slice(0,160);
+  }
 }
 /* One Outlook entry as the calendar holds it. Shared by the load and by an
    event just created from the portal, so the two cannot come out different. */
@@ -2613,7 +2639,8 @@ function pageCalendar(){
     '<button class="btn-ghost" data-nav="0">Today</button>'+
     '<button class="btn-ghost" data-nav="1" aria-label="Next">'+ic('right','width:15px;height:15px')+'</button></span>'+
     '<button class="btn-primary calnew" data-new="1" aria-label="New">'+ic('plus','width:15px;height:15px')+'<span>New</span></button></div></div>'+ filterBar();
-  const note=CAL_NOTE?'<div class="banner">'+ic('info')+'<div>'+esc(CAL_NOTE)+'</div></div>':'';
+  const note=(CAL_NOTE?'<div class="banner">'+ic('info')+'<div>'+esc(CAL_NOTE)+'</div></div>':'')+
+    (ERWIN_STATE==='failed'?'<div class="banner">'+ic('info')+'<div>'+esc(ERWIN_ERR)+' <button class="linkbtn" data-erwinretry="1">Try again</button></div></div>':'');
   const body=S.view==='quarter'?quarterView():S.view==='list'?monthList():(isPhone()?monthDots():monthGrid());
   return head + (DATA_ERR?'<div class="banner">'+ic('info')+'<div>'+esc(DATA_ERR)+'</div></div>':'') + note + body + legend();
 }
@@ -2626,7 +2653,8 @@ function filterBar(){
     '<span class="seg">'+st('all','All')+st('approved','Approved')+st('pending','Pending'+(pend?' <b class="cnt">'+pend+'</b>':''))+'</span>'+
     Object.keys(SOURCES).map(k=>
     '<button class="chip '+(S.filters.has(k)?'on':'off')+'" data-filter="'+k+'">'+
-    '<span class="swatch" style="background:'+SOURCES[k].hue+'"></span>'+SOURCES[k].label+'</button>').join('')+
+    '<span class="swatch" style="background:'+SOURCES[k].hue+'"></span>'+SOURCES[k].label+
+    (k==='erwin'&&ERWIN_STATE==='loading'?' <span class="chip-wait">loading…</span>':'')+'</button>').join('')+
     '<button class="chip" data-filter="__all">All</button>'+campusPicker()+'</div>'+
     ((S.filters.has('staff')||S.filters.has('fac'))
       ? '<div class="calhelp">'+
@@ -5212,7 +5240,7 @@ document.addEventListener('click',e=>{
   /* Both sides of the merge added to this list — [data-mp] is the Metrics rail,
      [data-newmenu]/[data-newthing] the New menu. Every one of them has to be
      here or its buttons are simply dead. */
-  const t=e.target.closest('[data-go],[data-view],[data-nav],[data-filter],[data-ev],[data-day],[data-task],[data-new],[data-pick],[data-everyone],[data-tl],[data-back],[data-logout],[data-preview],[data-previewexit],[data-previewgo],[data-pickertoggle],[data-pickerrole],[data-profile],[data-fb],[data-newuser],[data-gp],[data-fp],[data-mp],[data-user],[data-pinv],[data-pinvsend],[data-pinvdel],[data-adtab],[data-theme],[data-newcampus],[data-editcampus],[data-addloc],[data-deactivateloc],[data-addtime],[data-rmtime],[data-toggleinactivecampus],[data-toggleusers],[data-newmenu],[data-newthing],[data-cardlist],[data-cardback],[data-closeout],[data-state],[data-colorby],[data-approve],[data-calsave],[data-pickday]');
+  const t=e.target.closest('[data-go],[data-view],[data-nav],[data-filter],[data-ev],[data-day],[data-task],[data-new],[data-pick],[data-everyone],[data-tl],[data-back],[data-logout],[data-preview],[data-previewexit],[data-previewgo],[data-pickertoggle],[data-pickerrole],[data-profile],[data-fb],[data-newuser],[data-gp],[data-fp],[data-mp],[data-user],[data-pinv],[data-pinvsend],[data-pinvdel],[data-adtab],[data-theme],[data-newcampus],[data-editcampus],[data-addloc],[data-deactivateloc],[data-addtime],[data-rmtime],[data-toggleinactivecampus],[data-toggleusers],[data-newmenu],[data-newthing],[data-cardlist],[data-cardback],[data-closeout],[data-state],[data-colorby],[data-approve],[data-calsave],[data-pickday],[data-erwinretry]');
   if(!t) return;
   /* The New menu on Home. It has to come before data-new below, and be its own
      attribute: data-new is the Calendars drawer, and one of these buttons
@@ -5363,6 +5391,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.colorby){ S.colorBy=t.dataset.colorby; S.colorTouched=true; render(); return; }
   if(t.dataset.approve){ approveEvent(t.dataset.approve,t); return; }
   if(t.dataset.calsave){ saveNewEvent(t); return; }
+  if(t.dataset.erwinretry&&ERWIN_RANGE){ const R=ERWIN_RANGE; loadErwin(R.from,R.to,R.ask,R.hm).then(()=>render()); render(); return; }
   if(t.dataset.pickday){ S.pickDay=t.dataset.pickday; const y=window.scrollY; render(); window.scrollTo(0,y); return; }
   if(t.dataset.nav!==undefined&&S.view==='quarter'){
     const n=Number(t.dataset.nav), q=curQuarter();

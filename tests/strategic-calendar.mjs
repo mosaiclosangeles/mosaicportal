@@ -18,21 +18,22 @@ const FIX=[
   Object.assign(ev('e1','Test Arena Retreat',Y+'-03-03'),{id:'erwin:e1',graphId:undefined,cal:'erwin'})
 ];
 const calls=[];
-const open=async({w=1400,h=950,rights={see_erwin:true,can_edit:true},mobile=false}={})=>{
+const open=async({w=1400,h=950,rights={see_erwin:true,can_edit:true},mobile=false,erwinHangs=false}={})=>{
   const p=await b.newPage({viewport:{width:w,height:h},isMobile:mobile,hasTouch:mobile});
   p.on('pageerror',e=>errs.push('PAGEERROR: '+e.message));
   await p.exposeFunction('logCall',x=>calls.push(JSON.parse(x)));
-  await p.addInitScript(([fix,rights])=>{
+  await p.addInitScript(([fix,rights,hang])=>{
     window.STUB_RIGHTS=rights;
     window.STUB_CAL=(body)=>{
       window.logCall(JSON.stringify(body));
+      if(hang&&body.only==='erwin')return {data:{ok:false,error:'Calendar read failed (504)'},error:null};
       if(body.action==='approve')return {data:{ok:true,subject:fix.find(e=>e.graphId===body.id).title.replace(/\s*\?+\s*/g,' ').trim(),categories:['Approved']},error:null};
       if(body.action==='create')return {data:{ok:true,event:{id:'cal:new',graphId:'new',cal:'mosaic',title:body.title+(body.pending?'?':''),
         date:body.date,end:body.end,allDay:true,pending:!!body.pending,categories:[body.pending?'Pending':'Approved'],kind:'cal'}},error:null};
       const evs=fix.filter(e=>e.cal!=='erwin'||(body.include||[]).includes('erwin'));
       return {data:{ok:true,configured:true,complete:true,events:evs,can_write:true},error:null};
     };
-  },[FIX,rights]);
+  },[FIX,rights,erwinHangs]);
   await p.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:8100')?r.continue():r.abort());
   await p.goto('http://127.0.0.1:8100/calendar',{waitUntil:'domcontentloaded'});
   await p.waitForFunction(()=>typeof EVENTS!=='undefined'&&EVENTS.some(e=>e.id==='cal:p1'),{timeout:12000});
@@ -42,10 +43,12 @@ const open=async({w=1400,h=950,rights={see_erwin:true,can_edit:true},mobile=fals
 
 console.log('--- desktop, strategic group ---');
 let p=await open();
-await step('asks for Erwin\'s calendar, and the year after this one',async()=>{
-  const c=calls.find(x=>!x.action);
-  if(!c.include.includes('erwin'))throw new Error('include='+JSON.stringify(c.include));
-  if(!c.end.startsWith(String(Y)+'-12-31'))throw new Error('end='+c.end);
+await step('the shared calendar comes on its own, Erwin\'s in a second request',async()=>{
+  const first=calls.find(x=>!x.action&&!x.only), er=calls.find(x=>x.only==='erwin');
+  if((first.include||[]).length)throw new Error('the shared read waits on Erwin: '+JSON.stringify(first.include));
+  if(!er||!er.include.includes('erwin'))throw new Error('no separate request for Erwin');
+  if(!first.end.startsWith(String(Y)+'-12-31'))throw new Error('end='+first.end);
+  await p.waitForFunction(()=>EVENTS.some(e=>e.type==='erwin'));
 });
 await step('Pending is a "?" in the title',async()=>{
   const r=await p.evaluate(()=>EVENTS.filter(e=>e.pending).map(e=>e.title).sort());
@@ -104,12 +107,23 @@ await step('New adds to Outlook as proposed by default',async()=>{
 });
 await p.close();
 
+console.log('--- Erwin\'s calendar fails to arrive ---');
+calls.length=0;
+p=await open({erwinHangs:true}).catch(async e=>{throw e;});
+await step('the shared calendar still shows, and the page says Erwin\'s did not load',async()=>{
+  await p.waitForSelector('[data-erwinretry]',{timeout:8000});
+  const n=await p.evaluate(()=>EVENTS.filter(e=>/^cal:/.test(e.id)).length);
+  if(!n)throw new Error('the shared calendar is gone too');
+  const t=await p.textContent('#main .banner');
+  if(!/Erwin/.test(t))throw new Error(t);
+});
+await p.close();
+
 console.log('--- desktop, everybody else ---');
 calls.length=0;
 p=await open({rights:{see_erwin:false,can_edit:false}});
 await step('does not ask for Erwin\'s calendar, and shows no Erwin row',async()=>{
-  const c=calls.find(x=>!x.action);
-  if((c.include||[]).length)throw new Error(JSON.stringify(c.include));
+  if(calls.some(x=>(x.include||[]).includes('erwin')||x.only))throw new Error(JSON.stringify(calls));
   if(await p.$('[data-filter="erwin"]'))throw new Error('Erwin chip is showing');
 });
 await step('a pending card has no Approve button',async()=>{
