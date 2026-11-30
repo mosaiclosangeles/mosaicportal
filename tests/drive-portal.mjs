@@ -704,16 +704,18 @@ await step('an entry opens a card floating over the calendar it came from',async
   const gone=await p.evaluate(()=>typeof eventDrawer==='undefined');
   if(!gone)throw new Error('the second renderer is back');
 });
-/* Month and List, and the month is where it opens. Both read the same evOn(),
-   so a day that shows two entries in the grid shows the same two in the list. */
-await step('the calendar opens on Month and offers only Month and List',async()=>{
+/* Month and List (Hannita, 10 Sep), plus Quarter (Hannita, 30 Nov: "what are
+   the things we need to get approved for quarter 1"), and the month is where
+   it opens. All read the same evOn(), so a day that shows two entries in the
+   grid shows the same two in the list. */
+await step('the calendar opens on Month and offers Month, List and Quarter',async()=>{
   const r=await p.evaluate(()=>({
-    views:Array.from(document.querySelectorAll('.seg button')).map(b=>b.textContent.trim()),
-    on:(document.querySelector('.seg button.on')||{}).textContent,
+    views:Array.from(document.querySelectorAll('.seg button[data-view]')).map(b=>b.textContent.trim()),
+    on:(document.querySelector('.seg button[data-view].on')||{}).textContent,
     h1:(document.querySelector('#main h1')||{}).textContent
   }));
   console.log('       '+JSON.stringify(r));
-  if(r.views.join('|')!=='Month|List')throw new Error('views are '+r.views.join('|'));
+  if(r.views.join('|')!=='Month|List|Quarter')throw new Error('views are '+r.views.join('|'));
   if(r.on!=='Month')throw new Error('it did not open on Month, got '+r.on);
   if(r.h1!=='Calendar')throw new Error('the heading reads '+r.h1);
 });

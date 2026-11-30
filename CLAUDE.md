@@ -313,6 +313,36 @@ rather than `start_at`/`end_at`: a booking is the room being unavailable, and
 that includes setup and teardown — reading `start_at` would show a 2pm setup
 as a 5pm wedding and leave the room apparently free at three.
 
+## The strategic calendar (Hannita, 30 Nov 2026)
+
+Erwin asked for a 2027 strategic calendar for himself, Aaron, Alisah and
+Carlos. It is the portal's own calendar with more on it, not a new one
+(Hannita: "we're not creating something new").
+
+- **Pending is a "?" in an Outlook title.** Alisah loads ministries' proposed
+  dates onto calendar@mosaic.org as "NYC?", "Team Night?". `pending` comes from
+  `calendar-events`; the All / Approved / Pending filter reads it in `shown()`.
+- **Approve and New write to Outlook**, through `calendar-events`
+  (`action:"approve"` takes the "?" out and swaps the Pending category for
+  Approved, then reads it back; `action:"create"` adds the "?" when proposed).
+  They need the Graph app's `Calendars.ReadWrite`; without it the function
+  says so and nothing changes.
+- **Erwin's own calendar (erwin@mosaic.org) is for the people in
+  `portal_calendar_access`**, asked through `portal_calendar_rights()` by both
+  the page (what to show) and the function (what to read or write). Private
+  entries come back as "Private" with nothing else. Never gate it on
+  `profiles.role`: a Portal admin is not automatically in this group.
+- **Strategic colours** (`STRAT`, `strategicKey()`): approved indigo, proposed
+  amber and dashed, NYC blue, other campuses green, Erwin magenta; Staff and
+  Facilities keep theirs. "By row" puts Loyda's three-row colours back. LA's
+  colour is still Hannita's to pick.
+- **Quarter** is a third view (Month and List are Hannita's 10 Sep pair). It
+  opens on the coming quarter and splits it into Needs approval / Approved.
+- **The function's source of record is `supabase/functions/calendar-events`**
+  in this repo. It reads every page of `calendarView`; it used to stop at the
+  first 250 events, which cut off most of 2027.
+- `tests/strategic-calendar.mjs` covers all of it with made-up events.
+
 ## Somebody already decided this — ask before undoing it
 
 Several people work on these apps, through several separate Claude sessions

@@ -1,0 +1,279 @@
+import { createClient } from "jsr:@supabase/supabase-js@2";
+
+// The portal's door to Outlook. Reads the shared Mosaic Calendar
+// (calendar@mosaic.org) for every signed-in person, Erwin's own calendar for
+// the people portal_calendar_rights() says may see it, and — for the people it
+// says may edit — approves a pending event or adds one on the shared calendar.
+//
+// The browser can't talk to Microsoft Graph directly — that needs an app
+// credential that must never reach a page — so the portal calls this, and this
+// holds the credential. Same Graph app the mosaic-calendar-mcp connector uses.
+// Approving and adding need the app's Calendars.ReadWrite permission; with only
+// Calendars.Read they come back refused, and the portal says so in words.
+//
+// Secrets: AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET.
+// Optional: CALENDAR_MAILBOX (defaults to calendar@mosaic.org),
+//           ERWIN_MAILBOX (defaults to erwin@mosaic.org).
+//
+// THE MAILBOXES ARE CONSTANTS. No request field names a mailbox, so there is no
+// way to point this at somebody else's calendar: the parameter does not exist.
+// The app's Graph permission is tenant-wide; this file is the boundary.
+//
+// The source of record is mosaicportal/supabase/functions/calendar-events.
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+const MAILBOX = Deno.env.get("CALENDAR_MAILBOX") || "calendar@mosaic.org";
+const ERWIN = Deno.env.get("ERWIN_MAILBOX") || "erwin@mosaic.org";
+const GRAPH = "https://graph.microsoft.com/v1.0";
+const TZ = "Pacific Standard Time";
+
+// Time away from the desk, as this calendar actually writes it: "Cheryl - PTO",
+// "Andy PTO", "MSC x Nashville (…)". Anything matching lands in the portal's
+// Staff row; everything else is an ordinary calendar entry.
+const PTO = /\b(pto|vacation|ooo|out of office|day off|leave|sabbatical|holiday|offices? closed)\b/i;
+const TRAVEL = /\b(travel|traveling|travelling|trip|flight|flying|offsite|off-site|conference|retreat|tour)\b/i;
+function classify(subject: string): "away" | "cal" {
+  const s = subject || "";
+  return PTO.test(s) || TRAVEL.test(s) ? "away" : "cal";
+}
+
+// PENDING IS A "?" IN THE TITLE. Alisah loads ministries' proposed dates onto
+// the calendar as "NYC?", "Team Night? ", "Parents Workshop?" — Hannita, 30 Nov:
+// "anything that is in the calendar with a question mark, that is a pending
+// event". Approving takes the "?" out; the categories follow along.
+const isPending = (s: string) => /\?/.test(s || "");
+const approvedTitle = (s: string) => (s || "").replace(/\s*\?+\s*/g, " ").replace(/\s{2,}/g, " ").trim();
+const PENDING_CAT = "Pending";
+const APPROVED_CAT = "Approved";
+
+let cachedToken: { value: string; exp: number } | null = null;
+async function graphToken(): Promise<string> {
+  if (cachedToken && cachedToken.exp > Date.now() + 60_000) return cachedToken.value;
+  const tenant = Deno.env.get("AZURE_TENANT_ID");
+  const clientId = Deno.env.get("AZURE_CLIENT_ID");
+  const secret = Deno.env.get("AZURE_CLIENT_SECRET");
+  if (!tenant || !clientId || !secret) throw new Error("not-configured");
+  const res = await fetch(`https://login.microsoftonline.com/${tenant}/oauth2/v2.0/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: clientId, client_secret: secret,
+      scope: "https://graph.microsoft.com/.default", grant_type: "client_credentials",
+    }),
+  });
+  if (!res.ok) throw new Error(`Microsoft refused the sign-in (${res.status}): ${await res.text()}`);
+  const j = await res.json();
+  cachedToken = { value: j.access_token, exp: Date.now() + (j.expires_in || 3000) * 1000 };
+  return j.access_token;
+}
+// What the app is allowed to do, read off its own token — so a refusal can say
+// WHY ("the app can read the calendar but not change it") rather than guess.
+function tokenRoles(tok: string): string[] {
+  try {
+    const p = tok.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(p + "===".slice((p.length + 3) % 4))).roles || [];
+  } catch { return []; }
+}
+const canWrite = (tok: string) => tokenRoles(tok).some((r) => /^Calendars\.ReadWrite/.test(r));
+
+// ONE PAGE IS NOT THE WINDOW. calendarView returns a page and an
+// @odata.nextLink. This function used to read the first page only ($top=250)
+// over a ~14-month window, so everything after the 250th event — most of 2027 —
+// silently never reached the portal. Follow the pages, with a cap so a runaway
+// calendar cannot hang the page, and say when the cap was hit.
+async function readView(tok: string, mailbox: string, start: string, end: string) {
+  const params = new URLSearchParams({
+    startDateTime: `${start}T00:00:00`, endDateTime: `${end}T23:59:59`,
+    $select: "subject,start,end,isAllDay,location,isCancelled,webLink,categories,bodyPreview,sensitivity,showAs,type,seriesMasterId",
+    $orderby: "start/dateTime", $top: "250",
+  });
+  let url: string | null = `${GRAPH}/users/${encodeURIComponent(mailbox)}/calendarView?${params}`;
+  const out: any[] = [];
+  let pages = 0;
+  while (url && pages < 20) {
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${tok}`, Prefer: `outlook.timezone="${TZ}"` } });
+    if (!res.ok) return { ok: false, status: res.status, error: await res.text(), events: out, complete: false };
+    const j = await res.json();
+    out.push(...(j.value || []));
+    url = j["@odata.nextLink"] || null;
+    pages++;
+  }
+  return { ok: true, events: out, complete: !url };
+}
+
+function shape(e: any, cal: "mosaic" | "erwin") {
+  const priv = cal === "erwin" && (e.sensitivity === "private" || e.sensitivity === "confidential");
+  const subject = priv ? "Private" : (e.subject || "(no title)");
+  const s = String(e.start?.dateTime || ""), en = String(e.end?.dateTime || "");
+  // An all-day event ends at midnight of the NEXT day in Graph; the portal's
+  // calendar is inclusive, so step the end back a day.
+  let endDate = en.slice(0, 10);
+  if (e.isAllDay && endDate) {
+    const d = new Date(endDate + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - 1);
+    endDate = d.toISOString().slice(0, 10);
+    if (endDate < s.slice(0, 10)) endDate = s.slice(0, 10);
+  }
+  return {
+    id: (cal === "erwin" ? "erwin:" : "cal:") + (e.id || crypto.randomUUID()),
+    graphId: cal === "mosaic" ? e.id : undefined,   // only the shared calendar can be acted on
+    cal,
+    title: subject,
+    date: s.slice(0, 10),
+    end: endDate,
+    allDay: !!e.isAllDay,
+    startTime: e.isAllDay ? null : s.slice(11, 16),
+    endTime: e.isAllDay ? null : en.slice(11, 16),
+    where: priv ? null : (e.location?.displayName || null),
+    notes: priv ? null : (e.bodyPreview || null),
+    categories: priv ? [] : (e.categories || []),
+    pending: !priv && isPending(e.subject || ""),
+    recurring: e.type === "occurrence",
+    private: priv,
+    kind: classify(subject),
+    link: priv ? null : (e.webLink || null),
+  };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json(405, { error: "Method not allowed" });
+  try {
+    const url = Deno.env.get("SUPABASE_URL")!;
+    const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
+
+    // Staff-only: this is Mosaic's internal calendar, not public information.
+    const authHeader = req.headers.get("Authorization") || "";
+    if (!authHeader) return json(401, { error: "Not authenticated" });
+    const caller = createClient(url, anon, { global: { headers: { Authorization: authHeader } } });
+    const { data: { user }, error: uerr } = await caller.auth.getUser();
+    if (uerr || !user) return json(401, { error: "Not authenticated" });
+
+    // The same answer the portal uses to decide what to show — asked here with
+    // the caller's own session, so the page hiding a button is never the lock.
+    const { data: rightsRaw } = await caller.rpc("portal_calendar_rights");
+    const rights = { see_erwin: !!rightsRaw?.see_erwin, can_edit: !!rightsRaw?.can_edit };
+
+    const body = await req.json().catch(() => ({}));
+    const action = String(body.action || "list");
+
+    let token: string;
+    try {
+      token = await graphToken();
+    } catch (e) {
+      if ((e as Error).message === "not-configured") return json(200, { ok: true, configured: false, events: [], rights });
+      throw e;
+    }
+
+    if (action === "list") {
+      const start = String(body.start || "").slice(0, 10);
+      const end = String(body.end || "").slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) {
+        return json(400, { error: "start and end must be YYYY-MM-DD" });
+      }
+      const wantErwin = rights.see_erwin && Array.isArray(body.include) && body.include.includes("erwin");
+      const [shared, erwin] = await Promise.all([
+        readView(token, MAILBOX, start, end),
+        wantErwin ? readView(token, ERWIN, start, end) : Promise.resolve(null),
+      ]);
+      if (!shared.ok) return json(502, { error: `Calendar read failed (${shared.status}): ${shared.error}` });
+      const events = shared.events.filter((e: any) => !e.isCancelled).map((e: any) => shape(e, "mosaic"));
+      let erwinStatus: unknown = null;
+      if (erwin) {
+        if (erwin.ok) {
+          events.push(...erwin.events.filter((e: any) => !e.isCancelled).map((e: any) => shape(e, "erwin")));
+          erwinStatus = { ok: true, complete: erwin.complete, count: erwin.events.length };
+        } else {
+          // 404 here is almost always the Exchange application access policy:
+          // the mailbox exists, the app just is not allowed into it yet.
+          erwinStatus = { ok: false, status: erwin.status,
+            reason: erwin.status === 404 || erwin.status === 403
+              ? "Microsoft would not let the app read Erwin's calendar — his mailbox needs adding to the app's access policy in Exchange."
+              : `Microsoft answered ${erwin.status}.` };
+          console.log("erwin read refused", erwin.status, String(erwin.error).slice(0, 300));
+        }
+      }
+      return json(200, {
+        ok: true, configured: true, complete: shared.complete,
+        count: events.length, events: events.filter((e: any) => e.date),
+        rights, erwin: erwinStatus, can_write: canWrite(token),
+      });
+    }
+
+    // Everything below changes Outlook, so it is for the people who may edit.
+    if (!rights.can_edit) return json(403, { error: "You can view the calendar but not change it. Ask Hannita to add you." });
+    if (!canWrite(token)) {
+      return json(403, { error: "The portal's Microsoft app can read the Mosaic Calendar but not change it yet. An Azure admin needs to grant it Calendars.ReadWrite (application) and consent.", roles: tokenRoles(token) });
+    }
+    const evUrl = (id: string) => `${GRAPH}/users/${encodeURIComponent(MAILBOX)}/events/${encodeURIComponent(id)}`;
+    const H = { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Prefer: `outlook.timezone="${TZ}"` };
+
+    if (action === "approve") {
+      const id = String(body.id || "");
+      if (!id) return json(400, { error: "id is required" });
+      const cur = await fetch(evUrl(id) + "?$select=subject,categories", { headers: H });
+      if (!cur.ok) return json(502, { error: `Couldn't read that event (${cur.status}): ${await cur.text()}` });
+      const ev = await cur.json();
+      if (!isPending(ev.subject)) return json(409, { error: "That event is no longer pending — somebody may have approved it already.", subject: ev.subject });
+      const cats = (ev.categories || []).filter((c: string) => c !== PENDING_CAT);
+      if (!cats.includes(APPROVED_CAT)) cats.push(APPROVED_CAT);
+      const patch = await fetch(evUrl(id), { method: "PATCH", headers: H,
+        body: JSON.stringify({ subject: approvedTitle(ev.subject), categories: cats }) });
+      if (!patch.ok) return json(502, { error: `Outlook refused the change (${patch.status}): ${await patch.text()}` });
+      // Never report a change that did not land: read it back.
+      const after = await (await fetch(evUrl(id) + "?$select=subject,categories", { headers: H })).json();
+      const ok = !isPending(after.subject) && (after.categories || []).includes(APPROVED_CAT);
+      console.log("approved", user.email, JSON.stringify(ev.subject), "->", JSON.stringify(after.subject));
+      return json(ok ? 200 : 502, { ok, subject: after.subject, categories: after.categories,
+        error: ok ? undefined : "Outlook accepted the change but reads back unchanged." });
+    }
+
+    if (action === "create") {
+      const title = String(body.title || "").trim().slice(0, 200);
+      const date = String(body.date || "").slice(0, 10);
+      const endDate = String(body.end || body.date || "").slice(0, 10);
+      if (!title) return json(400, { error: "A title is required." });
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate) || endDate < date) {
+        return json(400, { error: "Dates must be YYYY-MM-DD, and the end can't be before the start." });
+      }
+      const pending = !!body.pending;
+      const st = String(body.startTime || ""), et = String(body.endTime || "");
+      const allDay = !/^\d{2}:\d{2}$/.test(st);
+      let start, end;
+      if (allDay) {
+        const d = new Date(endDate + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + 1);
+        start = { dateTime: `${date}T00:00:00`, timeZone: TZ };
+        end = { dateTime: `${d.toISOString().slice(0, 10)}T00:00:00`, timeZone: TZ };
+      } else {
+        const e2 = /^\d{2}:\d{2}$/.test(et) ? et : st;
+        start = { dateTime: `${date}T${st}:00`, timeZone: TZ };
+        end = { dateTime: `${endDate}T${e2}:00`, timeZone: TZ };
+        if (end.dateTime <= start.dateTime) return json(400, { error: "The end time has to be after the start." });
+      }
+      const subject = pending ? (isPending(title) ? title : title + "?") : approvedTitle(title);
+      const payload: any = {
+        subject, start, end, isAllDay: allDay, showAs: allDay ? "free" : "busy",
+        categories: [pending ? PENDING_CAT : APPROVED_CAT],
+      };
+      const loc = String(body.location || "").trim().slice(0, 200);
+      if (loc) payload.location = { displayName: loc };
+      const notes = String(body.notes || "").trim().slice(0, 4000);
+      if (notes) payload.body = { contentType: "text", content: notes };
+      const res = await fetch(`${GRAPH}/users/${encodeURIComponent(MAILBOX)}/events`, {
+        method: "POST", headers: H, body: JSON.stringify(payload) });
+      if (!res.ok) return json(502, { error: `Outlook refused the new event (${res.status}): ${await res.text()}` });
+      const made = await res.json();
+      console.log("created", user.email, JSON.stringify(made.subject));
+      return json(200, { ok: true, event: shape(made, "mosaic") });
+    }
+
+    return json(400, { error: "Unknown action" });
+  } catch (e) {
+    return json(500, { error: String((e as Error)?.message || e) });
+  }
+});
