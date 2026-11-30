@@ -125,18 +125,60 @@ await step('New has no Outlook form',async()=>{
 await p.close();
 
 console.log('--- phone ---');
-p=await open({w:390,h:844,mobile:true});
-await step('opens on List, and the first day is in the top half of the screen',async()=>{
-  const v=await p.evaluate(()=>S.view);
-  if(v!=='list')throw new Error('view '+v);
+for(const w of [390,375,320]){
+  p=await open({w,h:w===320?640:844,mobile:true});
   await p.evaluate(()=>{S.month=new Date(new Date().getFullYear()+1,0,1);render();});
-  const y=await p.$eval('.cl-day',n=>n.getBoundingClientRect().top);
-  if(y>330)throw new Error('first day at '+Math.round(y)+'px');
-  console.log('       first day at '+Math.round(y)+'px of 844');
+  await step(w+'px: month is a dot per entry, not cut-off names',async()=>{
+    if(!(await p.$('.mdots')))throw new Error('no phone month');
+    if(await p.$('#main .cell .ev'))throw new Error('the desktop grid is drawn');
+    const dots=await p.$$eval('[data-pickday="'+(new Date().getFullYear()+1)+'-01-24"] .md-dots i',n=>n.map(x=>x.className));
+    if(!dots.includes('pend'))throw new Error('NYC? on the 24th is not an open ring: '+JSON.stringify(dots));
+  });
+  await step(w+'px: tapping a day lists it underneath',async()=>{
+    await p.tap('[data-pickday="'+(new Date().getFullYear()+1)+'-01-24"]');
+    const txt=await p.textContent('.md-day');
+    if(!txt.includes('NYC?'))throw new Error(txt.slice(0,120));
+  });
+  await step(w+'px: every control is on screen, no sideways scroll',async()=>{
+    const r=await p.evaluate(()=>{
+      const out=[...document.querySelectorAll('.calhead button')].map(b=>b.getBoundingClientRect())
+        .filter(x=>x.right>innerWidth+0.5||x.left<-0.5).length;
+      return {out,w:document.documentElement.scrollWidth,iw:innerWidth};
+    });
+    if(r.out)throw new Error(r.out+' header buttons off screen');
+    if(r.w>r.iw)throw new Error('page is '+r.w+'px wide');
+  });
+  await step(w+'px: tap targets are at least 34px',async()=>{
+    const small=await p.$$eval('.calhead button,.calfilters button',n=>n.map(b=>[b.textContent.trim(),b.getBoundingClientRect().height]).filter(x=>x[1]<34));
+    if(small.length)throw new Error(JSON.stringify(small));
+  });
+  await p.close();
+}
+p=await open({w:390,h:844,mobile:true});
+await step('swiping left moves a month, right comes back',async()=>{
+  const m0=await p.evaluate(()=>S.month.getMonth());
+  const swipe=async dx=>p.evaluate(dx=>{
+    const el=document.querySelector('.mdots')||document.querySelector('#main');
+    const t=(x)=>new Touch({identifier:1,target:el,clientX:x,clientY:400});
+    el.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,touches:[t(200)],changedTouches:[t(200)]}));
+    el.dispatchEvent(new TouchEvent('touchend',{bubbles:true,touches:[],changedTouches:[t(200+dx)]}));
+  },dx);
+  await swipe(-120);
+  const m1=await p.evaluate(()=>S.month.getMonth());
+  if(m1!==(m0+1)%12)throw new Error('after swipe left month '+m1+', was '+m0);
+  await swipe(120);
+  if(await p.evaluate(()=>S.month.getMonth())!==m0)throw new Error('swipe right did not come back');
 });
-await step('no sideways scroll on the page',async()=>{
-  const w=await p.evaluate(()=>document.documentElement.scrollWidth);
-  if(w>390)throw new Error('page is '+w+'px wide');
+await step('the header stays on screen while the list scrolls',async()=>{
+  await p.click('[data-view="list"]');
+  await p.evaluate(()=>{S.month=new Date(new Date().getFullYear()+1,0,1);render();window.scrollTo(0,600);});
+  const top=await p.$eval('.calhead',n=>n.getBoundingClientRect().top);
+  if(top<50||top>60)throw new Error('header at '+top+'px');
+});
+await step('the list shows the time',async()=>{
+  await p.evaluate(()=>{S.month=new Date(new Date().getFullYear()+1,1,1);render();});
+  const t=await p.textContent('[data-ev="cal:h1"]');
+  if(!t.includes('2pm'))throw new Error(t);
 });
 await p.close();
 await b.close();

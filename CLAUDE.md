@@ -341,6 +341,14 @@ Carlos. It is the portal's own calendar with more on it, not a new one
 - **The function's source of record is `supabase/functions/calendar-events`**
   in this repo. It reads every page of `calendarView`; it used to stop at the
   first 250 events, which cut off most of 2027.
+- **On a phone the month is dots** (`monthDots()`, by width through
+  `isPhone()`): a dot per entry, an open ring for a proposed one, and the day
+  you tap listed underneath with the same rows as List (`clRow()`). Seven
+  columns of names at 390px read "Ma…", "Le…". The header sticks under the top
+  bar, a sideways swipe moves a month, and every control is at least 34px.
+- **Dark mode is the phone's own setting** (Settings → Appearance defaults to
+  System). The tints and text shades have dark values under `html.dark`, so a
+  new pill or tag should use the tokens, never a hard-coded light colour.
 - `tests/strategic-calendar.mjs` covers all of it with made-up events.
 
 ## Somebody already decided this — ask before undoing it

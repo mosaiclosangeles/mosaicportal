@@ -172,6 +172,41 @@ html.dark .badge,html.dark .count,html.dark .tag{background:var(--fill);color:va
 html.dark .banner{background:var(--surface);border-color:var(--hairline);color:var(--text2)}
 html.dark .cell,html.dark .wk-head div,html.dark .wk-body{border-color:var(--grid)}
 html.dark .row:hover{background:var(--fill)}
+/* THE CALENDAR IN DARK MODE. The portal follows the phone's own setting, and
+   the colour tints were only ever written for a white page: pastel bars glared
+   and the chips' black labels vanished on a dark one (Paola's phone, 30 Nov).
+   Dark mode gets its own tints — the hue at low strength on the dark surface —
+   and its own text shades — the hue lightened — so every pill, tag, bar and
+   the Proposed box keep their meaning and can be read. The hues themselves
+   (the dots, the solid fills) do not change. */
+html.dark{
+  --gathering-t:#1f2a3d; --gathering-d:#9fbcef;
+  --comms-t:#2b2238;     --comms-d:#c9a8ef;
+  --milestone-t:#3a241c; --milestone-d:#f0a98f;
+  --session-t:#1a322b;   --session-d:#8fdcc3;
+  --amber-t:#382b17;     --amber-d:#f2c57e;
+  --magenta-t:#3a1f2d;   --magenta-d:#eba3c8;
+  --indigo-t:#25243e;    --indigo-d:#b3b2f4;
+  --lime-t:#2a3119;      --lime-d:#c8dd92;
+  --red-t:#3a1f21;       --red-d:#ee9ca1;
+  --slate-t:#272b2e;     --slate-d:#c3cbd0;
+  --neutral-t:#2a2a27;   --neutral-d:#cfcfc8;
+}
+html.dark .aff.on .affbox{background:var(--session-s);border-color:var(--session-s)}
+html.dark .chip{background:transparent;border-color:var(--hairline);color:var(--text2)}
+html.dark .chip:hover{background:var(--fill)}
+html.dark .chip.on{background:var(--fill);border-color:#3a3a37;color:var(--text)}
+html.dark .seg{background:var(--fill)}
+html.dark .seg button{color:#a9a9a3}
+html.dark .seg button.on{background:#f2f2f0;color:#151514}
+html.dark .campussel{background:var(--surface);color:var(--text);border-color:var(--hairline)}
+html.dark .btn-ghost{border-color:var(--hairline);color:var(--text)}
+html.dark .cardWrap{background:var(--surface);color:var(--text)}
+html.dark .mdots,html.dark .calwrap{border-color:var(--hairline)}
+html.dark .md-cell.on .md-num{background:#f2f2f0;color:#151514}
+html.dark .q-tile{border-color:var(--hairline)}
+html.dark .q-tile.on{border-color:var(--text)}
+html.dark .nf input,html.dark .nf textarea{background:#242422;color-scheme:dark}
 /* permissions summary + editor */
 .pa-perm{border:0;background:var(--fill);padding:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:7px;font-family:inherit;flex-shrink:0}
 .pa-perm:hover{background:var(--separator)}
@@ -600,6 +635,62 @@ html.dark .btn-approve{background:#fff;color:#111}
   .q-tile{padding:10px 12px}
   .q-tile b{font-size:24px}
   .btn-approve{padding:8px 12px}
+}
+/* A proposed date's dot is an open ring, everywhere a dot is drawn. */
+.cl-dot.pend{background:transparent;border:2px solid;width:9px;height:9px;box-sizing:border-box}
+.nf .nf-check{align-items:flex-start}
+.nf-check input{margin-top:2px}
+.nf-check small{font-size:12px;color:var(--text2)}
+.nf-check b{font-weight:600}
+/* The phone month: a dot per entry, the picked day listed underneath. */
+.mdots{background:var(--surface);border:1px solid var(--hairline);border-radius:var(--r-card);overflow:hidden}
+.md-head,.md-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.md-head{background:var(--fill)}
+.md-head div{font-size:11px;font-weight:600;color:var(--text2);text-align:center;padding:8px 0}
+.md-cell{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:52px;padding:6px 0 8px;
+  border-top:1px solid var(--separator);background:none;font-family:inherit;color:var(--text);cursor:pointer}
+.md-cell.out{background:var(--fill)}
+.md-num{font-size:15px;font-weight:500;width:30px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:50%}
+.md-cell.today .md-num{color:var(--gathering);font-weight:700}
+.md-cell.on .md-num{background:var(--text);color:var(--surface);font-weight:600}
+.md-dots{display:flex;gap:3px;align-items:center;height:7px}
+.md-dots i{width:6px;height:6px;border-radius:50%;display:block}
+.md-dots i.pend{background:transparent;border:1.5px solid;box-sizing:border-box;width:7px;height:7px}
+.md-dots b{font-size:10px;line-height:7px;color:var(--text2);font-weight:600}
+.md-day{margin-top:14px}
+.md-dayhead{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;font-weight:600;
+  padding:0 4px 6px;border-bottom:1px solid var(--grid)}
+.md-dayhead span{font-size:12px;font-weight:400;color:var(--text2)}
+.md-day .cl-ev{padding:11px 8px}
+@media(max-width:640px){
+  /* The header stays under the top bar while the month scrolls, so the month
+     you are reading and the arrows to leave it are always in reach. New sits
+     beside the title, which is what lets the controls fit at 320px. */
+  .calhead{position:sticky;top:56px;z-index:1;background:var(--surface);margin:-18px -16px 8px;padding:10px 16px 8px;
+    display:grid;grid-template-columns:auto 1fr;grid-template-areas:"t t" "s v";gap:8px 6px;
+    border-bottom:1px solid var(--separator)}
+  html.dark .calhead{background:#151514}
+  .calttl{grid-area:t;align-self:center;padding-right:48px;white-space:nowrap;overflow:hidden}
+  .calctl{display:contents}
+  .calctl .seg{grid-area:s}
+  .calnav{grid-area:v;justify-self:end;margin-left:0}
+  .calnew{position:absolute;right:16px;top:8px;width:36px;height:36px;min-width:0;min-height:0;padding:0}
+  /* Fingers, not cursors: every control on the calendar is at least 36px. */
+  .calhead .seg button,.calfilters .seg button{padding:8px 11px;font-size:13px}
+  .calnav .btn-ghost{min-width:36px;min-height:36px;padding:7px 9px}
+  .calnew{min-width:38px;min-height:38px;justify-content:center}
+  .calfilters .chip{padding:8px 11px;font-size:12.5px}
+  .calfilters .campussel{min-height:36px}
+  .cl-ev{padding:10px 8px}
+  .cl-name{font-size:15px}
+  .cl-meta{font-size:12.5px}
+  .cl-day{scroll-margin-top:120px}
+  .legend{gap:10px 14px}
+}
+@media(max-width:360px){
+  .calhead .seg button{padding:8px 8px;font-size:12.5px}
+  .calhead h1{font-size:20px}
+  .calnav .btn-ghost[data-nav="0"]{padding:7px 7px}
 }
 
 .seg button{font-size:12px;padding:5px 11px;border-radius:6px;color:#5c5c5c}
@@ -2038,7 +2129,7 @@ function statusStyle(e){
   if(e.status==='done')      return 'background:'+(t.solid||t.hue)+';color:#fff';
   if(e.status==='scheduled') return 'background:'+t.tint+';color:'+t.deep;
   if(e.status==='waiting')   return 'background:var(--surface);color:'+t.deep+';border:1px dashed '+t.hue;
-  return 'border-left-color:'+t.hue+';background:#fcfcfb;color:'+t.deep+';opacity:.8';
+  return 'border-left-color:'+t.hue+';background:var(--fill);color:'+t.deep+';opacity:.8';
 }
 const STATUS_LABEL={done:'Sent',scheduled:'Scheduled',waiting:'Waiting on someone',drafting:'Drafting'};
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
@@ -2507,13 +2598,10 @@ function taskRow(t){
 }
 
 function pageCalendar(){
-  // On a phone the month grid is seven 50px columns: a name fits in none of
-  // them. List is what a phone opens on, until somebody picks a view.
-  if(!S.viewPicked&&window.matchMedia&&matchMedia('(max-width:640px)').matches&&S.view==='month')S.view='list';
   const q=S.view==='quarter'?curQuarter():null;
   const sub=q?'Q'+q.q+' '+q.y+' · '+MON[(q.q-1)*3].slice(0,3)+' – '+MON[(q.q-1)*3+2].slice(0,3)
              :MON[S.month.getMonth()]+' '+S.month.getFullYear();
-  const head='<div class="page-head calhead"><div><h1>Calendar</h1><div class="sub">'+sub+
+  const head='<div class="page-head calhead"><div class="calttl"><h1>Calendar</h1><div class="sub">'+sub+
     '</div></div><div class="calctl">'+
     /* Month and List are Hannita's two (10 Sep); Quarter is hers too, 30 Nov:
        "a better way to view everything that's happening and what are the
@@ -2526,7 +2614,7 @@ function pageCalendar(){
     '<button class="btn-ghost" data-nav="1" aria-label="Next">'+ic('right','width:15px;height:15px')+'</button></span>'+
     '<button class="btn-primary calnew" data-new="1" aria-label="New">'+ic('plus','width:15px;height:15px')+'<span>New</span></button></div></div>'+ filterBar();
   const note=CAL_NOTE?'<div class="banner">'+ic('info')+'<div>'+esc(CAL_NOTE)+'</div></div>':'';
-  const body=S.view==='quarter'?quarterView():S.view==='list'?monthList():monthGrid();
+  const body=S.view==='quarter'?quarterView():S.view==='list'?monthList():(isPhone()?monthDots():monthGrid());
   return head + (DATA_ERR?'<div class="banner">'+ic('info')+'<div>'+esc(DATA_ERR)+'</div></div>':'') + note + body + legend();
 }
 function filterBar(){
@@ -2576,7 +2664,7 @@ function legend(){
   if(S.colorBy==='strategic'){
     const keys=['approved','pending','nyc','global'].concat(SOURCES.erwin?['erwin']:[]);
     return '<div class="legend">'+keys.map(k=>
-      '<span><i style="background:'+(k==='pending'?'#fff;border:1px dashed '+STRAT[k].hue:STRAT[k].solid)+'"></i>'+STRAT[k].label+'</span>').join('')+
+      '<span><i style="background:'+(k==='pending'?'transparent;border:1px dashed '+STRAT[k].hue:STRAT[k].solid)+'"></i>'+STRAT[k].label+'</span>').join('')+
       '<span><i style="background:'+SOURCES.staff.solid+'"></i>Staff</span>'+
       '<span><i style="background:'+SOURCES.fac.solid+'"></i>Facilities</span>'+toggle+'</div>';
   }
@@ -2648,6 +2736,22 @@ function barsFor(ws){
    sources and the same campus filter — a row here and a pill there can never
    disagree about what is on a day. Days with nothing on them are left out;
    an empty month says so once. */
+/* One entry as a row: the List, the phone's day list and the "+N more"
+   drawer all draw it this way, so a proposed date reads the same everywhere.
+   The time leads the second line because on a phone that is the question —
+   "when is it" — and the room or Online follows. A proposed date's dot is an
+   open ring, the way the grid draws it dashed. */
+function clRow(e){
+  const t=palOf(e);
+  const meta=[e.timeOfDay,placeOf(e.detail)].filter(Boolean).join(' · ');
+  return '<button class="cl-ev" data-ev="'+e.id+'">'+
+    '<span class="cl-dot'+(e.pending?' pend':'')+'" style="'+(e.pending?'border-color:'+t.hue:'background:'+t.hue)+'"></span>'+
+    '<span class="cl-txt"><span class="cl-name">'+esc(e.title)+'</span>'+
+    (meta?'<span class="cl-meta">'+esc(meta)+'</span>':'')+'</span>'+
+    partDots(e)+
+    '<span class="tag" style="background:'+t.tint+';color:'+t.deep+'">'+t.label+'</span>'+
+    '</button>';
+}
 function monthList(){
   const first=new Date(S.month.getFullYear(),S.month.getMonth(),1);
   const last=new Date(S.month.getFullYear(),S.month.getMonth()+1,0);
@@ -2659,20 +2763,48 @@ function monthList(){
     h+='<div class="cl-day'+(same(d,TODAY)?' today':'')+'">'+
        '<div class="cl-when"><span class="cl-dow">'+DOW[d.getDay()]+'</span>'+
        '<span class="cl-num">'+d.getDate()+'</span></div><div class="cl-evs">'+
-       evs.map(e=>{
-         const t=palOf(e);
-         return '<button class="cl-ev" data-ev="'+e.id+'">'+
-           '<span class="cl-dot" style="background:'+t.hue+'"></span>'+
-           '<span class="cl-txt"><span class="cl-name">'+esc(e.title)+'</span>'+
-           (placeOf(e.detail)?'<span class="cl-meta">'+esc(placeOf(e.detail))+'</span>':'')+'</span>'+
-           partDots(e)+
-           '<span class="tag" style="background:'+t.tint+';color:'+t.deep+'">'+t.label+'</span>'+
-           '</button>';
-       }).join('')+
+       evs.map(clRow).join('')+
        '</div></div>';
   }
   if(!any)h+='<div class="empty">Nothing on the calendar this month — check the filters above, or try another month.</div>';
   return h+'</div>';
+}
+/* THE MONTH, ON A PHONE. Seven columns of names at 390px is seven columns of
+   "Ma…" and "Le…" — nothing in the grid could be read. So a phone draws the
+   month the way a phone calendar does: a dot per entry under each day (up to
+   three, then a +), and the day you tap listed in full underneath. Same
+   evOn(), same colours, same rows as List, so it cannot say something the
+   grid does not. Opens on today in this month, otherwise the first day with
+   anything on it. */
+function isPhone(){return !!(window.matchMedia&&matchMedia('(max-width:640px)').matches);}
+function monthDots(){
+  const first=new Date(S.month.getFullYear(),S.month.getMonth(),1);
+  const last=new Date(S.month.getFullYear(),S.month.getMonth()+1,0);
+  const inMonth=k=>k&&D(k)>=first&&D(k)<=last;
+  if(!inMonth(S.pickDay)){
+    let pick=null;
+    if(TODAY>=first&&TODAY<=last)pick=key(TODAY);
+    else for(let d=new Date(first);d<=last&&!pick;d=addDays(d,1))if(evOn(d).length)pick=key(d);
+    S.pickDay=pick||key(first);
+  }
+  const start=weekStartOf(first);
+  let h='<div class="mdots"><div class="md-head">'+DOW.map(d=>'<div>'+d.slice(0,1)+'</div>').join('')+'</div><div class="md-grid">';
+  for(let d=new Date(start);d<=last||d.getDay()!==0;d=addDays(d,1)){
+    const k=key(d), out=d.getMonth()!==S.month.getMonth();
+    if(out){h+='<div class="md-cell out"></div>';continue;}
+    const evs=evOn(d);
+    h+='<button class="md-cell'+(k===S.pickDay?' on':'')+(same(d,TODAY)?' today':'')+'" data-pickday="'+k+'" aria-label="'+esc(pretty(d))+', '+evs.length+' on the calendar">'+
+      '<span class="md-num">'+d.getDate()+'</span><span class="md-dots">'+
+      evs.slice(0,3).map(e=>{const t=palOf(e);
+        return '<i'+(e.pending?' class="pend" style="border-color:'+t.hue+'"':' style="background:'+t.hue+'"')+'></i>';}).join('')+
+      (evs.length>3?'<b>+</b>':'')+'</span></button>';
+  }
+  h+='</div></div>';
+  const pd=D(S.pickDay), evs=evOn(pd);
+  h+='<div class="md-day"><div class="md-dayhead">'+esc(pretty(pd))+'<span>'+(evs.length?evs.length+(evs.length===1?' item':' items'):'')+'</span></div>'+
+     (evs.length?'<div class="cl-evs">'+evs.map(clRow).join('')+'</div>'
+                :'<div class="empty">Nothing on this day.</div>')+'</div>';
+  return h;
 }
 function monthGrid(){
   const first=new Date(S.month.getFullYear(),S.month.getMonth(),1);
@@ -4663,13 +4795,11 @@ function closeDrawer(){
   document.getElementById('scrim').classList.remove('open');
 }
 function dayDrawer(k){
-  const d=D(k), evs=mergeCards(EVENTS.filter(e=>e.date===k&&laneOf(e)))
-                    .filter(c=>(c.parts||[c]).some(shown));
-  openDrawer('<h1 style="font-size:22px">'+pretty(d)+'</h1><div class="sub">'+evs.length+' items</div>'+
-    '<div style="margin-top:16px">'+evs.map(e=>'<button class="row" data-ev="'+e.id+'">'+
-    '<span class="swatch" style="background:'+palOf(e).hue+';margin-top:6px"></span>'+
-    '<span class="txt"><span class="name">'+esc(e.title)+partDots(e)+'</span><span class="meta">'+esc(placeOf(e.detail))+'</span></span>'+
-    '<span class="tag">'+STATUS_LABEL[e.status]+'</span></button>').join('')+'</div>');
+  /* The same rows as List: these are calendar entries, and the comms words
+     ("Sent", "Waiting on someone") read as nonsense on Kids Training. */
+  const d=D(k), evs=evOn(d);
+  openDrawer('<h1 style="font-size:22px">'+pretty(d)+'</h1><div class="sub">'+evs.length+(evs.length===1?' item':' items')+'</div>'+
+    '<div class="cl-evs" style="margin-top:12px">'+evs.map(clRow).join('')+'</div>');
 }
 function newDrawer(){
   /* Adding to the shared Mosaic Calendar, for the people who may (Hannita,
@@ -4688,7 +4818,7 @@ function newDrawer(){
       '<div class="nf-hint">Leave the times empty for an all-day event, and Ends empty for one day.</div>'+
       '<label>Where<input id="nfWhere" maxlength="200" placeholder="Optional"></label>'+
       '<label>Notes<textarea id="nfNotes" rows="3" maxlength="4000" placeholder="Optional"></textarea></label>'+
-      '<label class="nf-check"><input id="nfPending" type="checkbox" checked> Proposed — waiting on approval <span>(adds a ? to the title)</span></label>'+
+      '<label class="nf-check"><input id="nfPending" type="checkbox" checked><span><b>Proposed</b> — waiting on approval<br><small>Adds a ? to the title in Outlook</small></span></label>'+
       '<button class="btn-primary" data-calsave="1">Add to the calendar</button>'+
       '<div class="nf-note" id="nfNote"></div></div>'
     : '';
@@ -5082,7 +5212,7 @@ document.addEventListener('click',e=>{
   /* Both sides of the merge added to this list — [data-mp] is the Metrics rail,
      [data-newmenu]/[data-newthing] the New menu. Every one of them has to be
      here or its buttons are simply dead. */
-  const t=e.target.closest('[data-go],[data-view],[data-nav],[data-filter],[data-ev],[data-day],[data-task],[data-new],[data-pick],[data-everyone],[data-tl],[data-back],[data-logout],[data-preview],[data-previewexit],[data-previewgo],[data-pickertoggle],[data-pickerrole],[data-profile],[data-fb],[data-newuser],[data-gp],[data-fp],[data-mp],[data-user],[data-pinv],[data-pinvsend],[data-pinvdel],[data-adtab],[data-theme],[data-newcampus],[data-editcampus],[data-addloc],[data-deactivateloc],[data-addtime],[data-rmtime],[data-toggleinactivecampus],[data-toggleusers],[data-newmenu],[data-newthing],[data-cardlist],[data-cardback],[data-closeout],[data-state],[data-colorby],[data-approve],[data-calsave]');
+  const t=e.target.closest('[data-go],[data-view],[data-nav],[data-filter],[data-ev],[data-day],[data-task],[data-new],[data-pick],[data-everyone],[data-tl],[data-back],[data-logout],[data-preview],[data-previewexit],[data-previewgo],[data-pickertoggle],[data-pickerrole],[data-profile],[data-fb],[data-newuser],[data-gp],[data-fp],[data-mp],[data-user],[data-pinv],[data-pinvsend],[data-pinvdel],[data-adtab],[data-theme],[data-newcampus],[data-editcampus],[data-addloc],[data-deactivateloc],[data-addtime],[data-rmtime],[data-toggleinactivecampus],[data-toggleusers],[data-newmenu],[data-newthing],[data-cardlist],[data-cardback],[data-closeout],[data-state],[data-colorby],[data-approve],[data-calsave],[data-pickday]');
   if(!t) return;
   /* The New menu on Home. It has to come before data-new below, and be its own
      attribute: data-new is the Calendars drawer, and one of these buttons
@@ -5233,6 +5363,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.colorby){ S.colorBy=t.dataset.colorby; S.colorTouched=true; render(); return; }
   if(t.dataset.approve){ approveEvent(t.dataset.approve,t); return; }
   if(t.dataset.calsave){ saveNewEvent(t); return; }
+  if(t.dataset.pickday){ S.pickDay=t.dataset.pickday; const y=window.scrollY; render(); window.scrollTo(0,y); return; }
   if(t.dataset.nav!==undefined&&S.view==='quarter'){
     const n=Number(t.dataset.nav), q=curQuarter();
     if(n===0){ S.quarter={y:TODAY.getFullYear(),q:Math.floor(TODAY.getMonth()/3)+1}; }
@@ -5241,7 +5372,11 @@ document.addEventListener('click',e=>{
   }
   if(t.dataset.nav!==undefined){
     const n=Number(t.dataset.nav);
-    if(n===0){ S.anchor=new Date(TODAY); S.month=new Date(TODAY.getFullYear(),TODAY.getMonth(),1); }
+    if(n===0){ S.anchor=new Date(TODAY); S.month=new Date(TODAY.getFullYear(),TODAY.getMonth(),1); S.pickDay=key(TODAY);
+      render();
+      // In List, "Today" means today's row, not the top of the month.
+      if(S.view==='list'){const r=document.querySelector('.cl-day.today');if(r)r.scrollIntoView({block:'start'});}
+      return; }
 
     else { S.month=new Date(S.month.getFullYear(),S.month.getMonth()+n,1); }
     render(); return;
@@ -5301,6 +5436,39 @@ document.getElementById('scrim').addEventListener('click',closeDrawer);
 document.getElementById('drawerClose').addEventListener('click',closeDrawer);
 document.getElementById('cardScrim').addEventListener('click',closeCard);
 document.getElementById('cardClose').addEventListener('click',closeCard);
+/* SWIPE TO THE NEXT MONTH. On a phone the arrows are at the top and the
+   thumb is at the bottom; a sideways swipe on the calendar moves a month (or a
+   quarter) the way every phone calendar does. Only a clearly sideways swipe —
+   the filter row scrolls sideways on its own and is left alone, and so is
+   anything over the calendar (a card, the drawer). */
+(function calSwipe(){
+  let x0=null,y0=0,t0=0;
+  document.addEventListener('touchstart',e=>{
+    x0=null;
+    if(S.section!=='calendar'||S.cardOpen)return;
+    if(e.target.closest('.calfilters,.drawer,.cardWrap,input,select,textarea'))return;
+    if(!e.target.closest('#main'))return;
+    const p=e.touches[0]; x0=p.clientX; y0=p.clientY; t0=Date.now();
+  },{passive:true});
+  document.addEventListener('touchend',e=>{
+    if(x0===null)return;
+    const p=e.changedTouches[0], dx=p.clientX-x0, dy=p.clientY-y0; x0=null;
+    if(Date.now()-t0>700||Math.abs(dx)<60||Math.abs(dx)<Math.abs(dy)*1.8)return;
+    const b=document.querySelector('#main [data-nav="'+(dx<0?1:-1)+'"]');
+    if(b)b.click();
+  },{passive:true});
+})();
+/* The phone month and the desktop grid are two drawings of one month, chosen
+   by width; turning a tablet or resizing a window across the line redraws. */
+(function calBreakpoint(){
+  let was=null;
+  window.addEventListener('resize',()=>{
+    const now=isPhone();
+    if(was!==null&&now!==was&&S.section==='calendar'&&S.view==='month')render();
+    was=now;
+  });
+  was=isPhone();
+})();
 document.addEventListener('keydown',e=>{
   if(e.key!=='Escape')return;
   if(S.cardOpen){ closeCard(); return; }   // the card is the thing on top
