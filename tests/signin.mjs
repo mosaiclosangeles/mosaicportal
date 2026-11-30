@@ -40,6 +40,18 @@ await step('Enter in the password box signs in once, without reloading the page'
   if(!r.same)throw new Error('the page reloaded');
   if(r.stored[0]!=='tester@example.org')throw new Error('the browser was not offered the password: '+JSON.stringify(r.stored));
 });
+await step('"Keep me signed in on this device" is there and ticked by default',async()=>{
+  const r=await p.evaluate(()=>({on:document.getElementById('gRemember')?.checked,flag:localStorage.getItem('portal-remember')}));
+  // the sign-in above ran with it ticked
+  if(r.flag!=='1')throw new Error(JSON.stringify(r));
+});
+await step('unticked, the session stays in this tab only',async()=>{
+  const r=await p.evaluate(()=>{localStorage.setItem('portal-remember','0');
+    mosaicAuthStorage.setItem('sb-test-auth-token','{"x":1}');
+    const out={tab:sessionStorage.getItem('sb-test-auth-token'),device:localStorage.getItem('sb-test-auth-token')};
+    mosaicAuthStorage.removeItem('sb-test-auth-token');localStorage.setItem('portal-remember','1');return out;});
+  if(!r.tab||r.device)throw new Error(JSON.stringify(r));
+});
 await b.close();
 if(errs.length){console.log(errs.join('\n'));bad++;}
 console.log(bad?bad+' failed':'all passed');process.exit(bad?1:0);

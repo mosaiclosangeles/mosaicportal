@@ -349,6 +349,27 @@ Carlos. It is the portal's own calendar with more on it, not a new one
 - **Dark mode is the phone's own setting** (Settings → Appearance defaults to
   System). The tints and text shades have dark values under `html.dark`, so a
   new pill or tag should use the tokens, never a hard-coded light colour.
+- **Second round (Hannita and Paola, 30 Nov afternoon):**
+  - **The top is a period button and a Filter button.** The period ("November
+    2026", "Q1 2027", "Next 90 days") opens the time frames, like Metrics;
+    Filter opens a panel of rows (Status, Calendars, Campus, Colours), like
+    Loyda's planning board, with what is chosen shown as chips. List is a
+    range, not a month — the next 90 days by default.
+  - **One event, one card, across calendars**: `mergeCards()` joins Outlook's
+    shared `iCalUId` (with the date) before the title rule. Approve renames
+    every copy (`erwinId`), and "Add to Erwin's calendar" copies a shared event
+    onto his (`copy_to_erwin`, a copy with a `transactionId`, never an invite).
+  - **Notes** are `portal_event_notes`: read/insert for the strategic group
+    only, author stamped by a trigger, no update or delete — a log.
+  - **Milestones and phases use the board's names and words** (`BOARD_MILESTONES`,
+    `BOARD_PHASES`, copied verbatim). The board renamed them on 23 Nov; rename
+    them there and they must be renamed here.
+  - **Board campus "Global" is church-wide** (`CHURCHWIDE`), not a campus.
+  - **Erwin's colour is charcoal** (`--erwin`): magenta read as Facilities' red.
+  - **The last calendar load is kept on the device** (`cal-cache-v1:<user>`,
+    seven days, cleared on sign-out) and drawn at once, marked "Updating…".
+  - **"Keep me signed in on this device"** on sign-in (`portal-remember`):
+    unticked, the session lives in sessionStorage only.
 - `tests/strategic-calendar.mjs` covers all of it with made-up events.
 
 ## Somebody already decided this — ask before undoing it

@@ -11,11 +11,13 @@ const ev=(id,title,date,o={})=>Object.assign({id:'cal:'+id,graphId:id,cal:'mosai
   allDay:true,where:null,notes:null,categories:[],pending:/\?/.test(title),recurring:false,private:false,kind:'cal',link:'https://outlook.example/'+id},o);
 const FIX=[
   ev('p1','NYC?',Y+'-01-24'),
-  ev('p2','Test Team Night? ',Y+'-01-31',{notes:'Proposed by the test ministry.'}),
+  ev('p2','Test Team Night? ',Y+'-01-31',{notes:'Proposed by the test ministry.',uid:'UID-P2'}),
   ev('a1','Test Vision Sunday',Y+'-02-07'),
   ev('l1','London Test Gathering',Y+'-02-14'),
   ev('h1','Test Team Huddle',Y+'-02-18',{allDay:false,startTime:'14:00',endTime:'14:30'}),
-  Object.assign(ev('e1','Test Arena Retreat',Y+'-03-03'),{id:'erwin:e1',graphId:undefined,cal:'erwin'})
+  Object.assign(ev('e1','Test Arena Retreat',Y+'-03-03'),{id:'erwin:e1',graphId:'e1',cal:'erwin'}),
+  // The same Team Night, invited onto Erwin's calendar: same Outlook id, title typed differently.
+  Object.assign(ev('e2','Team Night (test)?',Y+'-01-31'),{id:'erwin:e2',graphId:'e2',cal:'erwin',uid:'UID-P2'})
 ];
 const calls=[];
 const open=async({w=1400,h=950,rights={see_erwin:true,can_edit:true},mobile=false,erwinHangs=false}={})=>{
@@ -27,7 +29,11 @@ const open=async({w=1400,h=950,rights={see_erwin:true,can_edit:true},mobile=fals
     window.STUB_CAL=(body)=>{
       window.logCall(JSON.stringify(body));
       if(hang&&body.only==='erwin')return {data:{ok:false,error:'Calendar read failed (504)'},error:null};
-      if(body.action==='approve')return {data:{ok:true,subject:fix.find(e=>e.graphId===body.id).title.replace(/\s*\?+\s*/g,' ').trim(),categories:['Approved']},error:null};
+      if(body.action==='approve'){const sh=fix.find(e=>e.graphId===body.id&&e.cal==='mosaic');
+        return {data:{ok:true,subject:sh?sh.title.replace(/\s*\?+\s*/g,' ').trim():'',categories:['Approved'],
+          erwin:body.erwinId?{ok:true,subject:'Team Night (test)'}:null},error:null};}
+      if(body.action==='copy_to_erwin'){const sh=fix.find(e=>e.graphId===body.id);
+        return {data:{ok:true,event:Object.assign({},sh,{id:'erwin:copy',graphId:'copy',cal:'erwin',uid:'UID-COPY'})},error:null};}
       if(body.action==='create')return {data:{ok:true,event:{id:'cal:new',graphId:'new',cal:'mosaic',title:body.title+(body.pending?'?':''),
         date:body.date,end:body.end,allDay:true,pending:!!body.pending,categories:[body.pending?'Pending':'Approved'],kind:'cal'}},error:null};
       const evs=fix.filter(e=>e.cal!=='erwin'||(body.include||[]).includes('erwin'));
@@ -52,7 +58,7 @@ await step('the shared calendar comes on its own, Erwin\'s in a second request',
 });
 await step('Pending is a "?" in the title',async()=>{
   const r=await p.evaluate(()=>EVENTS.filter(e=>e.pending).map(e=>e.title).sort());
-  if(JSON.stringify(r)!==JSON.stringify(['NYC?','Test Team Night? ']))throw new Error(JSON.stringify(r));
+  if(JSON.stringify(r)!==JSON.stringify(['NYC?','Team Night (test)?','Test Team Night? ']))throw new Error(JSON.stringify(r));
 });
 await step('strategic colours: proposed, NYC, other campus, approved, Erwin, staff',async()=>{
   const r=await p.evaluate(()=>Object.fromEntries(EVENTS.filter(e=>/^(cal|erwin):/.test(e.id)).map(e=>[e.title,strategicKey(e)||laneOf(e)])));
@@ -64,15 +70,18 @@ await step('NYC once approved turns blue',async()=>{
   const k=await p.evaluate(()=>strategicKey({type:'other',title:'NYC',pending:false,campus:'New York City'}));
   if(k!=='nyc')throw new Error(k);
 });
-await step('the Pending filter shows only proposed dates',async()=>{
-  await p.click('[data-state="pending"]');
+await step('the Pending filter (in the Filter panel) shows only proposed dates, and says so as a chip',async()=>{
+  await p.click('[data-fpanel]'); await p.click('[data-frow="status"]'); await p.click('[data-fopt="status:pending"]');
   const r=await p.evaluate(()=>EVENTS.filter(shown).map(e=>e.title));
   if(r.some(t=>!/\?/.test(t)))throw new Error(JSON.stringify(r));
-  await p.click('[data-state="all"]');
+  const chip=await p.textContent('.calchips');
+  if(!/Pending/.test(chip))throw new Error('no chip: '+chip);
+  await p.click('.calchips [data-fx="status"]');
+  if(await p.evaluate(()=>S.state)!=='all')throw new Error('the chip × did not clear it');
 });
 await step('Quarter opens on next Q1, split into needs approval / approved',async()=>{
   await p.click('[data-view="quarter"]');
-  const sub=await p.textContent('.calhead .sub');
+  const sub=await p.textContent('.calhead .pbtn');
   if(!sub.includes('Q1 '+Y))throw new Error(sub);
   const t=await p.$$eval('.q-tile b',n=>n.map(x=>x.textContent));
   if(t[0]!=='2')throw new Error('needs approval = '+t[0]);
@@ -88,11 +97,62 @@ await step('Approve from the card: asks Outlook, then the card says Approved',as
   await p.click('#cardWrap [data-approve]');
   await p.waitForFunction(()=>!EVENTS.find(e=>e.id==='cal:p2').pending);
   const c=calls.find(x=>x.action==='approve');
-  if(!c||c.id!=='p2')throw new Error(JSON.stringify(c));
+  if(!c||c.id!=='p2'||c.erwinId!=='e2')throw new Error('both copies should be approved: '+JSON.stringify(c));
   const title=await p.evaluate(()=>EVENTS.find(e=>e.id==='cal:p2').title);
   if(title!=='Test Team Night')throw new Error(title);
   if(await p.$('#cardWrap .pendbox'))throw new Error('the pending box is still on the card');
   await p.keyboard.press('Escape');
+});
+await step('the same event on both calendars is one card, and says which calendars',async()=>{
+  const r=await p.evaluate(y=>{const cards=evOn(D(y+'-01-31'));
+    const c=cards.find(x=>(x.parts||[]).some(q=>q.id==='erwin:e2'));
+    return {n:cards.length,parts:c?(c.parts||[]).map(q=>q.id):[],on:c?calendarsOf(c):''};},Y);
+  if(r.n!==1||r.parts.length!==2)throw new Error(JSON.stringify(r));
+  if(!/Mosaic Calendar.*Erwin/.test(r.on))throw new Error(r.on);
+});
+await step('"Add to Erwin\'s calendar" on a shared event that is not on his',async()=>{
+  await p.evaluate(()=>openCard('cal:a1'));
+  await p.waitForSelector('#cardWrap [data-toerwin]');
+  await p.click('#cardWrap [data-toerwin]');
+  await p.waitForFunction(()=>EVENTS.some(e=>e.id==='erwin:copy'));
+  const c=calls.find(x=>x.action==='copy_to_erwin');
+  if(!c||c.id!=='a1')throw new Error(JSON.stringify(c));
+  if(await p.$('#cardWrap [data-toerwin]'))throw new Error('the button is still offered');
+  await p.keyboard.press('Escape');
+});
+await step('a planning-board item marked Global is church-wide, not "other campuses"',async()=>{
+  const k=await p.evaluate(()=>strategicKey({type:'event',campus:'Global',title:'Shape on Track'}));
+  if(k!=='approved')throw new Error(k);
+});
+await step('calendar entries are never labelled "Sent"',async()=>{
+  const r=await p.evaluate(()=>[statusLabel(EVENTS.find(e=>e.id==='cal:a1')),statusLabel(EVENTS.find(e=>e.id==='cal:p1'))]);
+  if(r[0]!=='Approved'||r[1]!=='Proposed')throw new Error(JSON.stringify(r));
+});
+await step('milestones use the planning board\'s names (Launch … Go), with their meaning',async()=>{
+  const h=await p.evaluate(()=>milestonesHTML({kickoff:'2027-01-01',approved:'2027-02-01',ready:'2027-03-01',launch:'2027-03-10'}));
+  for(const w of ['Launch','Approved','Set','Go','The start of Execute'])if(!h.includes(w))throw new Error('missing '+w);
+  if(/Kick-Off|>Ready</.test(h))throw new Error('old names');
+});
+await step('List opens on the next 90 days; the period menu picks a year or a range',async()=>{
+  await p.click('[data-view="list"]');
+  let lbl=await p.textContent('.pbtn'); if(!/Next 90 days/.test(lbl))throw new Error(lbl);
+  await p.click('[data-period="toggle"]'); await p.click('[data-period="next-year"]');
+  lbl=await p.textContent('.pbtn'); if(lbl.trim()!==String(Y))throw new Error(lbl);
+  if(!(await p.$('.cl-month')))throw new Error('a year-long list has no month headings');
+  await p.click('[data-nav="1"]'); lbl=await p.textContent('.pbtn'); if(lbl.trim()!==String(Y+1))throw new Error('arrow: '+lbl);
+  await p.click('[data-period="toggle"]');
+  await p.fill('#pFrom',Y+'-01-20'); await p.fill('#pTo',Y+'-02-10'); await p.click('[data-period="custom"]');
+  const t=await p.textContent('#main .callist'); if(!t.includes('Test Team Night')||t.includes('Test Arena'))throw new Error('range: '+t.slice(0,120));
+  await p.click('[data-period="toggle"]'); await p.click('[data-period="this-quarter"]');
+  if(await p.evaluate(()=>S.view)!=='quarter')throw new Error('This quarter did not open the Quarter view');
+});
+await step('Quarter tiles keep both numbers when one is chosen',async()=>{
+  await p.evaluate(y=>{S.quarter={y,q:1};S.state='all';render();},Y);
+  const both=await p.$$eval('.q-tile b',n=>n.map(x=>x.textContent));
+  await p.click('.q-tile[data-state="pending"]');
+  const after=await p.$$eval('.q-tile b',n=>n.map(x=>x.textContent));
+  if(JSON.stringify(both)!==JSON.stringify(after)||after[1]==='0')throw new Error(JSON.stringify({both,after}));
+  await p.click('.q-tile[data-state="pending"]');
 });
 await step('New adds to Outlook as proposed by default',async()=>{
   await p.click('[data-new]');
@@ -137,6 +197,32 @@ await step('New has no Outlook form',async()=>{
   if(await p.$('#nfTitle'))throw new Error('form shown');
 });
 await p.close();
+
+console.log('--- the last load is drawn at once ---');
+{
+  const q=await b.newPage({viewport:{width:1300,height:900}});
+  q.on('pageerror',e=>errs.push('PAGEERROR: '+e.message));
+  await q.addInitScript(([y])=>{
+    localStorage.setItem('cal-cache-v1:me',JSON.stringify({at:Date.now(),rights:{see_erwin:false,can_edit:false},
+      shared:[{id:'cal:cached',graphId:'cached',cal:'mosaic',title:'Cached Test Event',date:y+'-01-12',end:y+'-01-12',allDay:true,pending:false,kind:'cal'}]}));
+    window.STUB_RIGHTS={see_erwin:false,can_edit:false};
+    window.STUB_CAL=()=>new Promise(()=>{});   // Outlook never answers
+  },[Y]);
+  await q.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:8100')?r.continue():r.abort());
+  await q.goto('http://127.0.0.1:8100/calendar',{waitUntil:'domcontentloaded'});
+  await step('with Outlook still loading, the saved copy is on screen and says Updating…',async()=>{
+    await q.waitForFunction(()=>typeof EVENTS!=='undefined'&&EVENTS.some(e=>e.id==='cal:cached'),{timeout:8000});
+    await q.evaluate(y=>{S.month=new Date(y,0,1);render();},Y);
+    const t=await q.textContent('#main');
+    if(!t.includes('Cached Test Event'))throw new Error('not drawn');
+    if(!t.includes('Updating'))throw new Error('no Updating… note');
+  });
+  await step('signing out clears the saved copy',async()=>{
+    await q.evaluate(()=>calCacheClear());
+    if(await q.evaluate(()=>localStorage.getItem('cal-cache-v1:me')))throw new Error('still there');
+  });
+  await q.close();
+}
 
 console.log('--- phone ---');
 for(const w of [390,375,320]){

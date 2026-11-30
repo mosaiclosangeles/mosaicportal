@@ -468,10 +468,14 @@ p=await open('/calendar');
 // Three sources, not five — Loyda's cut, 8 Sep 2026. Asserted because the
 // last two label decisions on this calendar were undone by a later session
 // that had no way to know they were decisions.
+/* Since 30 Nov the sources sit in the Filter panel's Calendars row (Hannita:
+   "like the filter list button Loyda has in planning"), still exactly three. */
 await step('the calendar offers three sources and no more',async()=>{
-  const chips=await p.$$eval('.filters .chip',n=>n.map(x=>x.textContent.trim()));
+  await p.click('[data-fpanel]'); await p.click('[data-frow="cal"]');
+  const chips=await p.$$eval('#fPop .fo2 .fot',n=>n.map(x=>x.textContent.trim()));
+  await p.click('[data-fpanel="close"]',{force:true}).catch(()=>p.evaluate(()=>{S.fpanel=false;render();}));
   console.log('       '+chips.join(' | '));
-  const want=['Mosaic Calendar','Staff','Facilities','All'];
+  const want=['Mosaic Calendar','Staff','Facilities'];
   if(chips.join('|')!==want.join('|'))
     throw new Error('expected '+want.join(' | ')+', got '+chips.join(' | '));
 });
@@ -927,11 +931,12 @@ await step('a framed app can ask the portal to move, Planning included',async()=
     throw new Error('a bare move opened the new-item form: '+JSON.stringify(got.book));
   // back to the calendar for the checks below
   await p.evaluate(()=>{S.section='calendar';S.navBook=null;render();});
-  await p.waitForSelector('.filters .chip',{timeout:6000});
+  await p.waitForSelector('[data-fpanel]',{timeout:6000});
 });
 await step('a chip click filters them off again',async()=>{
   const before=await p.$$eval('.ev,.evchip,[data-ev]',n=>n.length);
-  await p.click('.filters .chip:has-text("Facilities")');
+  await p.click('[data-fpanel]'); await p.click('[data-frow="cal"]');
+  await p.click('[data-fopt="cal:fac"]');
   await p.waitForTimeout(300);
   const has=await p.evaluate(()=>S.filters.has('fac'));
   if(has)throw new Error('the filter did not come off');

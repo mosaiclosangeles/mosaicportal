@@ -20,6 +20,9 @@
 .gate-card label{display:block;font-size:12px;font-weight:500;color:#8a8a8a;margin:14px 0 5px}
 .gate-card input{width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid #e6e6e5;border-radius:7px;font-size:14px;font-family:inherit;letter-spacing:inherit;color:#000;background:#fff}
 .gate-card input:focus{outline:none;border-color:#b5b5b3}
+.gate-card .g-remember{display:flex;align-items:center;gap:8px;margin:12px 0 2px;font-size:13px;color:#5c5c5c;font-weight:400;cursor:pointer}
+.gate-card .g-remember input{width:16px;height:16px;flex:none;margin:0;accent-color:#111}
+html.dark .gate-card .g-remember{color:var(--text2)}
 /* 16px on a phone, or an iPhone zooms the page in when the box is tapped. */
 @media(max-width:640px){.gate-card input{font-size:16px}}
 .gate-btn{width:100%;margin-top:20px;padding:10px;border:none;border-radius:8px;background:#000;color:#fff;font-size:14px;font-weight:500;font-family:inherit;letter-spacing:inherit;cursor:pointer}
@@ -193,6 +196,7 @@ html.dark{
   --red-t:#3a1f21;       --red-d:#ee9ca1;
   --slate-t:#272b2e;     --slate-d:#c3cbd0;
   --neutral-t:#2a2a27;   --neutral-d:#cfcfc8;
+  --erwin:#cfcfca; --erwin-t:#30302e; --erwin-d:#ececea; --erwin-s:#5d5d59;
 }
 html.dark .aff.on .affbox{background:var(--session-s);border-color:var(--session-s)}
 html.dark .chip{background:transparent;border-color:var(--hairline);color:var(--text2)}
@@ -396,6 +400,12 @@ html.dark .pa-name{color:var(--text)}
   --session-s:#2f8a70;   --amber-s:#b8791b; --magenta-s:#a63a72;
   --indigo-s:#4f4ec4;    --lime-s:#6f8a2f;  --red-s:#a63238;
   --slate-s:#5f6a70;     --neutral-s:#6e6e67;
+  /* Erwin's own calendar: charcoal. It was magenta, and next to Facilities'
+     red the two read as one (Hannita, 30 Nov: "the facility's colour and
+     Irwin's calendar are really similar"). Every hue left is near one already
+     taken — blue is NYC, teal the other campuses, indigo Approved, amber
+     Proposed — so his is the one colour that is not a hue. */
+  --erwin:#3a3a38; --erwin-t:#ececea; --erwin-d:#1f1f1e; --erwin-s:#2b2b2a;
   --r-ctrl:7px; --r-btn:8px; --r-card:10px;
 }
 *{box-sizing:border-box}
@@ -605,7 +615,27 @@ html.dark .btn-approve{background:#fff;color:#111}
 .nf-check input{width:18px;height:18px;flex:none}
 .nf-check span{color:var(--text2)}
 .nf-note{font-size:12.5px;min-height:1em}
+.explain{margin:8px 0 4px;font-size:12.5px;color:var(--text2)}
+.explain summary{cursor:pointer;color:var(--gathering);font-weight:500;list-style:none;padding:4px 0}
+.explain summary::-webkit-details-marker{display:none}
+.explain summary::before{content:'ⓘ ';}
+.explain div{padding:4px 0;line-height:1.45}
+.explain div b{color:var(--text)}
+.explain div.now{color:var(--text)}
+.rpurpose{font-size:13px;color:var(--text2);margin:-2px 0 8px}
+.erwinbox{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:10px 0 4px;font-size:13px;color:var(--text2)}
+.erwinbox .nf-note{flex-basis:100%}
+.erwinbox .nf-note:empty{display:none}
+.note-add{display:flex;gap:8px;align-items:flex-start}
+.note-add textarea{flex:1;font:inherit;font-size:15px;padding:8px 10px;border:1px solid var(--hairline);border-radius:8px;
+  background:var(--surface);color:var(--text);resize:vertical;min-height:40px}
+.note-row{padding:9px 0;border-bottom:1px solid var(--separator)}
+.note-meta{font-size:12px;color:var(--text2)}
+.note-meta b{color:var(--text);font-weight:600}
+.note-body{font-size:14px;margin-top:2px;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:640px){.note-add{flex-direction:column;align-items:stretch}.note-add textarea{font-size:16px}}
 .chip-wait{color:var(--text2);font-weight:400}
+.stale{color:var(--text3)}
 .linkbtn{color:var(--gathering);font-weight:500;text-decoration:underline;padding:0}
 /* ON A PHONE THE CALENDAR STARTS AT THE TOP. Hannita, 30 Nov: Erwin, Aaron
    and Alisah are "on the go and on their phones, so the phone experience
@@ -640,6 +670,79 @@ html.dark .btn-approve{background:#fff;color:#111}
   .q-tile b{font-size:24px}
   .btn-approve{padding:8px 12px}
 }
+/* ---- the calendar's header controls: period menu + Filter panel, in the
+   planning board's look (Loyda's fbtn / fpop / frow / fchipv) ---- */
+.pwrap,.fwrap{position:relative;display:inline-flex}
+.pbtn{display:inline-flex;align-items:center;gap:6px;font-weight:500;white-space:nowrap}
+.pcaret{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.6}
+.fbtn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--hairline);background:var(--surface);border-radius:999px;
+  padding:7px 14px;font-size:13px;font-weight:500;color:var(--text2);cursor:pointer;white-space:nowrap;font-family:inherit}
+.fbtn:hover{border-color:#bbb;color:var(--text)}
+.fbtn svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.fbtn.on{border-color:var(--text);color:var(--text)}
+.fbtn b{background:var(--text);color:var(--surface);border-radius:999px;font-size:11px;padding:0 7px;line-height:18px}
+.fpop{position:absolute;top:calc(100% + 8px);right:0;width:360px;max-height:70vh;overflow-y:auto;background:var(--surface);
+  border:1px solid var(--hairline);border-radius:14px;box-shadow:0 16px 40px rgba(0,0,0,.14);padding:8px 8px 6px;z-index:45;text-align:left}
+.pmenu{width:260px;left:50%;right:auto;transform:translateX(-50%)}
+.pmenu .fo{color:var(--text)}
+.frow{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;font-family:inherit;font-size:14px;padding:10px;
+  border-radius:9px;cursor:pointer;text-align:left;color:var(--text)}
+.frow:hover{background:var(--fill)}
+.frow .fn{width:78px;flex:none;color:var(--text2)}
+.frow .fv{flex:1;font-weight:500;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.frow .fall{color:var(--text3);font-weight:400}
+.frow .fc{width:15px;height:15px;flex:none;fill:none;stroke:var(--text3);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+.frow.open .fc{transform:rotate(90deg)}
+.flist{padding:2px 0 8px 18px}
+.fo{display:flex;align-items:center;gap:9px;width:100%;border:0;background:none;font-family:inherit;font-size:13.5px;color:var(--text2);
+  padding:8px;border-radius:7px;cursor:pointer;text-align:left}
+.fo:hover{background:var(--fill)}
+.fo span{flex:1;min-width:0}
+.fo.on{color:var(--text);font-weight:600}
+.fo > b{color:var(--text)}
+.fo2 span{display:flex;flex-direction:column;gap:1px}
+.fo2 .fot{font-weight:600;color:var(--text)}
+.fo2 small{font-size:12px;color:var(--text2);font-weight:400;line-height:1.35}
+.fdot{width:11px;height:11px;border-radius:50%;flex:none;display:inline-block;box-sizing:border-box}
+.fgroup{padding:4px 0;border-bottom:1px solid var(--separator)}
+.fgroup:last-of-type{border-bottom:0}
+.fghead{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--text3);padding:6px 8px 2px}
+.fpick{justify-content:space-between}
+.fpick input,.frange input{font:inherit;font-size:14px;padding:5px 7px;border:1px solid var(--hairline);border-radius:7px;
+  background:var(--surface);color:var(--text);color-scheme:light dark;min-width:0}
+.frange{display:flex;align-items:center;gap:6px;padding:4px 8px}
+.frange input{flex:1}
+.frange span{font-size:12px;color:var(--text2)}
+.fgo{color:var(--gathering);font-weight:500}
+.fdone{display:none}
+.fclearall{border:0;background:none;color:var(--text2);font-family:inherit;font-size:13px;cursor:pointer;padding:6px 8px}
+.fclearall:hover{color:var(--text)}
+.calchips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:-6px 0 14px}
+.fchipv{display:inline-flex;align-items:center;gap:4px;background:var(--fill);color:var(--text);border-radius:999px;
+  padding:5px 5px 5px 12px;font-size:13px;font-weight:500;white-space:nowrap}
+.fchipv button{border:0;background:none;color:inherit;opacity:.7;font-size:15px;line-height:1;cursor:pointer;padding:0 5px}
+.fchipv button:hover{opacity:1}
+.cl-month{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--text2);padding:18px 4px 6px;
+  border-bottom:1px solid var(--grid)}
+.legend-wrap{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:14px}
+.legend-wrap .legend{margin-top:0}
+.fpop .lkey{padding:6px 8px 4px;margin:0}
+@media(max-width:640px){
+  /* Three short rows: the title and +; the views and Filter; the period
+     (the grid itself is set with the sticky header below). */
+  .calnav .pwrap{flex:1;justify-content:center}
+  .calnav .pbtn{flex:1;justify-content:center}
+  .fwrap{grid-area:f;justify-self:end}
+  .fbtn{min-height:36px}
+  /* Menus come up from the bottom, as on the planning board, with Done. */
+  .fpop,.pmenu{position:fixed;left:10px;right:10px;top:auto;bottom:10px;width:auto;transform:none;max-height:78vh;
+    border-radius:18px;box-shadow:0 -6px 40px rgba(0,0,0,.22);z-index:60;padding-bottom:10px}
+  .fdone{display:block;width:100%;margin-top:8px;padding:12px;border:0;border-radius:10px;background:var(--text);color:var(--surface);
+    font-family:inherit;font-size:15px;font-weight:600}
+  .frow,.fo{min-height:44px}
+  .fpick input,.frange input{font-size:16px}
+  .calchips{margin:0 0 10px}
+}
 /* A proposed date's dot is an open ring, everywhere a dot is drawn. */
 .cl-dot.pend{background:transparent;border:2px solid;width:9px;height:9px;box-sizing:border-box}
 .nf .nf-check{align-items:flex-start}
@@ -671,13 +774,13 @@ html.dark .btn-approve{background:#fff;color:#111}
      you are reading and the arrows to leave it are always in reach. New sits
      beside the title, which is what lets the controls fit at 320px. */
   .calhead{position:sticky;top:56px;z-index:1;background:var(--surface);margin:-18px -16px 8px;padding:10px 16px 8px;
-    display:grid;grid-template-columns:auto 1fr;grid-template-areas:"t t" "s v";gap:8px 6px;
+    display:grid;grid-template-columns:1fr auto;grid-template-areas:"t t" "s f" "v v";gap:8px 6px;
     border-bottom:1px solid var(--separator)}
   html.dark .calhead{background:#151514}
   .calttl{grid-area:t;align-self:center;padding-right:48px;white-space:nowrap;overflow:hidden}
   .calctl{display:contents}
-  .calctl .seg{grid-area:s}
-  .calnav{grid-area:v;justify-self:end;margin-left:0}
+  .calctl .seg{grid-area:s;justify-self:start}
+  .calnav{grid-area:v;justify-self:stretch;display:flex;margin-left:0}
   .calnew{position:absolute;right:16px;top:8px;width:36px;height:36px;min-width:0;min-height:0;padding:0}
   /* Fingers, not cursors: every control on the calendar is at least 36px. */
   .calhead .seg button,.calfilters .seg button{padding:8px 11px;font-size:13px}
@@ -1036,6 +1139,10 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
     <div id="g-pass-row">
       <label for="gPass">Password</label>
       <input id="gPass" name="password" type="password" autocomplete="current-password" placeholder="••••••••">
+      <!-- Hannita, 30 Nov: "like CCB — don't ask me again on this device".
+           Ticked, the sign-in is kept on this device (up to a year); unticked,
+           it lasts until the browser is closed — for a shared computer. -->
+      <label class="g-remember"><input id="gRemember" type="checkbox" checked> Keep me signed in on this device</label>
     </div>
     <div id="g-newpass-rows" style="display:none">
       <div>
@@ -1217,7 +1324,7 @@ const STRAT={
   pending: {label:'Proposed',hue:'var(--amber)',tint:'var(--amber-t)',deep:'var(--amber-d)',solid:'var(--amber-s)'},
   nyc:     {label:'New York City',hue:'var(--gathering)',tint:'var(--gathering-t)',deep:'var(--gathering-d)',solid:'var(--gathering-s)'},
   global:  {label:'Other campuses & overseas',hue:'var(--session)',tint:'var(--session-t)',deep:'var(--session-d)',solid:'var(--session-s)'},
-  erwin:   {label:"Erwin's calendar",hue:'var(--magenta)',tint:'var(--magenta-t)',deep:'var(--magenta-d)',solid:'var(--magenta-s)'}
+  erwin:   {label:"Erwin's calendar",hue:'var(--erwin)',tint:'var(--erwin-t)',deep:'var(--erwin-d)',solid:'var(--erwin-s)'}
 };
 function strategicKey(e){
   const lane=laneOf(e);
@@ -1278,9 +1385,15 @@ const CAMPUS_ALIAS={
   'mexico':'Mexico','mexico city':'Mexico','cdmx':'Mexico','mx':'Mexico',
   'ecuador':'Ecuador','online':'Mosaic Online','mosaic online':'Mosaic Online'
 };
+/* "Global" on the planning board is the whole church — the Shape on Track
+   series, a church-wide campaign — not one more campus. Read as a campus it
+   painted church-wide work "other campuses & overseas" (Hannita, 30 Nov). So
+   it has no campus of its own: it shows under every campus, like an Outlook
+   entry that names none. */
+const CHURCHWIDE=/^(global|all|all campuses|church[- ]?wide|all[- ]church|mosaic)$/i;
 function campusOf(e){
   const raw=(e&&e.campus||'').trim();
-  if(!raw)return '';
+  if(!raw||CHURCHWIDE.test(raw))return '';
   return CAMPUS_ALIAS[raw.toLowerCase()]||raw;
 }
 
@@ -1546,18 +1659,9 @@ async function loadLive(){
 /* The shared Mosaic Calendar (calendar@mosaic.org), read through an edge
    function because Graph needs an app credential the browser must never hold.
    A window either side of today covers every view without a refetch per click. */
-async function loadCalendar(){
-  if(!sb)return;
-  const iso=d=>d.toISOString().slice(0,10);
-  // Through the end of NEXT year, so the 2027 strategic calendar is all there
-  // from now on — the window used to stop ten months out.
-  const from=addDays(TODAY,-120), to=new Date(TODAY.getFullYear()+1,11,31);
-  try{
-    const {data:r}=await sb.rpc('portal_calendar_rights');
-    if(r)CAL_RIGHTS={see_erwin:!!r.see_erwin,can_edit:!!r.can_edit};
-  }catch(_){/* no rights is the safe answer */}
+function setupErwinSource(){
   if(CAL_RIGHTS.see_erwin&&!SOURCES.erwin){
-    SOURCES.erwin={label:"Erwin's calendar",hue:'var(--magenta)',tint:'var(--magenta-t)',deep:'var(--magenta-d)',solid:'var(--magenta-s)'};
+    SOURCES.erwin={label:"Erwin's calendar",hue:'var(--erwin)',tint:'var(--erwin-t)',deep:'var(--erwin-d)',solid:'var(--erwin-s)'};
     SRC_NOTE.erwin="Erwin's own Outlook calendar — Arena, MindShift, retreats and conferences. Only the strategic calendar group sees this row.";
     S.filters.add('erwin');
     // The strategic group looks at every campus in the strategic colours —
@@ -1565,6 +1669,55 @@ async function loadCalendar(){
     if(!S.colorTouched)S.colorBy='strategic';
     if(!S.campusTouched)S.campus='';
   }
+}
+let CAL_STALE=false;
+const CAL_CACHE_DAYS=7;
+function calCacheKey(){return ME.id?'cal-cache-v1:'+ME.id:null;}
+function calCacheRead(){
+  const k=calCacheKey(); if(!k)return null;
+  try{const c=JSON.parse(localStorage.getItem(k)||'null');
+    return c&&Date.now()-(c.at||0)<CAL_CACHE_DAYS*864e5?c:null;}catch(_){return null;}
+}
+function calCacheWrite(part){
+  const k=calCacheKey(); if(!k)return;
+  try{const c=JSON.parse(localStorage.getItem(k)||'null')||{};
+    Object.assign(c,part,{at:Date.now()});
+    if(c.rights&&!c.rights.see_erwin)delete c.erwin;
+    localStorage.setItem(k,JSON.stringify(c));}catch(_){/* full or blocked: the page just loads fresh */}
+}
+function calCacheClear(){
+  try{Object.keys(localStorage).filter(k=>k.startsWith('cal-cache')).forEach(k=>localStorage.removeItem(k));}catch(_){}
+}
+async function loadCalendar(){
+  if(!sb)return;
+  const iso=d=>d.toISOString().slice(0,10);
+  // Through the end of NEXT year, so the 2027 strategic calendar is all there
+  // from now on — the window used to stop ten months out.
+  const from=addDays(TODAY,-120), to=new Date(TODAY.getFullYear()+1,11,31);
+  const hm0=t=>{if(!t)return '';const [h,m]=t.split(':').map(Number);
+    return ((h%12)||12)+(m?':'+String(m).padStart(2,'0'):'')+(h<12?'am':'pm');};
+  /* THE LAST LOAD FIRST (Hannita, 30 Nov: "remember the history of the last
+     load"). The Outlook read takes seconds, and the page used to sit empty and
+     then change under you — Pending read 17, then 33. So the last answer this
+     device got is drawn at once, and the fresh one replaces it when it lands.
+     Kept in this browser only, for this signed-in person, cleared on sign-out
+     and ignored after seven days. */
+  const cache=calCacheRead();
+  if(cache&&!EVENTS.some(e=>e.cal)){
+    CAL_RIGHTS=cache.rights||CAL_RIGHTS; setupErwinSource();
+    (cache.shared||[]).forEach(e=>EVENTS.push(calEvent(e,hm0)));
+    if(CAL_RIGHTS.see_erwin)(cache.erwin||[]).forEach(e=>EVENTS.push(calEvent(e,hm0)));
+    EVENTS.sort((a,b)=>D(a.date)-D(b.date));
+    CAL_ON=true; CAL_STALE=true;
+    if(BOOTED&&S.section==='calendar')render();
+  }
+  try{
+    const {data:r}=await sb.rpc('portal_calendar_rights');
+    if(r)CAL_RIGHTS={see_erwin:!!r.see_erwin,can_edit:!!r.can_edit};
+  }catch(_){/* no rights is the safe answer */}
+  if(!CAL_RIGHTS.see_erwin){ EVENTS=EVENTS.filter(e=>e.type!=='erwin'); delete SOURCES.erwin; S.filters.delete('erwin'); }
+  setupErwinSource();
+  calCacheWrite({rights:CAL_RIGHTS});
   const hm=t=>{if(!t)return '';const [h,m]=t.split(':').map(Number);
     return ((h%12)||12)+(m?':'+String(m).padStart(2,'0'):'')+(h<12?'am':'pm');};
   /* TWO REQUESTS, NOT ONE. Erwin's calendar is ~500 entries over the window,
@@ -1583,7 +1736,10 @@ async function loadCalendar(){
     CAL_ON=!!data.configured;
     CAL_CAN_WRITE=data.can_write===undefined?null:!!data.can_write;
     CAL_NOTE=data.complete===false?'The shared calendar has more events than the portal reads at once, so the furthest-out dates may be missing.':'';
+    EVENTS=EVENTS.filter(e=>e.cal!=='mosaic');      // the saved copy steps aside
     (data.events||[]).forEach(e=>EVENTS.push(calEvent(e,hm)));
+    CAL_STALE=false;
+    calCacheWrite({shared:data.events||[]});
     EVENTS.sort((a,b)=>D(a.date)-D(b.date));
   }catch(_){/* the calendar is extra context; the board still stands on its own */}
   if(CAL_RIGHTS.see_erwin){
@@ -1594,13 +1750,15 @@ async function loadCalendar(){
 let ERWIN_STATE='', ERWIN_ERR='', ERWIN_RANGE=null;   // state: '' | loading | ok | failed
 async function loadErwin(from,to,ask,hm){
   ERWIN_STATE='loading'; ERWIN_ERR=''; ERWIN_RANGE={from,to,ask,hm};
-  EVENTS=EVENTS.filter(e=>e.type!=='erwin');
   try{
     const {data,error}=await ask({start:from,end:to,only:'erwin',include:['erwin']},45000);
     if(error||!data||!data.ok)throw error||new Error((data&&data.error)||'no answer');
     if(data.erwin&&data.erwin.ok===false)throw new Error(data.erwin.reason||'refused');
-    (data.events||[]).filter(e=>e.cal==='erwin').forEach(e=>EVENTS.push(calEvent(e,hm)));
+    const mine=(data.events||[]).filter(e=>e.cal==='erwin');
+    EVENTS=EVENTS.filter(e=>e.type!=='erwin');
+    mine.forEach(e=>EVENTS.push(calEvent(e,hm)));
     EVENTS.sort((a,b)=>D(a.date)-D(b.date));
+    calCacheWrite({erwin:mine});
     ERWIN_STATE='ok';
   }catch(err){
     ERWIN_STATE='failed';
@@ -1620,6 +1778,7 @@ function calEvent(e,hm){
     // is booked.
     status:e.pending?'waiting':'done',
     pending:!!e.pending, graphId:e.graphId||null, cal:e.cal||'mosaic',
+    uid:e.uid||null, organizer:!!e.organizer,
     detail:e.where||'', owner:'',
     campus:campusFromText((e.title||'')+' '+(e.where||'')),
     link:e.link||'', desc:e.notes||'', categories:e.categories||[],
@@ -1925,7 +2084,7 @@ function goalsNavItems(){
    The card keeps the LEAD part's id, so every existing path — the drawer, the
    deep links into Planning and Comms — works untouched. The rest hang off
    .parts. */
-const SOURCE_RANK=['event','other','away','facility','comms'];
+const SOURCE_RANK=['event','other','away','erwin','facility','comms'];
 function normTitle(t){
   return String(t||'')
     // "MON 09/07 Mens Camp" — someone's own note to themselves, not the name
@@ -1997,12 +2156,21 @@ function commLink(c,e){
   const d=D(c.date), [a,b]=commWindow(e);
   return d>=a&&d<=b&&commRelated(c,e);
 }
+/* ONE EVENT, ONE CARD — EVEN ON TWO CALENDARS. An invitation from the shared
+   calendar sits on Erwin's with the same Outlook id (iCalUId), whatever its
+   title has become since: "Team Night?" on one and "Team Night" on the other
+   drew twice (Hannita, 30 Nov). So the id joins them first, and the title
+   rule below still joins what has no id — the board's item, a copy typed by
+   hand. The date goes with the id because a series shares one across
+   occurrences. */
 function mergeCards(list){
-  const groups=new Map(), loose=[];
+  const groups=new Map(), loose=[], byUid=new Map();
   list.forEach(e=>{
     const n=normTitle(e.title);
-    if(!n){loose.push(Object.assign({},e,{parts:[e]}));return;}
-    const k=e.date+'|'+n;
+    const u=e.uid?e.date+'#'+e.uid:null;
+    let k=(u&&byUid.get(u))||(n?e.date+'|'+n:null);
+    if(!k){loose.push(Object.assign({},e,{parts:[e]}));return;}
+    if(u&&!byUid.has(u))byUid.set(u,k);
     if(!groups.has(k))groups.set(k,[]);
     groups.get(k).push(e);
   });
@@ -2630,92 +2798,208 @@ function taskRow(t){
     '<span class="meta">'+(t.blocked?'Waiting on Carlos':esc(t.parent))+' · '+fmt(D(t.due))+' · '+esc(t.owner)+'</span></span></button>';
 }
 
+/* THE TOP OF THE CALENDAR (Hannita, 30 Nov). Three things changed at once:
+   - The period you are looking at is a button — "November 2026", "Q1 2027",
+     "Next 90 days" — that opens the time frames, the way Metrics does. It
+     replaced "Today", which did not say where it would take you ("how do I go
+     back?"); Today is the first choice in it.
+   - The filters are one Filter button and a panel, like Loyda's planning
+     board, with what is chosen shown as chips. On a phone the row of chips,
+     the All/Approved/Pending switch and the campus picker took half the
+     screen before the first date ("the data again is starting halfway").
+   - List is no longer one month. It opens on the next 90 days and takes any
+     range; a month-long list that said "Nothing on the calendar this month"
+     read as broken. */
+function upcomingRange(){return {kind:'upcoming',from:key(TODAY),to:key(addDays(TODAY,89))};}
+function monthRange(d){return {kind:'month',from:key(new Date(d.getFullYear(),d.getMonth(),1)),to:key(new Date(d.getFullYear(),d.getMonth()+1,0))};}
+function listRange(){if(!S.list)S.list=upcomingRange();return S.list;}
+function periodOf(){
+  if(S.view==='quarter'){const q=curQuarter();return {from:new Date(q.y,(q.q-1)*3,1),to:new Date(q.y,q.q*3,0)};}
+  if(S.view==='list'){const r=listRange();return {from:D(r.from),to:D(r.to)};}
+  return {from:new Date(S.month.getFullYear(),S.month.getMonth(),1),to:new Date(S.month.getFullYear(),S.month.getMonth()+1,0)};
+}
+function periodLabel(){
+  if(S.view==='quarter'){const q=curQuarter();return 'Q'+q.q+' '+q.y;}
+  if(S.view==='list'){
+    const r=listRange(), a=D(r.from), b=D(r.to);
+    if(r.kind==='upcoming')return 'Next 90 days';
+    if(r.kind==='month')return MON[a.getMonth()]+' '+a.getFullYear();
+    if(r.kind==='year')return String(a.getFullYear());
+    return fmt(a)+(a.getFullYear()!==b.getFullYear()?', '+a.getFullYear():'')+' – '+fmt(b)+', '+b.getFullYear();
+  }
+  return MON[S.month.getMonth()]+' '+S.month.getFullYear();
+}
+function periodSub(){
+  const p=periodOf();
+  if(S.view==='quarter')return MON[p.from.getMonth()].slice(0,3)+' – '+MON[p.to.getMonth()].slice(0,3)+' '+p.to.getFullYear();
+  if(S.view==='list'&&listRange().kind==='upcoming')return fmt(p.from)+' – '+fmt(p.to);
+  return '';
+}
+function periodMenu(){
+  const o=(v,l)=>'<button class="fo" data-period="'+v+'">'+l+'</button>';
+  const ym=key(S.month).slice(0,7), r=listRange();
+  return '<div class="fpop pmenu" id="periodMenu">'+
+    '<div class="fgroup">'+o('today','Today')+o('upcoming','Next 90 days')+'</div>'+
+    '<div class="fgroup"><div class="fghead">Month</div>'+o('this-month','This month')+o('next-month','Next month')+
+      '<label class="fo fpick">Pick a month <input type="month" id="pMonth" value="'+ym+'"></label>'+
+      '<button class="fo fgo" data-period="pickmonth">Show that month</button></div>'+
+    '<div class="fgroup"><div class="fghead">Quarter</div>'+o('this-quarter','This quarter')+o('next-quarter','Next quarter')+'</div>'+
+    '<div class="fgroup"><div class="fghead">Year</div>'+o('this-year','This year')+o('next-year','Next year')+'</div>'+
+    '<div class="fgroup"><div class="fghead">Custom range</div>'+
+      '<div class="frange"><input type="date" id="pFrom" value="'+r.from+'" aria-label="From"><span>to</span>'+
+      '<input type="date" id="pTo" value="'+r.to+'" aria-label="To"></div>'+
+      '<button class="fo fgo" data-period="custom">Show this range</button></div>'+
+    '<button class="fdone" data-period="close">Done</button></div>';
+}
+function applyPeriod(v){
+  const y=TODAY.getFullYear(), m=TODAY.getMonth(), q=Math.floor(m/3)+1;
+  const toMonth=d=>{S.month=new Date(d.getFullYear(),d.getMonth(),1);
+    if(S.view==='quarter')S.view='month';
+    if(S.view==='list')S.list=monthRange(d);};
+  const toList=(kind,from,to)=>{S.view='list';S.list={kind,from:key(from),to:key(to)};};
+  if(v==='today'){
+    S.pickDay=key(TODAY);
+    if(S.view==='quarter')S.quarter={y,q};
+    else if(S.view==='list')S.list=upcomingRange();
+    else S.month=new Date(y,m,1);
+  }
+  else if(v==='upcoming'){S.view='list';S.list=upcomingRange();}
+  else if(v==='this-month')toMonth(new Date(y,m,1));
+  else if(v==='next-month')toMonth(new Date(y,m+1,1));
+  else if(v==='pickmonth'){const x=(document.getElementById('pMonth')||{}).value;if(!/^\d{4}-\d{2}$/.test(x||''))return;toMonth(new Date(+x.slice(0,4),+x.slice(5)-1,1));}
+  else if(v==='this-quarter'){S.view='quarter';S.quarter={y,q};}
+  else if(v==='next-quarter'){S.view='quarter';S.quarter=q===4?{y:y+1,q:1}:{y,q:q+1};}
+  else if(v==='this-year')toList('year',new Date(y,0,1),new Date(y,11,31));
+  else if(v==='next-year')toList('year',new Date(y+1,0,1),new Date(y+1,11,31));
+  else if(v==='custom'){
+    const a=(document.getElementById('pFrom')||{}).value, b=(document.getElementById('pTo')||{}).value;
+    if(!a||!b||b<a)return;
+    toList('custom',D(a),D(b));
+  }
+  S.viewPicked=true;
+}
+/* Arrows move by what is on screen: a month, a quarter, a year, or a range's
+   own length. */
+function stepPeriod(n){
+  if(S.view==='quarter'){const q=curQuarter();let qq=q.q+n,y=q.y;if(qq<1){qq=4;y--;}if(qq>4){qq=1;y++;}S.quarter={y,q:qq};return;}
+  if(S.view==='list'){
+    const r=listRange(), a=D(r.from), b=D(r.to);
+    if(r.kind==='month'){S.list=monthRange(new Date(a.getFullYear(),a.getMonth()+n,1));return;}
+    if(r.kind==='year'){S.list={kind:'year',from:key(new Date(a.getFullYear()+n,0,1)),to:key(new Date(a.getFullYear()+n,11,31))};return;}
+    const len=Math.round((b-a)/86400000)+1;
+    S.list={kind:'custom',from:key(addDays(a,n*len)),to:key(addDays(b,n*len))};return;
+  }
+  S.month=new Date(S.month.getFullYear(),S.month.getMonth()+n,1);
+}
+/* Proposed dates in the period on screen, counted as cards (one event on two
+   calendars is one), under every filter except All/Approved/Pending itself —
+   so the number says what choosing Pending would show, and agrees with the
+   Quarter view's "Needs approval" (Hannita: "it says pending 33 and it says
+   10"). */
+function pendingCount(){
+  const p=periodOf(), was=S.state; S.state='all';
+  let n=0;
+  for(let d=new Date(p.from);d<=p.to;d=addDays(d,1))
+    n+=evOn(d).filter(c=>(c.parts||[c]).some(x=>x.pending&&shown(x))).length;
+  S.state=was; return n;
+}
+function campusPicker(){return '';}   // folded into the Filter panel
+const CAL_NOTE_OF={
+  mosaic:'The church — gatherings, series, campaigns and programs, from the board and the shared calendar.',
+  staff:'You as an employee — time away, birthdays, huddles and internal meetings.',
+  fac:'The building — rooms held, setup and teardown included. Waiting on a decision is drawn dashed.',
+  erwin:"Erwin's own calendar — Arena, MindShift, retreats and conferences. Only the strategic group sees it."
+};
+function filterCount(){
+  return (S.state!=='all'?1:0)+(S.filters.size<Object.keys(SOURCES).length?1:0)+(S.campus?1:0);
+}
+function filterPanel(){
+  const row=(k,name,val,body)=>'<button class="frow'+(S.fopen===k?' open':'')+'" data-frow="'+k+'"><span class="fn">'+name+'</span>'+
+    '<span class="fv">'+val+'</span><svg class="fc" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>'+
+    (S.fopen===k?'<div class="flist">'+body+'</div>':'');
+  const opt=(v,label,on,dot)=>'<button class="fo'+(on?' on':'')+'" data-fopt="'+v+'">'+(dot||'')+'<span>'+label+'</span>'+(on?'<b>✓</b>':'')+'</button>';
+  const pend=pendingCount();
+  const stLabel={all:'All',approved:'Approved',pending:'Pending'};
+  const allSrc=S.filters.size===Object.keys(SOURCES).length;
+  const camps=campusesOnCalendar();
+  const sw=(c,dashed)=>'<i class="fdot" style="'+(dashed?'border:1.5px dashed '+c+';background:transparent':'background:'+c)+'"></i>';
+  return '<div class="fpop" id="fPop">'+
+    row('status','Status',S.state==='all'?'<span class="fall">All</span>':stLabel[S.state],
+      opt('status:all','All',S.state==='all')+opt('status:approved','Approved',S.state==='approved')+
+      opt('status:pending','Pending'+(pend?' · '+pend+' in '+esc(periodLabel()):''),S.state==='pending',sw('var(--amber)',true)))+
+    row('cal','Calendars',allSrc?'<span class="fall">All</span>':Object.keys(SOURCES).filter(k=>S.filters.has(k)).map(k=>esc(SOURCES[k].label)).join(', '),
+      Object.keys(SOURCES).map(k=>'<button class="fo fo2'+(S.filters.has(k)?' on':'')+'" data-fopt="cal:'+k+'">'+sw(SOURCES[k].hue)+
+        '<span><b class="fot">'+esc(SOURCES[k].label)+(k==='erwin'&&ERWIN_STATE==='loading'?' · loading…':'')+'</b><small>'+esc(CAL_NOTE_OF[k]||'')+'</small></span>'+
+        (S.filters.has(k)?'<b>✓</b>':'')+'</button>').join(''))+
+    (camps.length?row('campus','Campus',S.campus?esc(S.campus):'<span class="fall">All</span>',
+      opt('campus:','All campuses',!S.campus)+camps.map(c=>opt('campus:'+c,esc(c),S.campus===c)).join('')):'')+
+    row('colors','Colours',S.colorBy==='strategic'?'Strategic':'By row',
+      opt('colors:strategic','Strategic — approved, proposed, NYC, other campuses, Erwin',S.colorBy==='strategic')+
+      opt('colors:source','By row — Mosaic Calendar, Staff, Facilities',S.colorBy==='source')+legendKey())+
+    (filterCount()?'<button class="fclearall" data-fx="all">Clear filters</button>':'')+
+    '<button class="fdone" data-fpanel="close">Done</button></div>';
+}
+function filterChips(){
+  const c=[];
+  if(S.state!=='all')c.push(['status',S.state==='pending'?'Pending':'Approved']);
+  if(S.filters.size<Object.keys(SOURCES).length)
+    c.push(['cal',Object.keys(SOURCES).filter(k=>S.filters.has(k)).map(k=>SOURCES[k].label).join(', ')||'No calendars']);
+  if(S.campus)c.push(['campus',S.campus]);
+  return c.map(([k,l])=>'<span class="fchipv">'+esc(l)+'<button data-fx="'+k+'" aria-label="Remove '+esc(l)+'">×</button></span>').join('');
+}
+function applyFilterOpt(v){
+  const i=v.indexOf(':'), k=v.slice(0,i), x=v.slice(i+1);
+  if(k==='status')S.state=x;
+  else if(k==='cal'){if(S.filters.has(x))S.filters.delete(x);else S.filters.add(x);}
+  else if(k==='campus'){S.campus=x;S.campusTouched=true;}
+  else if(k==='colors'){S.colorBy=x;S.colorTouched=true;}
+}
 function pageCalendar(){
-  const q=S.view==='quarter'?curQuarter():null;
-  const sub=q?'Q'+q.q+' '+q.y+' · '+MON[(q.q-1)*3].slice(0,3)+' – '+MON[(q.q-1)*3+2].slice(0,3)
-             :MON[S.month.getMonth()]+' '+S.month.getFullYear();
-  const head='<div class="page-head calhead"><div class="calttl"><h1>Calendar</h1><div class="sub">'+sub+
-    '</div></div><div class="calctl">'+
-    /* Month and List are Hannita's two (10 Sep); Quarter is hers too, 30 Nov:
-       "a better way to view everything that's happening and what are the
-       things that we need to get approved for quarter 1". */
+  const sub=periodSub();
+  const fc=filterCount();
+  const head='<div class="page-head calhead"><div class="calttl"><h1>Calendar</h1>'+
+    ((sub||CAL_STALE)?'<div class="sub">'+esc(sub)+(CAL_STALE?'<span class="stale">'+(sub?' · ':'')+'Updating…</span>':'')+'</div>':'')+'</div><div class="calctl">'+
+    /* Month and List are Hannita's two (10 Sep); Quarter is hers too, 30 Nov. */
     '<span class="seg"><button data-view="month" class="'+(S.view==='month'?'on':'')+'">Month</button>'+
     '<button data-view="list" class="'+(S.view==='list'?'on':'')+'">List</button>'+
     '<button data-view="quarter" class="'+(S.view==='quarter'?'on':'')+'">Quarter</button></span>'+
     '<span class="calnav"><button class="btn-ghost" data-nav="-1" aria-label="Previous">'+ic('left','width:15px;height:15px')+'</button>'+
-    '<button class="btn-ghost" data-nav="0">Today</button>'+
+    '<span class="pwrap"><button class="btn-ghost pbtn" data-period="toggle" aria-haspopup="true" aria-expanded="'+(!!S.periodOpen)+'">'+
+      esc(periodLabel())+'<svg viewBox="0 0 24 24" class="pcaret"><path d="M6 9l6 6 6-6"/></svg></button>'+(S.periodOpen?periodMenu():'')+'</span>'+
     '<button class="btn-ghost" data-nav="1" aria-label="Next">'+ic('right','width:15px;height:15px')+'</button></span>'+
-    '<button class="btn-primary calnew" data-new="1" aria-label="New">'+ic('plus','width:15px;height:15px')+'<span>New</span></button></div></div>'+ filterBar();
+    '<span class="fwrap"><button class="fbtn'+(fc?' on':'')+'" data-fpanel="toggle" aria-haspopup="true" aria-expanded="'+(!!S.fpanel)+'">'+
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Filter'+(fc?'<b>'+fc+'</b>':'')+'</button>'+
+      (S.fpanel?filterPanel():'')+'</span>'+
+    '<button class="btn-primary calnew" data-new="1" aria-label="New">'+ic('plus','width:15px;height:15px')+'<span>New</span></button></div></div>'+
+    (fc?'<div class="calchips">'+filterChips()+'<button class="fclearall" data-fx="all">Clear</button></div>':'');
   const note=(CAL_NOTE?'<div class="banner">'+ic('info')+'<div>'+esc(CAL_NOTE)+'</div></div>':'')+
     (ERWIN_STATE==='failed'?'<div class="banner">'+ic('info')+'<div>'+esc(ERWIN_ERR)+' <button class="linkbtn" data-erwinretry="1">Try again</button></div></div>':'');
-  const body=S.view==='quarter'?quarterView():S.view==='list'?monthList():(isPhone()?monthDots():monthGrid());
-  return head + (DATA_ERR?'<div class="banner">'+ic('info')+'<div>'+esc(DATA_ERR)+'</div></div>':'') + note + body + legend();
+  const body=S.view==='quarter'?quarterView():S.view==='list'?listView():(isPhone()?monthDots():monthGrid());
+  return head+(DATA_ERR?'<div class="banner">'+ic('info')+'<div>'+esc(DATA_ERR)+'</div></div>':'')+note+body+legend();
 }
-function filterBar(){
-  const st=(k,l)=>'<button data-state="'+k+'" class="'+(S.state===k?'on':'')+'">'+l+'</button>';
-  const pend=pendingCount();
-  return '<div class="filters calfilters">'+
-    // All / Approved / Pending first: it is the question this calendar is
-    // now asked most, and on a phone it is the one that must not scroll away.
-    '<span class="seg">'+st('all','All')+st('approved','Approved')+st('pending','Pending'+(pend?' <b class="cnt">'+pend+'</b>':''))+'</span>'+
-    Object.keys(SOURCES).map(k=>
-    '<button class="chip '+(S.filters.has(k)?'on':'off')+'" data-filter="'+k+'">'+
-    '<span class="swatch" style="background:'+SOURCES[k].hue+'"></span>'+SOURCES[k].label+
-    (k==='erwin'&&ERWIN_STATE==='loading'?' <span class="chip-wait">loading…</span>':'')+'</button>').join('')+
-    '<button class="chip" data-filter="__all">All</button>'+campusPicker()+'</div>'+
-    ((S.filters.has('staff')||S.filters.has('fac'))
-      ? '<div class="calhelp">'+
-        [S.filters.has('staff')
-          ? (CAL_ON?'Staff is you as an employee — time away, birthdays, huddles and internal meetings. Everything else from the shared calendar is church activity, so it sits under Mosaic Calendar.'
-                   :'The shared Mosaic Calendar isn\'t connected yet, so Staff is empty.')
-          : '',
-         S.filters.has('fac')
-          ? 'Facilities comes from facilities.mosaic.org, and shows the room held — setup and teardown included, not just the event itself. Anything still waiting on a decision is drawn as waiting.'
-          : ''].filter(Boolean).join(' ')+'</div>'
-      : '');
-}
-/* Proposed dates still to decide, from today on, under the source and campus
-   filters but not the All/Approved/Pending one — the count on the Pending
-   button says what pressing it would show. */
-function pendingCount(){
-  const t=key(TODAY), was=S.state; S.state='all';
-  const n=EVENTS.filter(e=>e.pending&&e.date>=t&&shown(e)).length;
-  S.state=was; return n;
-}
-/* Sits with the source chips: same row, same height, because it is the same
-   kind of decision — what am I looking at. */
-function campusPicker(){
-  const list=campusesOnCalendar();
-  if(!list.length)return '';
-  return '<select class="campussel" data-campus="1" aria-label="Campus">'+
-    '<option value=""'+(S.campus?'':' selected')+'>All campuses</option>'+
-    list.map(c=>'<option value="'+esc(c)+'"'+(S.campus===c?' selected':'')+'>'+esc(c)+'</option>').join('')+
-    '</select>';
-}
-function legend(){
-  const toggle='<span class="legend-toggle">Colours: <span class="seg">'+
-    '<button data-colorby="strategic" class="'+(S.colorBy==='strategic'?'on':'')+'">Strategic</button>'+
-    '<button data-colorby="source" class="'+(S.colorBy==='source'?'on':'')+'">By row</button></span></span>';
+function filterBar(){return '';}
+/* What each colour means, in the panel and under the calendar. */
+function legendKey(){
   if(S.colorBy==='strategic'){
     const keys=['approved','pending','nyc','global'].concat(SOURCES.erwin?['erwin']:[]);
-    return '<div class="legend">'+keys.map(k=>
+    return '<div class="legend lkey">'+keys.map(k=>
       '<span><i style="background:'+(k==='pending'?'transparent;border:1px dashed '+STRAT[k].hue:STRAT[k].solid)+'"></i>'+STRAT[k].label+'</span>').join('')+
       '<span><i style="background:'+SOURCES.staff.solid+'"></i>Staff</span>'+
-      '<span><i style="background:'+SOURCES.fac.solid+'"></i>Facilities</span>'+toggle+'</div>';
+      '<span><i style="background:'+SOURCES.fac.solid+'"></i>Facilities</span></div>';
   }
-  return '<div class="legend">'+
-   '<span><i style="background:'+SOURCES.mosaic.solid+'"></i>Sent</span>'+
-   '<span><i style="background:'+SOURCES.mosaic.tint+';border:1px solid '+SOURCES.mosaic.hue+'"></i>Scheduled</span>'+
-   '<span><i style="background:#fff;border:1px dashed '+SOURCES.mosaic.hue+'"></i>Waiting on someone</span>'+
-   '<span><i style="background:#fcfcfb;border:1px solid var(--grid)"></i>Drafting</span>'+
-   '<span>Hue = type · fill = status</span>'+toggle+'</div>';
+  return '<div class="legend lkey">'+
+    ['mosaic','staff','fac'].concat(SOURCES.erwin?['erwin']:[]).map(k=>'<span><i style="background:'+SOURCES[k].solid+'"></i>'+SOURCES[k].label+'</span>').join('')+
+    '<span><i style="background:transparent;border:1px dashed var(--text2)"></i>Waiting on someone</span></div>';
+}
+function legend(){
+  return '<div class="legend-wrap">'+legendKey()+'<span class="legend-toggle">Colours: <span class="seg">'+
+    '<button data-colorby="strategic" class="'+(S.colorBy==='strategic'?'on':'')+'">Strategic</button>'+
+    '<button data-colorby="source" class="'+(S.colorBy==='source'?'on':'')+'">By row</button></span></span></div>';
 }
 /* THE QUARTER. Alisah, via Hannita, 30 Nov: "we really need to focus on
-   quarter 1 … what are the things that we need to get approved for quarter 1,
-   and these are the things that are already approved." Two lists over the
-   same evOn() the grid and the list read, so a card cannot be approved here
-   and pending there. Opens on the coming quarter, because that is the one
-   being decided. */
+   quarter 1". Opens on the coming quarter. Both tiles always carry their
+   number — with Pending chosen, Approved used to read 0 ("it should show me
+   the 2 numbers at the same time"); choosing a tile shows that list. */
 function curQuarter(){
   if(!S.quarter){
     const m=TODAY.getMonth(), y=TODAY.getFullYear(), q=Math.floor(m/3)+1;
@@ -2726,20 +3010,21 @@ function curQuarter(){
 function quarterView(){
   const q=curQuarter();
   const first=new Date(q.y,(q.q-1)*3,1), last=new Date(q.y,q.q*3,0);
-  const pend=[], appr=[];
+  const pend=[], appr=[], was=S.state; S.state='all';
   for(let d=new Date(first);d<=last;d=addDays(d,1)){
     evOn(d).forEach(c=>{
       const isP=(c.parts||[c]).some(x=>x.pending&&shown(x));
       (isP?pend:appr).push({d:new Date(d),c});
     });
   }
+  S.state=was;
   const can=CAL_RIGHTS.can_edit;
   const row=({d,c},p)=>{
-    const t=palOf(c), part=(c.parts||[c]).find(x=>x.pending)||c;
+    const t=palOf(c), part=(c.parts||[c]).find(x=>x.pending&&x.graphId)||c;
     const camp=campusOf(c);
     return '<div class="q-row"><button class="q-ev" data-ev="'+c.id+'">'+
       '<span class="q-date"><b>'+d.getDate()+'</b>'+MON[d.getMonth()].slice(0,3)+'</span>'+
-      '<span class="cl-dot" style="background:'+t.hue+'"></span>'+
+      '<span class="cl-dot'+(p?' pend':'')+'" style="'+(p?'border-color:'+t.hue:'background:'+t.hue)+'"></span>'+
       '<span class="cl-txt"><span class="cl-name">'+esc(c.title)+'</span>'+
       '<span class="cl-meta">'+esc([DOW[d.getDay()],c.timeOfDay,placeOf(c.detail),camp].filter(Boolean).join(' · '))+'</span></span></button>'+
       (p&&can&&part.graphId?'<button class="btn-approve" data-approve="'+part.id+'">Approve</button>':'')+
@@ -2751,7 +3036,7 @@ function quarterView(){
     '<button class="q-tile'+(S.state==='approved'?' on':'')+'" data-state="approved"><span>Approved</span><b>'+appr.length+'</b></button></div>';
   return tiles+
     (S.state!=='approved'?sec('Needs approval',pend,true,'Nothing waiting on approval this quarter.'):'')+
-    (S.state!=='pending'?sec('Approved',appr,false,'Nothing approved yet this quarter — or the filters above are hiding it.'):'')+
+    (S.state!=='pending'?sec('Approved',appr,false,'Nothing approved yet this quarter — or a filter is hiding it.'):'')+
     (can&&CAL_CAN_WRITE===false?'<div class="calhelp" style="display:block">Approving is switched on for you, but the portal\'s Microsoft app can only read the calendar so far — an Azure admin needs to grant it permission to change it.</div>':'');
 }
 function barsFor(ws){
@@ -2787,23 +3072,30 @@ function clRow(e){
     '<span class="tag" style="background:'+t.tint+';color:'+t.deep+'">'+t.label+'</span>'+
     '</button>';
 }
-function monthList(){
-  const first=new Date(S.month.getFullYear(),S.month.getMonth(),1);
-  const last=new Date(S.month.getFullYear(),S.month.getMonth()+1,0);
-  let h='<div class="callist">', any=false;
-  for(let d=new Date(first);d<=last;d=addDays(d,1)){
+/* The List over whatever range is chosen — the next 90 days by default, a
+   month, a year, or a custom range — with a heading at each new month so a
+   long list still reads as a calendar. Same evOn() and same rows as the grid. */
+function listView(){
+  const p=periodOf();
+  let h='<div class="callist">', any=false, lastM=-1;
+  const multi=p.from.getMonth()!==p.to.getMonth()||p.from.getFullYear()!==p.to.getFullYear();
+  for(let d=new Date(p.from);d<=p.to;d=addDays(d,1)){
     const evs=evOn(d);
     if(!evs.length)continue;
     any=true;
+    if(multi&&d.getMonth()!==lastM){lastM=d.getMonth();h+='<div class="cl-month">'+MON[d.getMonth()]+' '+d.getFullYear()+'</div>';}
     h+='<div class="cl-day'+(same(d,TODAY)?' today':'')+'">'+
        '<div class="cl-when"><span class="cl-dow">'+DOW[d.getDay()]+'</span>'+
        '<span class="cl-num">'+d.getDate()+'</span></div><div class="cl-evs">'+
        evs.map(clRow).join('')+
        '</div></div>';
   }
-  if(!any)h+='<div class="empty">Nothing on the calendar this month — check the filters above, or try another month.</div>';
+  if(!any)h+='<div class="empty">Nothing in '+esc(periodLabel())+(filterCount()?' with these filters':'')+
+    ' — <button class="linkbtn" data-period="upcoming">show the next 90 days</button>'+
+    (filterCount()?' or <button class="linkbtn" data-fx="all">clear the filters</button>':'')+'.</div>';
   return h+'</div>';
 }
+const monthList=listView;
 /* THE MONTH, ON A PHONE. Seven columns of names at 390px is seven columns of
    "Ma…" and "Le…" — nothing in the grid could be read. So a phone draws the
    month the way a phone calendar does: a dot per entry under each day (up to
@@ -4519,6 +4811,7 @@ function openCard(id){
     ? '<button class="back" data-cardback="1">'+ic('left')+esc(cardListOf(S.cardList).title)+'</button>'
     : '';
   document.getElementById('cardBody').innerHTML=back+pageEvent();
+  loadNotes();
   document.getElementById('cardBody').scrollTop=0;
   document.getElementById('cardWrap').classList.add('open');
   document.getElementById('cardWrap').setAttribute('aria-hidden','false');
@@ -4538,14 +4831,49 @@ function closeCard(){
    diary — and only by the people portal_calendar_rights() names. A series in
    Outlook is approved one date at a time, and the box says so. */
 function pendingBox(card){
-  const p=(card.parts||[card]).find(x=>x.pending);
+  const parts=card.parts||[card];
+  const p=parts.find(x=>x.pending);
   if(!p)return '';
-  const can=CAL_RIGHTS.can_edit&&p.graphId;
+  const can=CAL_RIGHTS.can_edit&&parts.some(x=>x.pending&&x.graphId&&(x.cal==='mosaic'||x.cal==='erwin'));
+  const both=parts.some(x=>x.cal==='mosaic'&&x.pending)&&parts.some(x=>x.cal==='erwin'&&x.pending);
   return '<div class="pendbox"><div><b>Proposed</b> — waiting on approval.'+
+    (both?' It is on the Mosaic Calendar and Erwin\'s; approving updates both.':'')+
     (p.recurring?' This is one date in a repeating series; approving changes this date only.':'')+
     (can?'':' Approving happens in Outlook, or ask someone in the strategic calendar group.')+'</div>'+
     (can?'<button class="btn-approve" data-approve="'+p.id+'">Approve</button>':'')+
     '<div class="nf-note" id="approveNote"></div></div>';
+}
+/* "Add to Erwin's calendar", for the group, on a Mosaic Calendar event that is
+   not on his yet. */
+function erwinBox(card){
+  const parts=card.parts||[card];
+  if(!(CAL_RIGHTS.see_erwin&&CAL_RIGHTS.can_edit))return '';
+  if(parts.some(x=>x.cal==='erwin'))return '';
+  const src=parts.find(x=>x.cal==='mosaic'&&x.graphId);
+  if(!src)return '';
+  return '<div class="erwinbox"><span>Not on Erwin\'s calendar.</span>'+
+    '<button class="btn-ghost" data-toerwin="'+src.id+'">Add to Erwin\'s calendar</button>'+
+    '<div class="nf-note" id="erwinNote"></div></div>';
+}
+/* What an entry's status is called, in one place. "Sent" is a comms word —
+   it was on calendar entries because they borrowed the comms labels (Hannita,
+   30 Nov: "what does sent mean?"). */
+function statusLabel(e){
+  if(e.type==='comms')return STATUS_LABEL[e.status]||'';
+  if(e.boardStatus)return e.boardStatus;
+  if(e.type==='facility')return e.status==='waiting'?'Waiting on a decision':e.status==='done'?'Finished':'Approved';
+  if(e.cal==='mosaic'||e.cal==='erwin')return e.pending?'Proposed':'Approved';
+  return {done:'Done',scheduled:'Scheduled',waiting:'Waiting on someone',drafting:'Drafting'}[e.status]||'';
+}
+/* Which calendars an event is on, said in words — the small dots under a name
+   said it too, and read as colours that meant something else. */
+function calendarsOf(card){
+  const names=[];
+  (card.parts||[card]).forEach(x=>{
+    const n=x.cal==='erwin'?"Erwin's calendar":x.cal==='mosaic'?'Mosaic Calendar':x.type==='event'?'Planning board':x.type==='facility'?'Facilities':null;
+    if(n&&!names.includes(n))names.push(n);
+  });
+  return names.join(' · ');
 }
 function pageEvent(){
   const e=EVENTS.find(x=>x.id===S.eventId);
@@ -4587,7 +4915,7 @@ function pageEvent(){
       (e.phase?'<span class="tag" style="background:var(--milestone-t);color:var(--milestone-d)">'+esc(e.phase)+'</span>':'')+
       // The board says "On track"; STATUS_LABEL speaks comms ("Sent"), which
       // read as nonsense on a gathering that has simply happened.
-      '<span class="tag">'+esc(e.boardStatus||(e.pending?'Waiting on approval':STATUS_LABEL[e.status]))+'</span>'+
+      (statusLabel(e)&&statusLabel(e)!==t.label?'<span class="tag">'+esc(statusLabel(e))+'</span>':'')+
       (e.boardType?'<span class="tag">'+esc(e.boardType)+'</span>':'')+
       (e.level?'<span class="tag" style="background:none;color:var(--text3);font-weight:500">'+esc(e.level)+'</span>':'')+
       (days>0?'<span style="font-size:12.5px;color:var(--text2);float:right;padding-top:4px">in '+days+(days===1?' day':' days')+'</span>'
@@ -4599,7 +4927,7 @@ function pageEvent(){
       // The detail line often already names the campus — a booking's does —
       // and "Los Angeles · 8:00 AM · Los Angeles" reads like a mistake.
       (facts.campus&&placeOf(e.detail).indexOf(facts.campus)<0?' · '+esc(facts.campus):'')+'</div>'+
-    pendingBox(card)+
+    pendingBox(card)+erwinBox(card)+
     '<div class="ecard"><div>';
 
   if(e.desc||e.type==='event')
@@ -4609,13 +4937,13 @@ function pageEvent(){
   const fac=facts.facility;
   const rows=[['Speaker',facts.speaker||e.speaker],['Clip source',e.clip],['Series',e.series],
               ['Owner',facts.owner||e.owner],['Creative',e.creative],
-              ['Phase',facts.phase||e.phase],['Campaign',e.campaign],
+              ['Phase',(facts.phase||e.phase)?(facts.phase||e.phase)+(BOARD_PHASES[facts.phase||e.phase]?' — '+BOARD_PHASES[facts.phase||e.phase].q:''):null],['Campaign',e.campaign],
               ['Level',facts.level],['Type',e.boardType],
               ['Time',e.timeOfDay],['Location',placeOf(e.location)],
               ['Repeats',e.recur==='weekly'?'Every week':null],
               ['Where',e.type!=='event'?placeOf(e.detail):null],
               ['Join',meetLink(card)||null],
-              ['Calendar',e.cal==='erwin'?"Erwin's calendar":(e.cal==='mosaic'?'Mosaic Calendar (Outlook)':null)],
+              ['Calendars',calendarsOf(card)||null],
               ['Categories',(e.categories||[]).length?e.categories.join(', '):null],
               ['Repeats',e.recurring&&e.recur!=='weekly'?'Part of a series in Outlook':null],
               // The room's detail is only worth repeating when it is not
@@ -4643,6 +4971,18 @@ function pageEvent(){
   if(commsForEvent.length)
     h+='<div class="eyebrow">COMMS FOR THIS EVENT · '+commsForEvent.length+'</div>'+
        commsForEvent.map(commsRow).join('');
+  /* Everything else sent that day, on the card rather than behind "Comms on
+     this day" (Hannita, 30 Nov: "I shouldn't need to click … it just show
+     me"). Kept apart from the list above: same day is not the same event. */
+  const sameDay=EVENTS.filter(x=>x.type==='comms'&&x.date===e.date&&!commsForEvent.includes(x));
+  if(sameDay.length)
+    h+='<div class="eyebrow">OTHER COMMS THAT DAY · '+sameDay.length+'</div>'+sameDay.map(commsRow).join('');
+  // Notes, for the strategic calendar group: a log, newest first.
+  if(CAL_RIGHTS.see_erwin)
+    h+='<div class="eyebrow">NOTES</div>'+
+       '<div class="note-add"><textarea id="noteNew" rows="2" maxlength="4000" placeholder="Add a note…"></textarea>'+
+       '<button class="btn-ghost" data-addnote="1">Add note</button></div><div class="nf-note" id="noteMsg"></div>'+
+       '<div id="notesLog" data-key="'+esc(noteKey(card))+'"><div class="empty">Loading notes…</div></div>';
 
   h+='</div><div>';
 
@@ -4710,7 +5050,7 @@ function pageEvent(){
     (fac?'<button data-go="facilities" data-item="'+esc(String(fac.id).replace(/^fac:/,''))+'">Open in Facilities</button>':'')+
     // Day-scoped, and says so: it opens that date in the comms calendar rather
     // than claiming these sends belong to this event.
-    '<button data-go="comms" data-item="'+esc(e.date||'')+'">Comms on this day</button>'+
+    '<button data-go="comms" data-item="'+esc(e.date||'')+'">Open Comms on this day</button>'+
     (isSunday?'<button data-go="numbers" data-item="'+esc(e.date||'')+'">'+(m?'View in Metrics':'Submit attendance')+'</button>':'')+
     /* hrefOf, not the raw link: a scheme-less address here resolved against
        the portal and this button went to portal.mosaic.org/www.mosaic.org/…
@@ -4736,7 +5076,9 @@ function hoverCardHTML(e){
     : pretty(d);
   const f=partFacts(e), rows=[];
   rows.push(['When',when]);
-  if(e.type!=='facility')rows.push(['Status',esc(STATUS_LABEL[e.status]||'')]);
+  if(e.type!=='facility')rows.push(['Status',esc(statusLabel(e))]);
+  const cals=calendarsOf(e);
+  if(cals.includes('·'))rows.push(['On',esc(cals)]);
   // The room decision, from whichever part of this card is the booking.
   if(f.facility){
     const st=f.facility.status;
@@ -4792,28 +5134,58 @@ function hoverCardHTML(e){
    the five key moments because they are not phases, and the three affirmations
    as what is true rather than as tasks — no owner, no due date. The wording is
    the Rhythm's own, carried through the mirror rather than restated here. */
+/* THE BOARD'S OWN NAMES AND WORDS, NOT A COPY OF LAST MONTH'S. The card said
+   Kick-Off / Public / Ready / Launch / Debrief — the names the planning board
+   dropped on 23 Nov (Loyda) — and left Approved out, so the board's "Go" read
+   here as "Launch" and its "Launch" as "Kick-Off". Hannita, 30 Nov: "what does
+   Ready mean? what does Launch mean? … what is Shape?" These are the board's
+   MILESTONES and PHASE_INFO (mosaicprojectmanagement index.html), word for
+   word — the board says its Rhythm wording "is shown verbatim and is not yours
+   to reword". The KEYS did not change (launch is "Go"), so read a key as a key.
+   Rename one on the board and it has to be renamed here too. */
+const BOARD_MILESTONES=[
+  ["kickoff","Launch","The start of Shape — ideation and planning begin."],
+  ["approved","Approved","The end of Shape — plans are finalized and approved, and the work moves into Mobilize."],
+  ["public","Public","During Mobilize — when communication moves beyond the core team: registration opens, social launches, marketing begins, volunteer recruitment."],
+  ["ready","Set","The start of Pre-launch — operational readiness: event flow locked, volunteers ready, production ready, logistics confirmed."],
+  ["launch","Go","The start of Execute — the day it actually happens."],
+  ["debrief","Debrief","The start of Debrief — reflection and learning."]
+];
+const BOARD_PHASES={
+  "Shape":{q:"What's the vision, and what's the plan?",purpose:"Clarify the vision. Plan the work."},
+  "Mobilize":{q:"Is the work moving forward, together?",purpose:"Mobilize, communicate, and adapt."},
+  "Pre-launch":{q:"Are we ready?",purpose:"Lock the details."},
+  "Execute":{q:"How do we deliver well?",purpose:"See people. Lead the experience."},
+  "Debrief":{q:"What will we do better next time?",purpose:"Capture what we learned."}
+};
 function milestonesHTML(ms){
   if(!ms)return '';
-  const NAMES=[['kickoff','Kick-Off'],['public','Public'],['ready','Ready'],
-               ['launch','Launch'],['debrief','Debrief']];
-  const rows=NAMES.filter(([k])=>ms[k]);
+  const rows=BOARD_MILESTONES.filter(([k])=>ms[k]);
   if(!rows.length)return '';
   return '<div class="eyebrow">MILESTONES</div><div class="mstrip">'+
-    rows.map(([k,name])=>{
+    rows.map(([k,name,what])=>{
       const past=D(ms[k])<TODAY, pinned=(ms.pinned||[]).includes(k);
-      return '<div class="mspt'+(past?' past':'')+'">'+
-        '<span class="msdia"'+(pinned?' title="Pinned by hand"':'')+'></span>'+
+      return '<div class="mspt'+(past?' past':'')+'" title="'+esc(name+': '+what)+'">'+
+        '<span class="msdia"'+(pinned?' aria-label="Pinned by hand"':'')+'></span>'+
         '<b>'+esc(name)+'</b>'+fmt(D(ms[k]))+'</div>';
-    }).join('')+'</div>';
+    }).join('')+'</div>'+
+    // A phone has no hover, so the meanings are one tap away as well.
+    '<details class="explain"><summary>What these mean</summary>'+
+    rows.map(([,name,what])=>'<div><b>'+esc(name)+'</b> — '+esc(what)+'</div>').join('')+'</details>';
 }
 function rhythmHTML(r){
   if(!r)return '';
   const done=(r.affirmations||[]).filter(a=>a.done).length;
+  const info=BOARD_PHASES[r.phase]||null;
   return '<div class="eyebrow">THE RHYTHM · '+esc(r.phase)+' · '+done+' OF '+
     (r.affirmations||[]).length+'</div>'+
-    (r.question?'<div class="rq">'+esc(r.question)+'</div>':'')+
+    ((r.question||(info&&info.q))?'<div class="rq">'+esc(r.question||info.q)+'</div>':'')+
+    (info?'<div class="rpurpose">'+esc(info.purpose)+'</div>':'')+
     (r.affirmations||[]).map(a=>'<div class="aff'+(a.done?' on':'')+'">'+
-      '<span class="affbox">'+(a.done?ic('check'):'')+'</span>'+esc(a.text)+'</div>').join('');
+      '<span class="affbox">'+(a.done?ic('check'):'')+'</span>'+esc(a.text)+'</div>').join('')+
+    '<details class="explain"><summary>What the phases mean</summary>'+
+    Object.keys(BOARD_PHASES).map(k=>'<div'+(k===r.phase?' class="now"':'')+'><b>'+esc(k)+'</b> — '+
+      esc(BOARD_PHASES[k].q)+' '+esc(BOARD_PHASES[k].purpose)+'</div>').join('')+'</details>';
 }
 
 /* ============================ drawer ============================ */
@@ -4878,27 +5250,101 @@ async function calInvoke(body){
   if(!data||data.ok===false)throw new Error((data&&data.error)||'Outlook did not confirm the change.');
   return data;
 }
-async function approveEvent(id,btn){
+/* The merged card an entry belongs to, with every part — the shared calendar's
+   copy, Erwin's, the board's. Approving and adding to Erwin's calendar act on
+   the card, not on whichever copy happened to be clicked. */
+function cardOf(id){
   const e=EVENTS.find(x=>x.id===id);
-  if(!e||!e.graphId)return;
+  if(!e)return null;
+  return mergeCards(EVENTS.filter(x=>x.date===e.date&&laneOf(x))).find(c=>(c.parts||[c]).some(p=>p.id===id))||e;
+}
+/* APPROVE EVERY COPY (Hannita, 30 Nov: "if I approve it, it would adjust it on
+   both of them"). The shared calendar's copy and Erwin's go in one request;
+   the function approves each and reads each back. Nothing on the page changes
+   until Outlook has said so. */
+async function approveEvent(id,btn){
+  const card=cardOf(id); if(!card)return;
+  const parts=card.parts||[card];
+  const shared=parts.find(p=>p.cal==='mosaic'&&p.pending&&p.graphId);
+  const erwin=parts.find(p=>p.cal==='erwin'&&p.pending&&p.graphId);
+  if(!shared&&!erwin)return;
   const note=document.getElementById('approveNote');
   const was=btn.textContent; btn.disabled=true; btn.textContent='Approving…';
   try{
-    const r=await calInvoke({action:'approve',id:e.graphId});
-    e.title=r.subject||e.title; e.pending=false; e.status='done'; e.categories=r.categories||e.categories;
-    if(note){note.textContent='Approved — the “?” is gone from the title in Outlook.';note.style.color='var(--session-d)';}
+    const r=await calInvoke({action:'approve',id:shared?shared.graphId:'',erwinId:erwin?erwin.graphId:''});
+    const done=p=>{p.title=(p===shared?r.subject:(r.erwin&&r.erwin.subject))||p.title.replace(/\s*\?+\s*/g,' ').trim();
+      p.pending=false;p.status='done';};
+    if(shared)done(shared);
+    if(erwin&&(!r.erwin||r.erwin.ok))done(erwin);
+    const msg='Approved — the “?” is gone from the title in Outlook'+
+      (shared&&erwin?(r.erwin&&r.erwin.ok?', on the Mosaic Calendar and on Erwin\'s.':'. Erwin\'s copy will follow when Outlook sends him the change.'):'.');
     btn.textContent='Approved';
-    if(S.cardOpen&&S.eventId===id){
-      document.getElementById('cardBody').innerHTML=pageEvent();
-      const n2=document.getElementById('approveNote');
-      if(n2){n2.textContent='Approved — the “?” is gone from the title in Outlook.';n2.style.color='var(--session-d)';}
-    }
+    if(S.cardOpen){document.getElementById('cardBody').innerHTML=pageEvent();loadNotes();}
+    const n2=document.getElementById('approveNote')||note;
+    if(n2){n2.textContent=msg;n2.style.color='var(--session-d)';}
     if(S.section==='calendar')render();
   }catch(err){
     btn.disabled=false; btn.textContent=was;
     const msg="Couldn't approve it — "+String(err.message||err).slice(0,300);
     if(note){note.textContent=msg;note.style.color='var(--red-d)';}else alert(msg);
   }
+}
+/* PUT IT ON ERWIN'S CALENDAR (Hannita, 30 Nov: Alisah keeps needing Erwin to
+   have the Mosaic Calendar's events on his own). A copy, not an invitation:
+   nobody is emailed. Only for the group that sees his calendar. */
+async function copyToErwin(id,btn){
+  const card=cardOf(id); if(!card)return;
+  const src=(card.parts||[card]).find(p=>p.cal==='mosaic'&&p.graphId);
+  if(!src)return;
+  const note=document.getElementById('erwinNote');
+  const was=btn.textContent; btn.disabled=true; btn.textContent='Adding…';
+  try{
+    const r=await calInvoke({action:'copy_to_erwin',id:src.graphId});
+    const hm=t=>{if(!t)return '';const [h,m]=t.split(':').map(Number);return ((h%12)||12)+(m?':'+String(m).padStart(2,'0'):'')+(h<12?'am':'pm');};
+    const ev=calEvent(r.event,hm); ev.date=src.date; EVENTS.push(ev); EVENTS.sort((a,b)=>D(a.date)-D(b.date));
+    if(S.cardOpen){document.getElementById('cardBody').innerHTML=pageEvent();loadNotes();}
+    const n2=document.getElementById('erwinNote');
+    if(n2){n2.textContent='Added to Erwin\'s calendar.';n2.style.color='var(--session-d)';}
+    if(S.section==='calendar')render();
+  }catch(err){
+    btn.disabled=false; btn.textContent=was;
+    if(note){note.textContent="Couldn't add it — "+String(err.message||err).slice(0,300);note.style.color='var(--red-d)';}
+  }
+}
+/* NOTES, KEPT AS A LOG (Hannita, 30 Nov). One key per event: Outlook's own id
+   with the date (a series shares the id), else the board's id, else the card's.
+   Read and written with the person's own session; the database decides who
+   may, and stamps who wrote each one. */
+function noteKey(card){
+  const parts=card.parts||[card];
+  const o=parts.find(p=>p.uid);
+  if(o)return 'uid:'+o.uid+'|'+o.date;
+  const b=parts.find(p=>p.type==='event');
+  return b?'pm:'+b.id:'id:'+card.id;
+}
+async function loadNotes(){
+  const box=document.getElementById('notesLog');
+  if(!box||!sb)return;
+  const {data,error}=await sb.from('portal_event_notes').select('id,body,author_name,created_at')
+    .eq('event_key',box.dataset.key).order('created_at',{ascending:false});
+  if(error){box.innerHTML='<div class="empty">Couldn\'t load the notes — '+esc(error.message||'')+'</div>';return;}
+  box.innerHTML=(data||[]).length?(data||[]).map(n=>{
+    const at=new Date(n.created_at);
+    return '<div class="note-row"><div class="note-meta"><b>'+esc(n.author_name||'Someone')+'</b> · '+
+      esc(fmt(at)+', '+at.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}))+'</div>'+
+      '<div class="note-body">'+linkify(n.body)+'</div></div>';}).join('')
+    :'<div class="empty">No notes yet.</div>';
+}
+async function addNote(btn){
+  const ta=document.getElementById('noteNew'), box=document.getElementById('notesLog');
+  if(!ta||!box)return;
+  const body=ta.value.trim(); if(!body)return;
+  const card=cardOf(S.eventId)||{};
+  btn.disabled=true;
+  const {error}=await sb.from('portal_event_notes').insert({event_key:box.dataset.key,event_title:card.title||null,event_date:card.date||null,body});
+  btn.disabled=false;
+  if(error){const n=document.getElementById('noteMsg');if(n){n.textContent="Couldn't save it — "+(error.message||'');n.style.color='var(--red-d)';}return;}
+  ta.value=''; loadNotes();
 }
 async function saveNewEvent(btn){
   const v=id=>(document.getElementById(id)||{}).value||'';
@@ -5244,10 +5690,15 @@ document.addEventListener('click',e=>{
      while somebody clicks past it is how a menu ends up covering the thing
      they were reaching for. */
   if(S.newMenu&&!e.target.closest('#newMenu,[data-newmenu]')){S.newMenu=false;render();}
+  // The period menu and the Filter panel fold when you tap anywhere else.
+  // A tap outside them still does what it was a tap on (a chip's ×, a date).
+  if((S.periodOpen||S.fpanel)&&!e.target.closest('#periodMenu,#fPop,[data-period],[data-fpanel],[data-frow],[data-fopt]')){
+    S.periodOpen=false; S.fpanel=false;
+    if(!e.target.closest('[data-fx],[data-ev],[data-view],[data-nav],[data-new],[data-state],[data-pickday]'))render(); }
   /* Both sides of the merge added to this list — [data-mp] is the Metrics rail,
      [data-newmenu]/[data-newthing] the New menu. Every one of them has to be
      here or its buttons are simply dead. */
-  const t=e.target.closest('[data-go],[data-view],[data-nav],[data-filter],[data-ev],[data-day],[data-task],[data-new],[data-pick],[data-everyone],[data-tl],[data-back],[data-logout],[data-preview],[data-previewexit],[data-previewgo],[data-pickertoggle],[data-pickerrole],[data-profile],[data-fb],[data-newuser],[data-gp],[data-fp],[data-mp],[data-user],[data-pinv],[data-pinvsend],[data-pinvdel],[data-adtab],[data-theme],[data-newcampus],[data-editcampus],[data-addloc],[data-deactivateloc],[data-addtime],[data-rmtime],[data-toggleinactivecampus],[data-toggleusers],[data-newmenu],[data-newthing],[data-cardlist],[data-cardback],[data-closeout],[data-state],[data-colorby],[data-approve],[data-calsave],[data-pickday],[data-erwinretry]');
+  const t=e.target.closest('[data-go],[data-view],[data-nav],[data-filter],[data-ev],[data-day],[data-task],[data-new],[data-pick],[data-everyone],[data-tl],[data-back],[data-logout],[data-preview],[data-previewexit],[data-previewgo],[data-pickertoggle],[data-pickerrole],[data-profile],[data-fb],[data-newuser],[data-gp],[data-fp],[data-mp],[data-user],[data-pinv],[data-pinvsend],[data-pinvdel],[data-adtab],[data-theme],[data-newcampus],[data-editcampus],[data-addloc],[data-deactivateloc],[data-addtime],[data-rmtime],[data-toggleinactivecampus],[data-toggleusers],[data-newmenu],[data-newthing],[data-cardlist],[data-cardback],[data-closeout],[data-state],[data-colorby],[data-approve],[data-calsave],[data-pickday],[data-erwinretry],[data-toerwin],[data-addnote],[data-period],[data-fpanel],[data-frow],[data-fopt],[data-fx]');
   if(!t) return;
   /* The New menu on Home. It has to come before data-new below, and be its own
      attribute: data-new is the Calendars drawer, and one of these buttons
@@ -5272,7 +5723,7 @@ document.addEventListener('click',e=>{
     try{history.pushState({},'',SECTION_PATH[sec]||'/');}catch(_){}
     render(); return;
   }
-  if(t.dataset.logout){ (sb?sb.auth.signOut():Promise.resolve()).then(()=>location.reload()); return; }
+  if(t.dataset.logout){ calCacheClear(); (sb?sb.auth.signOut():Promise.resolve()).then(()=>location.reload()); return; }
   if(t.dataset.pickertoggle){
     if(!ADMIN.campuses)loadAdmin().then(()=>{_previewCampusId=_previewPickCampus();umPop.innerHTML=umHtml();});
     else _previewCampusId=_previewCampusId||_previewPickCampus();
@@ -5398,25 +5849,29 @@ document.addEventListener('click',e=>{
   if(t.dataset.colorby){ S.colorBy=t.dataset.colorby; S.colorTouched=true; render(); return; }
   if(t.dataset.approve){ approveEvent(t.dataset.approve,t); return; }
   if(t.dataset.calsave){ saveNewEvent(t); return; }
+  if(t.dataset.toerwin){ copyToErwin(t.dataset.toerwin,t); return; }
+  if(t.dataset.addnote){ addNote(t); return; }
   if(t.dataset.erwinretry&&ERWIN_RANGE){ const R=ERWIN_RANGE; loadErwin(R.from,R.to,R.ask,R.hm).then(()=>render()); render(); return; }
   if(t.dataset.pickday){ S.pickDay=t.dataset.pickday; const y=window.scrollY; render(); window.scrollTo(0,y); return; }
-  if(t.dataset.nav!==undefined&&S.view==='quarter'){
-    const n=Number(t.dataset.nav), q=curQuarter();
-    if(n===0){ S.quarter={y:TODAY.getFullYear(),q:Math.floor(TODAY.getMonth()/3)+1}; }
-    else { let qq=q.q+n, y=q.y; if(qq<1){qq=4;y--;} if(qq>4){qq=1;y++;} S.quarter={y,q:qq}; }
+  if(t.dataset.period){
+    const v=t.dataset.period;
+    if(v==='toggle'){ S.periodOpen=!S.periodOpen; S.fpanel=false; render(); return; }
+    if(v==='close'){ S.periodOpen=false; render(); return; }
+    applyPeriod(v); S.periodOpen=false; render();
+    if(v==='today'&&S.view==='list'){const r=document.querySelector('.cl-day.today');if(r)r.scrollIntoView({block:'start'});}
+    return;
+  }
+  if(t.dataset.fpanel){ S.fpanel=t.dataset.fpanel==='toggle'?!S.fpanel:false; if(S.fpanel)S.fopen=null; S.periodOpen=false; render(); return; }
+  if(t.dataset.frow){ S.fopen=S.fopen===t.dataset.frow?null:t.dataset.frow; render(); return; }
+  if(t.dataset.fopt){ applyFilterOpt(t.dataset.fopt); render(); return; }
+  if(t.dataset.fx){
+    const k=t.dataset.fx;
+    if(k==='status'||k==='all')S.state='all';
+    if(k==='cal'||k==='all')S.filters=new Set(Object.keys(SOURCES));
+    if(k==='campus'||k==='all')S.campus='';
     render(); return;
   }
-  if(t.dataset.nav!==undefined){
-    const n=Number(t.dataset.nav);
-    if(n===0){ S.anchor=new Date(TODAY); S.month=new Date(TODAY.getFullYear(),TODAY.getMonth(),1); S.pickDay=key(TODAY);
-      render();
-      // In List, "Today" means today's row, not the top of the month.
-      if(S.view==='list'){const r=document.querySelector('.cl-day.today');if(r)r.scrollIntoView({block:'start'});}
-      return; }
-
-    else { S.month=new Date(S.month.getFullYear(),S.month.getMonth()+n,1); }
-    render(); return;
-  }
+  if(t.dataset.nav!==undefined){ stepPeriod(Number(t.dataset.nav)); render(); return; }
   if(t.dataset.campus){ return; }   // handled on change, not click
   if(t.dataset.filter){
     if(t.dataset.filter==='__all'){ S.filters=new Set(Object.keys(SOURCES)); S.campus=''; }
@@ -5531,12 +5986,24 @@ function _cookieGet(name){
 }
 function _cookieSetRaw(k,v,maxAge){document.cookie=k+"="+v+";domain=.mosaic.org;path=/;max-age="+maxAge+";secure;samesite=lax";}
 function _cookieClear(name){_cookieSetRaw(name,"",0);for(let i=0;i<20;i++)_cookieSetRaw(name+"."+i,"",0);}
+/* "Keep me signed in on this device" decides where the session lives:
+   ticked (the default) — the shared cookie and localStorage, kept for up to a
+   year; unticked — this tab's sessionStorage only, gone when the browser
+   closes. The choice is the one thing remembered either way. */
+function rememberDevice(){try{return localStorage.getItem('portal-remember')!=='0';}catch(e){return true;}}
 const mosaicAuthStorage={
   getItem(key){
+    if(!rememberDevice()){try{return sessionStorage.getItem(key);}catch(e){return null;}}
     if(AUTH_COOKIE_OK){const v=_cookieGet(key);if(v)return v;}
     try{return localStorage.getItem(key);}catch(e){return null;}
   },
   setItem(key,value){
+    if(!rememberDevice()){
+      try{sessionStorage.setItem(key,value);}catch(e){}
+      if(AUTH_COOKIE_OK)_cookieClear(key);
+      try{localStorage.removeItem(key);}catch(e){}
+      return;
+    }
     if(AUTH_COOKIE_OK){
       _cookieClear(key);
       const enc=encodeURIComponent(value);
@@ -5546,6 +6013,7 @@ const mosaicAuthStorage={
     try{localStorage.setItem(key,value);}catch(e){}
   },
   removeItem(key){
+    try{sessionStorage.removeItem(key);}catch(e){}
     if(AUTH_COOKIE_OK)_cookieClear(key);
     try{localStorage.removeItem(key);}catch(e){}
   }
@@ -5619,6 +6087,8 @@ async function gateSignIn(){
   if(!sb){gateNote("Can't reach the sign-in service — check your connection and reload the page.","err");return;}
   const email=$g("gEmail").value.trim(),password=$g("gPass").value;
   if(!email||!password){gateNote("Enter your email and password.","warn");return;}
+  const keep=!$g("gRemember")||$g("gRemember").checked;
+  try{localStorage.setItem('portal-remember',keep?'1':'0');}catch(_){}
   const btn=$g("gLoginBtn");btn.disabled=true;btn.textContent="Signing in…";
   const {error}=await sb.auth.signInWithPassword({email,password});
   btn.disabled=false;btn.textContent="Sign in";
@@ -5628,7 +6098,7 @@ async function gateSignIn(){
      form itself. Never stored by the portal — the browser keeps it, locked
      behind the phone's own lock. */
   try{
-    if(window.PasswordCredential&&navigator.credentials)
+    if(keep&&window.PasswordCredential&&navigator.credentials)
       navigator.credentials.store(new PasswordCredential({id:email,password,name:email})).catch(()=>{});
   }catch(_){}
   enterPortal();
