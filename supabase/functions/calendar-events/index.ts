@@ -105,7 +105,7 @@ const canWrite = (tok: string) => tokenRoles(tok).some((r) => /^Calendars\.ReadW
 async function readView(tok: string, mailbox: string, start: string, end: string) {
   const params = new URLSearchParams({
     startDateTime: `${start}T00:00:00`, endDateTime: `${end}T23:59:59`,
-    $select: "subject,start,end,isAllDay,location,isCancelled,webLink,categories,bodyPreview,sensitivity,showAs,type,seriesMasterId",
+    $select: "subject,start,end,isAllDay,location,isCancelled,webLink,categories,bodyPreview,sensitivity,showAs,type,seriesMasterId,iCalUId,isOrganizer",
     $orderby: "start/dateTime", $top: "250",
   });
   let url: string | null = `${GRAPH}/users/${encodeURIComponent(mailbox)}/calendarView?${params}`;
@@ -136,7 +136,13 @@ function shape(e: any, cal: "mosaic" | "erwin") {
   }
   return {
     id: (cal === "erwin" ? "erwin:" : "cal:") + (e.id || crypto.randomUUID()),
-    graphId: cal === "mosaic" ? e.id : undefined,   // only the shared calendar can be acted on
+    graphId: e.id,   // Erwin's too: approving can rename his copy (rights checked server-side)
+    // Outlook's own id for "the same event": an invitation from the shared
+    // calendar carries the same iCalUId on Erwin's, which is how the portal
+    // draws it once instead of twice (Hannita, 30 Nov: "Team Night — why is
+    // it 2 times?"). Occurrences of a series share it, so the date goes with it.
+    uid: priv ? null : (e.iCalUId || null),
+    organizer: !!e.isOrganizer,
     cal,
     title: subject,
     date: s.slice(0, 10),
@@ -236,27 +242,73 @@ Deno.serve(async (req) => {
     if (!canWrite(token)) {
       return json(403, { error: "The portal's Microsoft app can read the Mosaic Calendar but not change it yet. An Azure admin needs to grant it Calendars.ReadWrite (application) and consent.", roles: tokenRoles(token) });
     }
-    const evUrl = (id: string) => `${GRAPH}/users/${encodeURIComponent(MAILBOX)}/events/${encodeURIComponent(id)}`;
     const H = { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Prefer: `outlook.timezone="${TZ}"` };
 
-    if (action === "approve") {
-      const id = String(body.id || "");
-      if (!id) return json(400, { error: "id is required" });
-      const cur = await fetch(evUrl(id) + "?$select=subject,categories", { headers: H });
-      if (!cur.ok) return json(502, { error: `Couldn't read that event (${cur.status}): ${await cur.text()}` });
+    const evAt = (mb: string, id: string) => `${GRAPH}/users/${encodeURIComponent(mb)}/events/${encodeURIComponent(id)}`;
+
+    // Approve one copy: take the "?" out, swap Pending for Approved, read back.
+    async function approveOne(mb: string, id: string) {
+      const cur = await fetch(evAt(mb, id) + "?$select=subject,categories,isOrganizer", { headers: H });
+      if (!cur.ok) return { ok: false, error: `Couldn't read that event (${cur.status}): ${(await cur.text()).slice(0, 200)}` };
       const ev = await cur.json();
-      if (!isPending(ev.subject)) return json(409, { error: "That event is no longer pending — somebody may have approved it already.", subject: ev.subject });
+      if (!isPending(ev.subject)) return { ok: true, already: true, subject: ev.subject, categories: ev.categories || [] };
       const cats = (ev.categories || []).filter((c: string) => c !== PENDING_CAT);
       if (!cats.includes(APPROVED_CAT)) cats.push(APPROVED_CAT);
-      const patch = await fetch(evUrl(id), { method: "PATCH", headers: H,
+      const patch = await fetch(evAt(mb, id), { method: "PATCH", headers: H,
         body: JSON.stringify({ subject: approvedTitle(ev.subject), categories: cats }) });
-      if (!patch.ok) return json(502, { error: `Outlook refused the change (${patch.status}): ${await patch.text()}` });
-      // Never report a change that did not land: read it back.
-      const after = await (await fetch(evUrl(id) + "?$select=subject,categories", { headers: H })).json();
+      if (!patch.ok) return { ok: false, error: `Outlook refused the change (${patch.status}): ${(await patch.text()).slice(0, 200)}` };
+      const after = await (await fetch(evAt(mb, id) + "?$select=subject,categories", { headers: H })).json();
       const ok = !isPending(after.subject) && (after.categories || []).includes(APPROVED_CAT);
-      console.log("approved", user.email, JSON.stringify(ev.subject), "->", JSON.stringify(after.subject));
-      return json(ok ? 200 : 502, { ok, subject: after.subject, categories: after.categories,
-        error: ok ? undefined : "Outlook accepted the change but reads back unchanged." });
+      return { ok, subject: after.subject, categories: after.categories || [],
+        error: ok ? undefined : "Outlook accepted the change but reads back unchanged." };
+    }
+
+    // APPROVE BOTH COPIES (Hannita, 30 Nov: "if I approve it, it would adjust
+    // it on both of them"). id is the shared calendar's copy, erwinId Erwin's;
+    // either may be missing — a date only on his calendar is approved there.
+    // The shared copy decides success; Erwin's is reported beside it, because
+    // an invitation he did not organise may refuse a rename and update itself
+    // when Outlook sends the change instead.
+    if (action === "approve") {
+      const id = String(body.id || ""), erwinId = String(body.erwinId || "");
+      if (!id && !erwinId) return json(400, { error: "id is required" });
+      if (erwinId && !rights.see_erwin) return json(403, { error: "You can't change Erwin's calendar." });
+      const shared = id ? await approveOne(MAILBOX, id) : null;
+      if (shared && !shared.ok) return json(502, shared);
+      if (shared && shared.already && !erwinId) return json(409, { error: "That event is no longer pending — somebody may have approved it already.", subject: shared.subject });
+      const erwin = erwinId ? await approveOne(ERWIN, erwinId) : null;
+      console.log("approved", JSON.stringify({ shared: shared ? shared.ok : null, erwin: erwin ? erwin.ok : null }));
+      const lead = shared || erwin!;
+      if (!shared && erwin && !erwin.ok) return json(502, erwin);
+      return json(200, { ok: true, subject: lead.subject, categories: lead.categories,
+        erwin: erwin ? { ok: erwin.ok, subject: erwin.subject, error: erwin.error } : null });
+    }
+
+    // PUT A MOSAIC CALENDAR EVENT ON ERWIN'S CALENDAR (Hannita, 30 Nov: "a
+    // little button only for our admins ... add to Irwin's calendar"). A copy,
+    // not an invitation: nothing is emailed to anyone. transactionId makes a
+    // second press the same event rather than a second copy.
+    if (action === "copy_to_erwin") {
+      if (!rights.see_erwin) return json(403, { error: "You can't change Erwin's calendar." });
+      const id = String(body.id || "");
+      if (!id) return json(400, { error: "id is required" });
+      const src = await fetch(evAt(MAILBOX, id) + "?$select=subject,start,end,isAllDay,location,body,categories,iCalUId,showAs", { headers: H });
+      if (!src.ok) return json(502, { error: `Couldn't read that event (${src.status}): ${(await src.text()).slice(0, 200)}` });
+      const ev = await src.json();
+      const tx = "portal-" + Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
+        new TextEncoder().encode(String(ev.iCalUId || id) + "|" + String(ev.start?.dateTime || ""))))).slice(0, 12)
+        .map((b) => b.toString(16).padStart(2, "0")).join("");
+      const payload: any = { subject: ev.subject, start: ev.start, end: ev.end, isAllDay: !!ev.isAllDay,
+        showAs: ev.showAs || "busy", transactionId: tx,
+        categories: Array.from(new Set([...(ev.categories || []), "Mosaic Calendar"])) };
+      if (ev.location?.displayName) payload.location = { displayName: ev.location.displayName };
+      if (ev.body?.content) payload.body = { contentType: ev.body.contentType || "html", content: ev.body.content };
+      const res = await fetch(`${GRAPH}/users/${encodeURIComponent(ERWIN)}/events`, {
+        method: "POST", headers: H, body: JSON.stringify(payload) });
+      if (!res.ok) return json(502, { error: `Outlook refused it (${res.status}): ${(await res.text()).slice(0, 200)}` });
+      const made = await res.json();
+      console.log("copied to erwin", JSON.stringify({ pending: isPending(made.subject) }));
+      return json(200, { ok: true, event: shape(made, "erwin") });
     }
 
     if (action === "create") {
