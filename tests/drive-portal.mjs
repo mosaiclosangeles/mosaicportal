@@ -719,9 +719,17 @@ await step('the calendar opens on Month and offers Month, List and Quarter',asyn
   if(r.on!=='Month')throw new Error('it did not open on Month, got '+r.on);
   if(r.h1!=='Calendar')throw new Error('the heading reads '+r.h1);
 });
+/* The stub's bookings are dated a few days from today, so near the end of a
+   month they land in NEXT month — drawn in the grid's greyed overflow cells,
+   which the list (one month, its own days) rightly leaves out. That made this
+   fail every month-end. So: open the month the bookings are in, and compare
+   that month's own days only. */
 await step('List shows the same days the grid does',async()=>{
   const r=await p.evaluate(()=>{
-    const grid=new Set(Array.from(document.querySelectorAll('#main .cell .ev[data-ev]')).map(b=>b.dataset.ev));
+    const fac=EVENTS.find(e=>e.type==='facility');
+    if(fac){const d=D(fac.date);S.month=new Date(d.getFullYear(),d.getMonth(),1);}
+    S.view='month';render();
+    const grid=new Set(Array.from(document.querySelectorAll('#main .cell:not(.out) .ev[data-ev]')).map(b=>b.dataset.ev));
     document.querySelector('.seg button[data-view="list"]').click();
     const list=new Set(Array.from(document.querySelectorAll('#main .cl-ev[data-ev]')).map(b=>b.dataset.ev));
     // the grid caps a day at two and hides the rest behind "+N more", so the

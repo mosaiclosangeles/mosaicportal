@@ -213,6 +213,14 @@ Deno.serve(async (req) => {
           console.log("erwin read refused", erwin.status, String(erwin.error).slice(0, 300));
         }
       }
+      // Counts only — never a title — so "why can't I see it?" is answerable
+      // from the log: was Erwin's calendar asked for, allowed, and non-empty.
+      console.log("list", JSON.stringify({
+        see_erwin: rights.see_erwin, asked_erwin: Array.isArray(body.include) && body.include.includes("erwin"),
+        shared: shared.events.length,
+        erwin: erwin ? (erwin.ok ? erwin.events.length : "refused " + erwin.status) : "not read",
+        erwin_private: erwin && erwin.ok ? erwin.events.filter((e: any) => e.sensitivity === "private" || e.sensitivity === "confidential").length : 0,
+        window: start + ".." + end }));
       return json(200, {
         ok: true, configured: true, complete: shared.complete,
         count: events.length, events: events.filter((e: any) => e.date),
