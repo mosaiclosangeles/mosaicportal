@@ -360,6 +360,64 @@ Deno.serve(async (req) => {
       return json(200, { ok: true, event: shape(made, "mosaic") });
     }
 
+    // MOVE OR RESIZE AN ENTRY BY DRAGGING IT (Hannita, 1 Dec: "i want to be
+    // able to click and drag"). Dates only — the title, the "?", the
+    // categories, the room and the notes are all left exactly as they are, so
+    // dragging a proposed date keeps it proposed and dragging an approved one
+    // does not quietly re-approve anything.
+    //
+    // A TIMED EVENT KEEPS ITS TIME. The whole entry shifts by whole days, so a
+    // 2pm rehearsal dragged forward a week is still at 2pm. Reading the new
+    // date and writing midnight would silently throw the time away, and nobody
+    // would see it until they turned up.
+    if (action === "move") {
+      const id = String(body.id || "");
+      const cal = String(body.cal || "mosaic");
+      const date = String(body.date || "").slice(0, 10);
+      const endDate = String(body.end || body.date || "").slice(0, 10);
+      if (!id) return json(400, { error: "id is required" });
+      if (cal !== "mosaic" && cal !== "erwin") return json(400, { error: "Unknown calendar" });
+      if (cal === "erwin" && !rights.see_erwin) return json(403, { error: "You can't change Erwin's calendar." });
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate) || endDate < date) {
+        return json(400, { error: "Dates must be YYYY-MM-DD, and the end can't be before the start." });
+      }
+      const box = cal === "erwin" ? ERWIN : MAILBOX;
+      const src = await fetch(evAt(box, id) + "?$select=subject,start,end,isAllDay,type,sensitivity", { headers: H });
+      if (!src.ok) return json(502, { error: `Couldn't read that event (${src.status}): ${(await src.text()).slice(0, 200)}` });
+      const ev = await src.json();
+      if (cal === "erwin" && (ev.sensitivity === "private" || ev.sensitivity === "confidential"))
+        return json(403, { error: "That entry is private on Erwin's calendar, so it isn't moved from here." });
+      // A repeating event is a series, not a date. Dragging the master would
+      // move every occurrence of it and dragging one occurrence would split
+      // the series — neither is what somebody dragging a bar means, and
+      // neither is undoable. Say so instead of guessing which they wanted.
+      if (ev.type === "occurrence" || ev.type === "seriesMaster" || ev.type === "exception")
+        return json(409, { error: "That one repeats, so it has to be moved in Outlook — dragging it here would move every date in the series." });
+      const allDay = !!ev.isAllDay;
+      let start, end;
+      if (allDay) {
+        // Outlook's all-day end is the midnight AFTER the last day.
+        const d = new Date(endDate + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + 1);
+        start = { dateTime: `${date}T00:00:00`, timeZone: TZ };
+        end = { dateTime: `${d.toISOString().slice(0, 10)}T00:00:00`, timeZone: TZ };
+      } else {
+        const st = String(ev.start?.dateTime || "").slice(11, 19) || "00:00:00";
+        const et = String(ev.end?.dateTime || "").slice(11, 19) || st;
+        start = { dateTime: `${date}T${st}`, timeZone: TZ };
+        end = { dateTime: `${endDate}T${et}`, timeZone: TZ };
+        if (end.dateTime <= start.dateTime) return json(400, { error: "The end would land before the start." });
+      }
+      const res = await fetch(evAt(box, id), { method: "PATCH", headers: H,
+        body: JSON.stringify({ start, end, isAllDay: allDay }) });
+      if (!res.ok) return json(502, { error: `Outlook refused the move (${res.status}): ${(await res.text()).slice(0, 200)}` });
+      // Read back what Outlook actually stored rather than echoing what was
+      // asked for, so the page redraws the real dates and never shows a move
+      // that half landed.
+      const after = await res.json();
+      console.log("moved", user.email, JSON.stringify({ cal, from: ev.start?.dateTime, to: after.start?.dateTime }));
+      return json(200, { ok: true, event: shape(after, cal as "mosaic" | "erwin") });
+    }
+
     return json(400, { error: "Unknown action" });
   } catch (e) {
     return json(500, { error: String((e as Error)?.message || e) });

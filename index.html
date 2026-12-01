@@ -1313,11 +1313,20 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
 .rm-d.today .rm-num{outline:2px solid var(--gathering);border-radius:50%}
 .rm-dow{display:block;font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;opacity:.75}
 .rm-num{display:block;font-size:13px;font-weight:700;line-height:1.5}
-.rm-rowname{position:sticky;left:0;z-index:2;background:#202020;color:#fff;padding:12px 14px;
+/* THE LEFT SIDE IS COLOUR-CODED (Hannita, 1 Dec). The category's own colour,
+   as a solid edge and a dot, over a light wash of itself — so a row is
+   recognisable at a glance and its name is still readable. Not the hue as a
+   flat background: white on this green is 2.1:1, which is the same unreadable
+   row the review caught on the calendar legend a day earlier. */
+.rm-rowname{position:sticky;left:0;z-index:2;color:var(--text);padding:12px 14px;
+  background:color-mix(in srgb,var(--rowhue) 13%,var(--surface));
+  border-left:6px solid var(--rowhue);
   font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
-  border-top:1px solid #333;display:flex;align-items:center;cursor:pointer;min-height:64px}
-.rm-rowname:hover{background:#2e2e2e}
-.rm-rowname.on{background:var(--indigo)}
+  border-top:1px solid var(--hairline);display:flex;align-items:center;gap:8px;cursor:pointer;min-height:64px}
+.rm-rowname>i{width:10px;height:10px;border-radius:50%;background:var(--rowhue);flex:0 0 auto}
+.rm-rowname:hover{background:color-mix(in srgb,var(--rowhue) 22%,var(--surface))}
+.rm-rowname.on{background:color-mix(in srgb,var(--rowhue) 34%,var(--surface));border-left-width:10px}
+:root:not([data-theme="light"]) .rm-rowname,html.dark .rm-rowname{background:color-mix(in srgb,var(--rowhue) 20%,var(--surface))}
 .rm-rowbody{border-top:1px solid var(--hairline);padding:5px 0;display:flex;flex-direction:column;gap:4px;min-height:64px}
 .rm-lane{display:grid;grid-template-columns:var(--cols);min-height:26px}
 /* A block says what it is. Hovering gives the whole title when the bar is too
@@ -1337,6 +1346,16 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
 .rm-ev.narrow.toright>span{left:auto;right:calc(100% + 6px);max-width:none;text-align:right}
 .rm-rowbody{overflow:hidden}
 .rm-ev:hover{filter:brightness(1.08)}
+.rm-ev.can-drag{cursor:grab;touch-action:none}
+.rm-ev.can-drag.dragging{cursor:grabbing;opacity:.85;z-index:5}
+.rm-ev.saving{opacity:.6}
+/* what the drag is about to do, said in words rather than left to the eye */
+.rm-hint{position:absolute;right:0;top:-24px;font-size:12px;font-weight:600;color:var(--text2)}
+.rm-wrap{position:relative}
+.caltoast{position:fixed;left:50%;transform:translateX(-50%);bottom:26px;z-index:90;
+  background:#202020;color:#fff;padding:11px 16px;border-radius:var(--r-btn);font-size:13.5px;
+  font-weight:600;max-width:min(560px,92vw);box-shadow:0 6px 24px rgba(0,0,0,.25)}
+.caltoast.bad{background:var(--danger,#EF4444)}
 /* Proposed reads as proposed without relying on colour alone. */
 .rm-ev.pend{background:transparent;color:var(--text);border:1.5px dashed var(--c)}
 .rm-key{display:flex;flex-wrap:wrap;gap:14px;margin-top:14px;font-size:12px;color:var(--text2)}
@@ -3287,20 +3306,29 @@ function toggleLegend(v){
 const RM_ROWS=[
   ['speakers','LA Speakers','#888888'],
   ['mosaic',  'Mosaic',     '#20C76A'],
-  ['rhythms', 'Rhythms',    '#20C76A'],
+  ['rhythms', 'Rhythms',    '#14B8A6'],   // was Mosaic's exact green; two identical rows defeat colour-coding
   ['nyc',     'New York',   '#2675F5'],
   ['arena',   'Arena',      '#EF4444'],
   ['erm',     'ERM Events / Travel','#EC4899'],
   ['msc',     'MSC',        '#8B5CF6'],
-  ['other',   'Others',     '#888888']
+  ['other',   'Others',     '#888888']   // the city: marathons, parades, road closures
 ];
 const RM_SHORT=MON.map(m=>m.slice(0,3));
 const RM_PENDING='#FF9500';
 const RM_HUE=Object.fromEntries(RM_ROWS.map(r=>[r[0],r[2]]));
 /* Staff business: real, and not what this view is for. */
 const RM_STAFF=/\b(pto|ooo|out of office|office closed|offices closed|holiday|b'?day|birthday|huddle|staff meeting|payroll|strike day|1:1)\b/i;
+/* OTHERS IS WHAT THE CITY IS DOING (Hannita, 1 Dec: "in the Others row we want
+   to include things that are happening in the calendar like NYC marathons or
+   LA marathons and events"). Not Mosaic's work — the weekend the roads shut,
+   the Sunday half the city is somewhere else. It is checked BEFORE the
+   multi-day rule, because a marathon weekend is a city event and not one of
+   Mosaic's rhythms, and it is never staff noise.
+   Add one to calendar@mosaic.org and it lands here; there is no second list. */
+const RM_CITY=/\b(marathon|parade|grammys?|oscars?|emmys?|super ?bowl|world series|olympics?|world cup|all[- ]star|pride|election|inauguration|city ?wide|street closure|road closure|festival|convention|comic[- ]?con|coachella|new year'?s eve|nye)\b/i;
 function rmRow(e){
   const t=rawT(e);
+  if(RM_CITY.test(t))return 'other';
   if(laneOf(e)==='erwin'||/\b(erm|erwin)\b/i.test(t))return 'erm';
   if(/\barena\b/i.test(t))return 'arena';
   if(/\bmsc\b/i.test(t))return 'msc';
@@ -3322,7 +3350,7 @@ const rawT=e=>String((e&&e.title)||'');
    category row (Arena, ERM, MSC, New York, Speakers, Rhythms) is roadmap
    work whatever lane it came in on. Only Mosaic and Others can be noise. */
 const RM_NAMED=new Set(['arena','erm','msc','nyc','speakers','rhythms']);
-const rmIsStaff=e=>RM_STAFF.test(rawT(e))||(laneOf(e)==='staff'&&!RM_NAMED.has(rmRow(e)));
+const rmIsStaff=e=>!RM_CITY.test(rawT(e))&&(RM_STAFF.test(rawT(e))||(laneOf(e)==='staff'&&!RM_NAMED.has(rmRow(e))));
 function rmEvents(){
   const seen=new Set(), out=[];
   EVENTS.forEach(e=>{
@@ -3335,6 +3363,137 @@ function rmEvents(){
   return out;
 }
 function rmHidden(){return S.rmStaff?0:EVENTS.filter(e=>e.date&&laneOf(e)&&rmIsStaff(e)).length;}
+/* ====================== DRAGGING A BAR (Hannita, 1 Dec) ======================
+   "i want to be able to click and drag". A bar is grabbed in the middle to
+   MOVE it and at either end to make it LONGER or SHORTER, and it writes the
+   new dates to Outlook — the same calendar the Calendar section edits, so a
+   drag here and an Approve there are changes to one event.
+
+   FOUR THINGS IT DELIBERATELY WILL NOT DO:
+   - It never changes a row. A row is derived from the title, so dragging a
+     bar upward would have to rename the event to make it stick. Vertical
+     movement is ignored rather than half-working.
+   - It never changes the title, the "?", the categories, the room or the
+     notes. Dragging a proposed date keeps it proposed.
+   - It never moves a repeating event; the function refuses those, because
+     moving the series moves every date and splitting it is not undoable.
+   - It never says it worked before Outlook confirms. The bar shows where it
+     is going while the write is in flight, and goes BACK if the write fails —
+     a tick over a failed save is how somebody loses a date and finds out from
+     whoever turned up on the wrong day.
+
+   Pointer events, not HTML5 drag, so the same code works under a finger.
+   A drag of less than one whole day is a click, and opens the card. */
+const RMDRAG={on:null,mode:null,x0:0,a0:0,b0:0,shift:0,cw:44,moved:false};
+function rmColW(){
+  const d=document.querySelector('.rm-d');
+  return d?Math.max(12,d.getBoundingClientRect().width):44;
+}
+function rmCanDrag(e){ return !!(CAL_RIGHTS.can_edit&&e&&e.graphId&&!e.recurring&&!e.private); }
+function rmDragStart(ev,btn){
+  const id=btn.dataset.ev, e=EVENTS.find(x=>x.id===id);
+  if(!rmCanDrag(e))return;
+  const r=btn.getBoundingClientRect(), edge=Math.min(14,r.width/3);
+  RMDRAG.on=e; RMDRAG.btn=btn; RMDRAG.x0=ev.clientX; RMDRAG.moved=false; RMDRAG.shift=0;
+  RMDRAG.cw=rmColW();
+  RMDRAG.mode = (ev.clientX-r.left)<edge ? 'start' : (r.right-ev.clientX)<edge ? 'end' : 'move';
+  RMDRAG.a0=D(e.date).getDate(); RMDRAG.b0=D(e.dateEnd||e.date).getDate();
+  btn.setPointerCapture&&btn.setPointerCapture(ev.pointerId);
+  ev.preventDefault();
+}
+function rmDragMove(ev){
+  if(!RMDRAG.on)return;
+  const n=Math.round((ev.clientX-RMDRAG.x0)/RMDRAG.cw);
+  if(n!==RMDRAG.shift){
+    RMDRAG.shift=n;
+    if(n!==0)RMDRAG.moved=true;
+    const b=RMDRAG.btn;
+    b.classList.toggle('dragging',true);
+    b.style.transform = RMDRAG.mode==='move' ? 'translateX('+(n*RMDRAG.cw)+'px)' : '';
+    if(RMDRAG.mode!=='move'){
+      // a resize shows its new length rather than sliding
+      const w=RMDRAG.mode==='end'?(n*RMDRAG.cw):(-n*RMDRAG.cw);
+      b.style.width=Math.max(RMDRAG.cw*0.6,b.offsetWidth)+'px';
+      b.style.transform=RMDRAG.mode==='start'?'translateX('+(n*RMDRAG.cw)+'px)':'';
+      b.style.marginRight=RMDRAG.mode==='end'?(-w)+'px':'';
+    }
+    rmDragHint();
+  }
+}
+function rmDragHint(){
+  const h=document.getElementById('rmHint'); if(!h)return;
+  const t=rmDragDates();
+  if(!t){h.style.display='none';return;}
+  h.textContent = RMDRAG.shift===0 ? '' :
+    (RMDRAG.mode==='move'?'Move to ':'Change to ')+fmtRange(t.date,t.end);
+  h.style.display=RMDRAG.shift===0?'none':'';
+}
+function fmtRange(a,b){
+  const f=d=>D(d).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+  return a===b?f(a):f(a)+' – '+f(b);
+}
+/* The new dates, worked out from whole-day steps rather than from where the
+   bar happens to have been painted. A resize can never cross its other end. */
+function rmDragDates(st){
+  st=st||RMDRAG;
+  const e=st.on, n=st.shift, mode=st.mode;
+  if(!e)return null;
+  let a=D(e.date), b=D(e.dateEnd||e.date);
+  if(mode==='move'){ a=addDays(a,n); b=addDays(b,n); }
+  else if(mode==='start'){ a=addDays(a,n); if(a>b)a=new Date(b); }
+  else { b=addDays(b,n); if(b<a)b=new Date(a); }
+  return {date:key(a),end:key(b)};
+}
+async function rmDragEnd(ev){
+  if(!RMDRAG.on)return;
+  // A SNAPSHOT, because the live state is cleared on the next line — clearing
+  // it first is what stops a second pointerup starting a second write, and
+  // reading the dates off it afterwards is what broke the first version.
+  const st={on:RMDRAG.on,mode:RMDRAG.mode,shift:RMDRAG.shift};
+  const d=RMDRAG.on, btn=RMDRAG.btn, moved=RMDRAG.moved;
+  RMDRAG.on=null;
+  const h=document.getElementById('rmHint'); if(h){h.textContent='';h.style.display='none';}
+  if(!d||!btn)return;
+  btn.classList.remove('dragging');
+  btn.style.transform='';btn.style.width='';btn.style.marginRight='';
+  if(!moved)return;                       // a drag that moved nothing is a click: let it through
+  RMDRAG.suppress=true;                   // it DID move, so the click that follows is not one
+  const want=rmDragDates(st), was={date:d.date,end:d.dateEnd};
+  if(!want)return;
+  if(want.date===was.date&&want.end===(was.end||was.date))return;
+  // Optimistic only on screen, and only until the server answers.
+  d.date=want.date; d.dateEnd=want.end;
+  btn.classList.add('saving'); render();
+  try{
+    const r=await calInvoke({action:'move',id:d.graphId,cal:d.type==='erwin'?'erwin':'mosaic',
+      date:want.date,end:want.end});
+    // Outlook's answer is the truth, not what was asked for.
+    if(r.event){ d.date=r.event.date; d.dateEnd=r.event.end||r.event.date; }
+    calToast('Moved to '+fmtRange(d.date,d.dateEnd)+' — saved to Outlook.');
+  }catch(err){
+    d.date=was.date; d.dateEnd=was.end;         // put it back where it was
+    calToast("Didn't move — "+(err.message||'Outlook refused the change.'),true);
+  }
+  render();
+}
+function calToast(msg,bad){
+  let t=document.getElementById('calToast');
+  if(!t){t=document.createElement('div');t.id='calToast';document.body.appendChild(t);}
+  t.className='caltoast'+(bad?' bad':'');t.textContent=msg;t.style.display='';
+  clearTimeout(calToast._t); calToast._t=setTimeout(()=>{t.style.display='none';},bad?7000:3500);
+}
+document.addEventListener('pointerdown',e=>{
+  /* A drag that moved sets `suppress` so the click after it is ignored. A
+     drag with the mouse often produces NO click at all, so the flag would
+     still be set when the next real click arrived and would swallow it —
+     every press clears it, whatever is being pressed. */
+  RMDRAG.suppress=false;
+  const btn=e.target.closest&&e.target.closest('.rm-ev');
+  if(btn&&e.button===0)rmDragStart(e,btn);
+});
+document.addEventListener('pointermove',rmDragMove);
+document.addEventListener('pointerup',rmDragEnd);
+document.addEventListener('pointercancel',rmDragEnd);
 function pageRoadmap(){
   const y=S.rmYear||2027, mi=S.rmMonth==null?0:S.rmMonth;
   const first=new Date(y,mi,1), last=new Date(y,mi+1,0), days=last.getDate();
@@ -3368,10 +3527,13 @@ function pageRoadmap(){
       const pend=isPendingE(e);
       const t=rawT(e)||'(no title)';
       const narrow=(b-a+1)<4?' narrow'+(b>days-7?' toright':''):'';
-      return '<button class="rm-ev'+(pend?' pend':'')+narrow+'" data-ev="'+esc(e.id)+'" title="'+esc(t)+(pend?' — proposed':'')+'"'+
+      const grab=rmCanDrag(e)?' can-drag':'';
+      const tip=esc(t)+(pend?' — proposed':'')+(grab?' · drag to move, drag an end to change its length':'');
+      return '<button class="rm-ev'+(pend?' pend':'')+narrow+grab+'" data-ev="'+esc(e.id)+'" title="'+tip+'"'+
         ' style="--c:'+(pend?RM_PENDING:hue)+';grid-column:'+a+' / '+(b+1)+'"><span>'+esc(t)+'</span></button>';
     }).join('')+'</div>').join('')||'<div class="rm-lane"></div>';
-    return '<div class="rm-rowname'+(S.rmRow===key?' on':'')+'" data-rmrow="'+key+'" title="Show only this row">'+esc(label)+'</div>'+
+    return '<div class="rm-rowname'+(S.rmRow===key?' on':'')+'" data-rmrow="'+key+'" style="--rowhue:'+hue+'" title="Show only this row">'+
+             '<i></i>'+esc(label)+'</div>'+
            '<div class="rm-rowbody">'+body+'</div>';
   }).join('');
   const hid=rmHidden();
@@ -3388,7 +3550,8 @@ function pageRoadmap(){
       (S.rmRow?'<button class="btn-ghost" data-rmrow="">All rows</button>':'')+
       '</div></div>'+
     '<div class="rm-mtabs">'+months+'</div>'+
-    '<div class="rm-wrap"><div class="rm-grid" style="--cols:'+cols.join(' ')+'">'+
+    '<div class="rm-wrap"><div class="rm-hint" id="rmHint" style="display:none"></div>'+
+      '<div class="rm-grid" style="--cols:'+cols.join(' ')+'">'+
       '<div class="rm-corner">'+esc(MON[mi])+' '+y+'</div>'+
       '<div class="rm-days" style="grid-template-columns:'+cols.join(' ')+'">'+head.join('')+'</div>'+
       rows+'</div></div>'+
@@ -6629,6 +6792,8 @@ document.addEventListener('click',e=>{
     render(); return;
   }
   if(t.dataset.ev){
+    // a bar that was just dragged is not a bar that was just clicked
+    if(RMDRAG.suppress){RMDRAG.suppress=false;return;}
     /* ONE CARD, WHATEVER IT IS. This used to branch: a planning item opened a
        full page, everything else opened a narrow side drawer with a different
        renderer behind it. So the shape of the card told you which system the

@@ -420,6 +420,30 @@ date on the Calendar changes it here because there is only one of it.
   page, which reads exactly like a clipped label.
 - `tests/roadmap.mjs` covers all of it with made-up events.
 
+- **Dragging a bar moves it in Outlook** (`action:"move"` on `calendar-events`).
+  Dates only: the title, the "?", the categories, the room and the notes are
+  untouched, so dragging a proposed date keeps it proposed. It never changes a
+  ROW — a row is derived from the title, so a vertical drag would have to
+  rename the event to stick, and half-working is worse than not offering it.
+  A timed event keeps its time: the whole entry shifts by whole days. A
+  repeating event is refused server-side, because moving the master moves every
+  date and splitting the series is not undoable. The bar shows where it is
+  going while the write is in flight and **goes back if the write fails** —
+  nothing says "saved" before Outlook confirms.
+  The flag that stops a drag also opening the card is cleared on every
+  `pointerdown`: a mouse drag often produces no click at all, so a flag left
+  set swallows the next real one.
+- **Others is what the CITY is doing** (Hannita, 1 Dec: "like NYC marathons or
+  LA marathons"). `RM_CITY` is checked FIRST, before the campus and rhythm
+  rules, so "NYC Marathon" is the city and not Mosaic's New York work, and a
+  marathon weekend is never filed as one of Mosaic's own rhythms. A city event
+  is never staff noise. Add one to calendar@mosaic.org and it lands here.
+- **The left side carries each row's colour** — a solid edge, a dot and a light
+  wash of the hue, never the hue as a flat background: white on that green is
+  2.1:1, the same unreadable row the review caught on the calendar legend a day
+  earlier. Rhythms was moved off Mosaic's exact green, because two rows sharing
+  a colour defeats the point of colour-coding them.
+
 **"Opens on" is a preference, never a permission.** `profiles.default_section`
 is its own column beside `home_campus_id` and for the same reason: `app_access`
 is an admin's record of what somebody may reach, so a preference written into
