@@ -128,9 +128,18 @@ await step('the same event on both calendars is one card, and says which calenda
 await step('the card says where it lives, and + adds it to Erwin\'s calendar',async()=>{
   await p.evaluate(()=>openCard('cal:a1'));
   await p.waitForSelector('#cardWrap .liveson');
+  // The close button sits over the first row of tags; nothing may sit under it.
+  const hit=await p.evaluate(()=>{const x=document.getElementById('cardClose').getBoundingClientRect();
+    return [...document.querySelectorAll('#cardBody > div:first-child > *')].some(el=>{const r=el.getBoundingClientRect();
+      return r.width&&r.right>x.left&&r.left<x.right&&r.bottom>x.top&&r.top<x.bottom;});});
+  if(hit)throw new Error('something on the card sits under its close button');
   const before=await p.textContent('#cardWrap .liveson');
   if(!/Lives on/.test(before)||!/Mosaic Calendar/.test(before))throw new Error(before);
+  // The menu is closed until + is pressed: a display rule once beat [hidden]
+  // and left "Add to Erwin's calendar" showing on every card.
+  if(await p.isVisible('#cardWrap [data-addcal$="|erwin"]'))throw new Error('the Add menu shows before + is pressed');
   await p.click('#cardWrap [data-addcalopen]');
+  if(!(await p.isVisible('#cardWrap [data-addcal$="|erwin"]')))throw new Error('+ did not open the Add menu');
   await p.click('#cardWrap [data-addcal$="|erwin"]');
   await p.waitForFunction(()=>EVENTS.some(e=>e.id==='erwin:copy'));
   const c=calls.find(x=>x.action==='copy');

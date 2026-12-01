@@ -639,6 +639,7 @@ html.dark .btn-approve{background:#fff;color:#111}
   font-size:18px;line-height:1;cursor:pointer;font-family:inherit}
 .lo-plus:hover{border-color:var(--text);border-style:solid}
 .lo-menu{display:inline-flex;flex-wrap:wrap;gap:4px}
+.lo-menu[hidden]{display:none}
 .lo-menu .fo{width:auto;border:1px solid var(--hairline);border-radius:999px;padding:6px 12px;color:var(--text);font-weight:500}
 .liveson .nf-note{flex-basis:100%}
 .liveson .nf-note:empty{display:none}
@@ -5073,7 +5074,8 @@ function pageEvent(){
   const mx=Math.max.apply(null,vals.concat([1]));
 
   const wh=S.colorBy==='strategic'&&laneOf(e)?WHERE[whereKey(e)]:null;
-  let h='<div style="margin-bottom:6px">'+
+  // Room on the right for the card's close button, which sits over this row.
+  let h='<div style="margin-bottom:6px;padding-right:36px">'+
       '<span class="tag" style="background:'+t.tint+';color:'+t.deep+'">'+t.label+'</span>'+
       (wh?'<span class="tag wtag"><i style="background:'+wh.hue+'"></i>'+esc(wh.label)+'</span>':'')+
       (e.phase?'<span class="tag" style="background:var(--milestone-t);color:var(--milestone-d)">'+esc(e.phase)+'</span>':'')+
