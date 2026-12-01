@@ -313,6 +313,75 @@ rather than `start_at`/`end_at`: a booking is the room being unavailable, and
 that includes setup and teardown — reading `start_at` would show a 2pm setup
 as a 5pm wedding and leave the room apparently free at three.
 
+## The strategic calendar (Hannita, 30 Nov 2026)
+
+Erwin asked for a 2027 strategic calendar for himself, Aaron, Alisah and
+Carlos. It is the portal's own calendar with more on it, not a new one
+(Hannita: "we're not creating something new").
+
+- **Pending is a "?" in an Outlook title.** Alisah loads ministries' proposed
+  dates onto calendar@mosaic.org as "NYC?", "Team Night?". `pending` comes from
+  `calendar-events`; the All / Approved / Pending filter reads it in `shown()`.
+- **Approve and New write to Outlook**, through `calendar-events`
+  (`action:"approve"` takes the "?" out and swaps the Pending category for
+  Approved, then reads it back; `action:"create"` adds the "?" when proposed).
+  They need the Graph app's `Calendars.ReadWrite`; without it the function
+  says so and nothing changes.
+- **Erwin's own calendar (erwin@mosaic.org) is for the people in
+  `portal_calendar_access`**, asked through `portal_calendar_rights()` by both
+  the page (what to show) and the function (what to read or write). Private
+  entries come back as "Private" with nothing else. Never gate it on
+  `profiles.role`: a Portal admin is not automatically in this group.
+- **Strategic colours: status is the fill, where is the stripe** (Paola,
+  1 Dec, replacing the 30 Nov scheme). **Status**: mustard = pending, a
+  decision still to make (plus a dashed outline and its "?"); green =
+  approved, live (`STAT`, `--st-pend`, `--st-ok`). **Where** is a 4px left
+  stripe, a chip in List and a tag on the card (`WHERE`, `whereKey()`): LA
+  charcoal, NYC royal blue, Chicago bright blue (Paola swapped those two),
+  London aubergine, Mexico red, Ecuador light blue, Online light grey,
+  Erwin's calendar teal (a stand-in, nobody has picked it), Staff dark green,
+  Facilities orange. Phone month dots are the status colour only. The colour
+  key is clickable and shares its switches with the Filter panel's Campus row.
+- **Time is its own control, not a view** (Paola, 1 Dec: "a time filter like
+  in metrics"): Month | List, then a time select (`timeOptions()`) that
+  defaults to Q1 2027 until it ends (`defaultRange()`). A range spanning
+  months draws one foldable month per heading (`S.mOpen`). The approval cards
+  show only the status chosen, both when it is All.
+- **The function's source of record is `supabase/functions/calendar-events`**
+  in this repo. It reads every page of `calendarView`; it used to stop at the
+  first 250 events, which cut off most of 2027.
+- **On a phone the month is dots** (`monthDots()`, by width through
+  `isPhone()`): a dot per entry, an open ring for a proposed one, and the day
+  you tap listed underneath with the same rows as List (`clRow()`). Seven
+  columns of names at 390px read "Ma…", "Le…". The header sticks under the top
+  bar, a sideways swipe moves a month, and every control is at least 34px.
+- **Dark mode is the phone's own setting** (Settings → Appearance defaults to
+  System). The tints and text shades have dark values under `html.dark`, so a
+  new pill or tag should use the tokens, never a hard-coded light colour.
+- **Second round (Hannita and Paola, 30 Nov afternoon):**
+  - **The top is a period button and a Filter button.** The period ("November
+    2026", "Q1 2027", "Next 90 days") opens the time frames, like Metrics;
+    Filter opens a panel of rows (Status, Calendars, Campus, Colours), like
+    Loyda's planning board, with what is chosen shown as chips. List is a
+    range, not a month — the next 90 days by default.
+  - **One event, one card, across calendars**: `mergeCards()` joins Outlook's
+    shared `iCalUId` (with the date) before the title rule. Approve renames
+    every copy (`erwinId`). The card says where an event **Lives on**, with a +
+    to add it to the other calendar, either way (`livesOnBox()`, `copyTo()`,
+    `action:"copy"`; Paola, 1 Dec) — a copy with a `transactionId`, never an
+    invite, and never one of Erwin's private entries.
+  - **Notes** are `portal_event_notes`: read/insert for the strategic group
+    only, author stamped by a trigger, no update or delete — a log.
+  - **Milestones and phases use the board's names and words** (`BOARD_MILESTONES`,
+    `BOARD_PHASES`, copied verbatim). The board renamed them on 23 Nov; rename
+    them there and they must be renamed here.
+  - **Board campus "Global" is church-wide** (`CHURCHWIDE`), not a campus.
+  - **The last calendar load is kept on the device** (`cal-cache-v1:<user>`,
+    seven days, cleared on sign-out) and drawn at once, marked "Updating…".
+  - **"Keep me signed in on this device"** on sign-in (`portal-remember`):
+    unticked, the session lives in sessionStorage only.
+- `tests/strategic-calendar.mjs` covers all of it with made-up events.
+
 ## Somebody already decided this — ask before undoing it
 
 Several people work on these apps, through several separate Claude sessions

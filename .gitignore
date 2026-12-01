@@ -2,5 +2,7 @@
 tests/portal.html
 # Screenshots drive-portal.mjs writes on each run
 tests/*.png
+/portal-calendar.png
+/portal-facilities.png
 # Python bytecode from scripts/
 __pycache__/

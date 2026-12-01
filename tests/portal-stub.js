@@ -145,12 +145,17 @@ const client={
     resetPasswordForEmail:()=>Promise.resolve({error:null})
   },
   from:builder,
+  // A test can set window.STUB_RIGHTS and window.STUB_CAL (a function of the
+  // request body) before the portal boots; without them nothing changes.
   rpc:(name,args)=>name==='staff_directory_save_invite'
     ? (window.__writes.push({table:'rpc:'+name,op:'rpc',patch:args}),Promise.resolve({data:SAVE_INVITE[args&&args.p_id]||'not_found',error:null}))
     : name==='staff_directory_list'
     ? Promise.resolve(window.__dirFail?{data:null,error:{message:'function staff_directory_list() does not exist'}}:{data:DIR_ROWS.map(d=>Object.assign({},d)),error:null})
-    : Promise.resolve({data:name==='can'?true:null,error:null}),
-  functions:{invoke:()=>Promise.resolve({data:{ok:true,configured:true,events:[]},error:null})},
+    : Promise.resolve({data:name==='can'?true:
+        (name==='portal_calendar_rights'?(window.STUB_RIGHTS||null):null),error:null}),
+  functions:{invoke:(fn,opts)=>Promise.resolve(
+    (fn==='calendar-events'&&window.STUB_CAL)?window.STUB_CAL((opts&&opts.body)||{})
+      :{data:{ok:true,configured:true,events:[]},error:null})},
   storage:{from:()=>({createSignedUrls:()=>Promise.resolve({data:[],error:null}),
     upload:()=>Promise.resolve({error:null}), remove:()=>Promise.resolve({error:null})})}
 };

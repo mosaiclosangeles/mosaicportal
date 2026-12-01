@@ -21,6 +21,9 @@ const open=async(path)=>{
   // A thrown predicate aborts waitForFunction rather than retrying, so guard it.
   await p.waitForFunction(()=>document.querySelectorAll('#nav button[data-go]').length>3,
     {timeout:12000});
+  // The stub's entries sit around today; the calendar now opens on Q1 2027
+  // (Paola, 1 Dec), so these checks look at this month.
+  await p.evaluate(()=>{if(typeof monthRange==='function'){S.range=monthRange(TODAY);if(S.section==='calendar')render();}});
   return p;
 };
 
@@ -468,10 +471,14 @@ p=await open('/calendar');
 // Three sources, not five — Loyda's cut, 8 Sep 2026. Asserted because the
 // last two label decisions on this calendar were undone by a later session
 // that had no way to know they were decisions.
+/* Since 30 Nov the sources sit in the Filter panel's Calendars row (Hannita:
+   "like the filter list button Loyda has in planning"), still exactly three. */
 await step('the calendar offers three sources and no more',async()=>{
-  const chips=await p.$$eval('.filters .chip',n=>n.map(x=>x.textContent.trim()));
+  await p.click('[data-fpanel]'); await p.click('[data-frow="cal"]');
+  const chips=await p.$$eval('#fPop .fo2 .fot',n=>n.map(x=>x.textContent.trim()));
+  await p.click('[data-fpanel="close"]',{force:true}).catch(()=>p.evaluate(()=>{S.fpanel=false;render();}));
   console.log('       '+chips.join(' | '));
-  const want=['Mosaic Calendar','Staff','Facilities','All'];
+  const want=['Mosaic Calendar','Staff','Facilities'];
   if(chips.join('|')!==want.join('|'))
     throw new Error('expected '+want.join(' | ')+', got '+chips.join(' | '));
 });
@@ -704,12 +711,14 @@ await step('an entry opens a card floating over the calendar it came from',async
   const gone=await p.evaluate(()=>typeof eventDrawer==='undefined');
   if(!gone)throw new Error('the second renderer is back');
 });
-/* Month and List, and the month is where it opens. Both read the same evOn(),
-   so a day that shows two entries in the grid shows the same two in the list. */
-await step('the calendar opens on Month and offers only Month and List',async()=>{
+/* Month and List (Hannita, 10 Sep), and the month is where it opens; which
+   dates is the time range beside them (Paola, 1 Dec). Both read the same
+   evOn(), so a day that shows two entries in the grid shows the same two in
+   the list. */
+await step('the calendar opens on Month and offers Month and List',async()=>{
   const r=await p.evaluate(()=>({
-    views:Array.from(document.querySelectorAll('.seg button')).map(b=>b.textContent.trim()),
-    on:(document.querySelector('.seg button.on')||{}).textContent,
+    views:Array.from(document.querySelectorAll('.seg button[data-view]')).map(b=>b.textContent.trim()),
+    on:(document.querySelector('.seg button[data-view].on')||{}).textContent,
     h1:(document.querySelector('#main h1')||{}).textContent
   }));
   console.log('       '+JSON.stringify(r));
@@ -717,9 +726,17 @@ await step('the calendar opens on Month and offers only Month and List',async()=
   if(r.on!=='Month')throw new Error('it did not open on Month, got '+r.on);
   if(r.h1!=='Calendar')throw new Error('the heading reads '+r.h1);
 });
+/* The stub's bookings are dated a few days from today, so near the end of a
+   month they land in NEXT month — drawn in the grid's greyed overflow cells,
+   which the list (one month, its own days) rightly leaves out. That made this
+   fail every month-end. So: open the month the bookings are in, and compare
+   that month's own days only. */
 await step('List shows the same days the grid does',async()=>{
   const r=await p.evaluate(()=>{
-    const grid=new Set(Array.from(document.querySelectorAll('#main .cell .ev[data-ev]')).map(b=>b.dataset.ev));
+    const fac=EVENTS.find(e=>e.type==='facility');
+    if(fac){const d=D(fac.date);S.range=monthRange(d);}
+    S.view='month';render();
+    const grid=new Set(Array.from(document.querySelectorAll('#main .cell:not(.out) .ev[data-ev]')).map(b=>b.dataset.ev));
     document.querySelector('.seg button[data-view="list"]').click();
     const list=new Set(Array.from(document.querySelectorAll('#main .cl-ev[data-ev]')).map(b=>b.dataset.ev));
     // the grid caps a day at two and hides the rest behind "+N more", so the
@@ -917,11 +934,12 @@ await step('a framed app can ask the portal to move, Planning included',async()=
     throw new Error('a bare move opened the new-item form: '+JSON.stringify(got.book));
   // back to the calendar for the checks below
   await p.evaluate(()=>{S.section='calendar';S.navBook=null;render();});
-  await p.waitForSelector('.filters .chip',{timeout:6000});
+  await p.waitForSelector('[data-fpanel]',{timeout:6000});
 });
 await step('a chip click filters them off again',async()=>{
   const before=await p.$$eval('.ev,.evchip,[data-ev]',n=>n.length);
-  await p.click('.filters .chip:has-text("Facilities")');
+  await p.click('[data-fpanel]'); await p.click('[data-frow="cal"]');
+  await p.click('[data-fopt="cal:fac"]');
   await p.waitForTimeout(300);
   const has=await p.evaluate(()=>S.filters.has('fac'));
   if(has)throw new Error('the filter did not come off');
