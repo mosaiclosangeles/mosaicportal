@@ -403,6 +403,69 @@ await step('a drag across a Sunday lands on the day it was dropped on',async()=>
   if(c.date!=='2027-01-25')throw new Error('dropped on the 25th, wrote '+c.date+' (hint said "'+hint+'")');
 });
 
+console.log('--- Codex, third pass ---');
+// P1: pointercancel ran the same commit path as pointerup, so a drag the
+// browser took away — an OS gesture, palm rejection — wrote to Outlook.
+await step('a cancelled drag writes nothing',async()=>{
+  await p.evaluate(()=>{S.state='all';S.rmRow='';S.rmStaff=false;S.rmMonth=0;S.rmYear=2027;render();});
+  calls.length=0;
+  const was=await p.evaluate(()=>{const e=EVENTS.find(x=>x.title==='Eric Johnson - Guest speaker');return e.date;});
+  const bar=await barOf('Eric Johnson'), w=await colW();
+  await p.mouse.move(bar.x+bar.width/2,bar.y+bar.height/2);
+  await p.mouse.down();
+  await p.mouse.move(bar.x+bar.width/2+w*3,bar.y+bar.height/2,{steps:8});
+  await p.waitForTimeout(80);
+  // the browser takes the drag away mid-gesture
+  await p.evaluate(()=>document.dispatchEvent(new PointerEvent('pointercancel',{bubbles:true})));
+  await p.waitForTimeout(500);
+  await p.mouse.up(); await p.waitForTimeout(300);
+  const moves=calls.filter(x=>x.action==='move');
+  if(moves.length)throw new Error('a cancelled drag wrote '+JSON.stringify(moves));
+  const now=await p.evaluate(()=>{const e=EVENTS.find(x=>x.title==='Eric Johnson - Guest speaker');return e.date;});
+  if(now!==was)throw new Error('a cancelled drag moved it on screen: '+was+' → '+now);
+});
+// P2: a card merging the planning board's copy with Outlook's can only have
+// its Outlook half written from here, and moving half splits the card in two.
+await step('a card the board also owns cannot be dragged at all',async()=>{
+  const r=await p.evaluate(()=>{
+    // the planning board's own copy of an event: type 'event', no graphId, so
+    // nothing here can write it — the board owns its date
+    const a=EVENTS.find(x=>x.title==='Arena Community Call');
+    const board={id:'pm:x',graphId:null,type:'event',title:a.title,date:a.date,dateEnd:a.date,
+      allDay:true,pending:false,recurring:false,private:false};
+    EVENTS.push(board); render();
+    const card=rmCards().find(c=>(c.parts||[]).includes(board));
+    const out={merged:!!card&&card.parts.length>1,
+      can:card?rmCanDrag(card):null,
+      cls:card?((document.querySelector('[data-ev="'+card.id+'"]')||{}).className||'(not drawn)'):'(no card)'};
+    EVENTS.splice(EVENTS.indexOf(board),1); render();
+    return out;
+  });
+  if(!r.merged)throw new Error('the board copy did not merge with the Outlook one');
+  if(r.can)throw new Error('it is draggable — moving half of it splits the card');
+  if(/can-drag/.test(r.cls))throw new Error('it is still marked grabbable: '+r.cls);
+});
+// P2: one copy saved and the other refused left the refused one showing the
+// new date, so the page disagreed with Outlook about where it is.
+await step('when one copy fails, THAT copy goes back and the other stays',async()=>{
+  const r=await p.evaluate(async()=>{
+    // a two-copy card where the Erwin half will be refused
+    const a=EVENTS.find(x=>x.title==='Vision Sunday'&&x.type!=='erwin'&&x.graphId);
+    const b=EVENTS.find(x=>x.type==='erwin'&&x.title==='Vision Sunday');
+    if(!a||!b)return {none:true};
+    b.graphId='fail';
+    const was={a:a.date,b:b.date};
+    const card=rmCards().find(c=>(c.parts||[]).includes(a));
+    RMDRAG.on=card;RMDRAG.btn=document.querySelector('.rm-ev');RMDRAG.mode='move';
+    RMDRAG.shift=2;RMDRAG.moved=true;RMDRAG.d0=1;
+    await rmDragEnd();
+    return {was,a:a.date,b:b.date};
+  });
+  if(r.none)throw new Error('the fixture no longer has two copies of Vision Sunday');
+  if(r.a===r.was.a)throw new Error('the copy that saved did not move: '+r.a);
+  if(r.b!==r.was.b)throw new Error('the copy Outlook refused is showing '+r.b+', not '+r.was.b);
+});
+
 console.log('--- pending is a tag you can filter by (Hannita, 1 Dec) ---');
 await step('a pending entry keeps its category colour and carries a tag',async()=>{
   await p.evaluate(()=>{S.state='all';S.rmRow='';S.rmStaff=false;S.rmMonth=0;render();});

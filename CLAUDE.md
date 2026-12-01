@@ -440,6 +440,16 @@ date on the Calendar changes it here because there is only one of it.
   date and splitting the series is not undoable. The bar shows where it is
   going while the write is in flight and **goes back if the write fails** —
   nothing says "saved" before Outlook confirms.
+  **A cancelled drag is not a drop** — `pointercancel` has its own handler and
+  writes nothing; the browser takes a pointer away for its own reasons (an OS
+  edge gesture, palm rejection, a second finger) and the person let go of
+  nothing. **A card that cannot be moved WHOLE is not draggable at all**: a
+  card can merge the planning board's entry with Outlook's copy and only the
+  Outlook half is writable from here, so moving it would leave the board's on
+  the old date and — since cards group by date — draw one event as two bars.
+  **A copy Outlook refuses goes back on its own**, because every copy is moved
+  on screen before the writes go out, and the message says which one is still
+  on the old date.
   The flag that stops a drag also opening the card is cleared on every
   `pointerdown`: a mouse drag often produces no click at all, so a flag left
   set swallows the next real one.

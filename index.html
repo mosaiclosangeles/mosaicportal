@@ -3483,10 +3483,17 @@ function rmDayLeft(d){
   const el=document.querySelectorAll('.rm-d')[d-1];
   return el?el.getBoundingClientRect().left:null;
 }
-/* A card can be dragged when at least one of its copies can be written. */
+/* EVERY copy has to be writable, not just one. A card can merge the planning
+   board's own entry with Outlook's copy, and only the Outlook half can be
+   written from here — moving that half leaves the board's on the old date, and
+   because cards group by date the one event immediately draws as two bars days
+   apart. The same is true of a private entry on Erwin's calendar, and of one
+   occurrence of a repeating series. So a card that cannot be moved WHOLE is
+   not offered at all, rather than half-moved. Codex, 1 Dec. */
 function rmCanDrag(e){
   if(!CAL_RIGHTS.can_edit||!e)return false;
-  return (e.parts||[e]).some(x=>x.graphId&&!x.recurring&&!x.private);
+  const parts=e.parts||[e];
+  return parts.length>0&&parts.every(x=>x.graphId&&!x.recurring&&!x.private);
 }
 function rmDragStart(ev,btn){
   /* THE CARD, NOT THE ROW. data-ev carries the merged card's id, and a card
@@ -3554,6 +3561,15 @@ function rmDragDates(st){
   else { b=addDays(b,n); if(b<a)b=new Date(a); }
   return {date:key(a),end:key(b)};
 }
+function rmDragCancel(){
+  if(!RMDRAG.on)return;
+  const btn=RMDRAG.btn;
+  RMDRAG.on=null; RMDRAG.suppress=true;   // no drop, and no click either
+  if(btn){btn.classList.remove('dragging');
+    btn.style.transform='';btn.style.width='';btn.style.marginRight='';}
+  const h=document.getElementById('rmHint'); if(h){h.textContent='';h.style.display='none';}
+  render();                               // put the bar back where it was
+}
 async function rmDragEnd(ev){
   if(!RMDRAG.on)return;
   // A SNAPSHOT, because the live state is cleared on the next line — clearing
@@ -3579,24 +3595,33 @@ async function rmDragEnd(ev){
      its own Outlook event, so each needs its own write.
      Optimistic only on screen, and only until the server answers. */
   const parts=(d.parts||[d]).filter(x=>x.graphId&&!x.recurring&&!x.private);
-  const before=parts.map(x=>({p:x,date:x.date,end:x.dateEnd}));
+  if(!parts.length){ calToast("Didn't move — that entry can't be changed from here.",true); return; }
+  const before=new Map(parts.map(x=>[x,{date:x.date,end:x.dateEnd}]));
   parts.forEach(x=>{x.date=want.date;x.dateEnd=want.end;});
   btn.classList.add('saving'); render();
-  const results=await Promise.all(parts.map(x=>
+  /* EACH RESULT STAYS WITH ITS OWN COPY. Every copy was moved on screen before
+     the writes went out, so a copy Outlook refused has to be put back
+     individually — restoring none of them left the refused one showing a date
+     Outlook does not hold, merged with the one that saved, and nothing on
+     screen said so. Codex, 1 Dec. */
+  const failed=[];
+  await Promise.all(parts.map(x=>
     calInvoke({action:'move',id:x.graphId,cal:x.type==='erwin'?'erwin':'mosaic',
       date:want.date,end:want.end})
-      .then(r=>{ if(r.event){x.date=r.event.date;x.dateEnd=r.event.end||r.event.date;} return null; })
-      .catch(err=>err.message||'Outlook refused the change.')));
-  const failed=results.filter(Boolean);
-  if(!parts.length){
-    calToast("Didn't move — that entry can't be changed from here.",true);
-  }else if(failed.length===parts.length){
-    before.forEach(b=>{b.p.date=b.date;b.p.dateEnd=b.end;});   // nothing landed: put it back
-    calToast("Didn't move — "+failed[0],true);
+      .then(r=>{ if(r.event){x.date=r.event.date;x.dateEnd=r.event.end||r.event.date;} })
+      .catch(err=>{
+        const b=before.get(x); x.date=b.date; x.dateEnd=b.end;
+        failed.push({part:x,why:err.message||'Outlook refused the change.'});
+      })));
+  if(failed.length===parts.length){
+    calToast("Didn't move — "+failed[0].why,true);
   }else if(failed.length){
-    // One copy moved and another did not. Say exactly that: silently leaving
-    // them on different dates is how one event becomes two on the roadmap.
-    calToast('Moved to '+fmtRange(want.date,want.end)+', but one copy did not — '+failed[0],true);
+    // One copy moved and another did not, and they are now on different dates.
+    // Say exactly that rather than letting one event quietly become two.
+    calToast('Moved to '+fmtRange(want.date,want.end)+', but '+
+      (failed[0].part.type==='erwin'?"Erwin's copy":'one copy')+
+      ' is still on '+fmtRange(before.get(failed[0].part).date,before.get(failed[0].part).end||before.get(failed[0].part).date)+
+      ' — '+failed[0].why,true);
   }else{
     calToast('Moved to '+fmtRange(want.date,want.end)+' — saved to Outlook.');
   }
@@ -3619,7 +3644,12 @@ document.addEventListener('pointerdown',e=>{
 });
 document.addEventListener('pointermove',rmDragMove);
 document.addEventListener('pointerup',rmDragEnd);
-document.addEventListener('pointercancel',rmDragEnd);
+/* A CANCELLED DRAG IS NOT A DROP. The browser takes a pointer away for its
+   own reasons — an OS edge gesture, palm rejection, another pointer arriving —
+   and the person never let go of anything. Sending that to Outlook writes a
+   date nobody chose, on a phone, where cancellation is commonplace. Codex,
+   1 Dec. */
+document.addEventListener('pointercancel',rmDragCancel);
 function pageRoadmap(){
   const y=S.rmYear||2027, mi=S.rmMonth==null?0:S.rmMonth;
   const first=new Date(y,mi,1), last=new Date(y,mi+1,0), days=last.getDate();
