@@ -163,15 +163,18 @@ await step('the time range: a year, the arrows, a custom range, a quarter',async
   await p.click('[data-nav="1"]'); if(await lbl()!=='Q2 '+Y)throw new Error('quarter arrow: '+await lbl());
   await p.click('[data-nav="-1"]');
 });
-await step('the approval counts keep both numbers when one is chosen, and List offers Approve',async()=>{
+await step('the approval cards follow the status: both for All, one for Pending or Approved',async()=>{
   await p.evaluate(()=>{S.state='all';render();});
-  const both=await p.$$eval('.q-tile b',n=>n.map(x=>x.textContent));
+  const cards=async()=>p.$$eval('.q-tile span',n=>n.map(x=>x.textContent).join('|'));
+  if(await cards()!=='Needs approval|Approved')throw new Error('All: '+await cards());
   await p.click('.q-tile[data-state="pending"]');
-  const after=await p.$$eval('.q-tile b',n=>n.map(x=>x.textContent));
-  if(JSON.stringify(both)!==JSON.stringify(after)||after[1]==='0')throw new Error(JSON.stringify({both,after}));
+  if(await cards()!=='Needs approval')throw new Error('Pending: '+await cards());
   if(!(await p.$('.callist [data-approve]')))throw new Error('no Approve button in the list');
   await p.click('.q-tile[data-state="pending"]');
-  if(await p.evaluate(()=>S.state)!=='all')throw new Error('the tile did not switch off');
+  if(await p.evaluate(()=>S.state)!=='all')throw new Error('tapping it again did not go back to both');
+  await p.evaluate(()=>{S.state='approved';render();});
+  if(await cards()!=='Approved')throw new Error('Approved: '+await cards());
+  await p.evaluate(()=>{S.state='all';render();});
   await p.click('[data-view="month"]');
 });
 await step('New adds to Outlook as proposed by default',async()=>{

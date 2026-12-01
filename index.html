@@ -586,6 +586,7 @@ html.dark .btn-new{background:#fff;color:#111}
 .btn-approve:disabled{opacity:.6;cursor:default}
 html.dark .btn-approve{background:#fff;color:#111}
 .q-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px}
+.q-tiles.one{grid-template-columns:1fr}
 .q-tile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:14px 16px;border:1px solid var(--hairline);
   border-radius:var(--r-card);background:var(--surface);text-align:left;cursor:pointer;font-family:inherit;color:var(--text)}
 .q-tile span{font-size:12px;color:var(--text2)}
@@ -3038,12 +3039,16 @@ function legend(){
 /* WHAT NEEDS APPROVING, FOR WHATEVER RANGE IS ON SCREEN. This was the
    Quarter view's job (Alisah, via Hannita, 30 Nov: "what are the things that
    we need to get approved for quarter 1, and these are the things that are
-   already approved"); with Quarter now a range, it leads both views. Both
-   numbers are always shown; a tile chooses that status, and again clears it. */
+   already approved"); with Quarter now a range, it leads both views.
+   The cards follow the status filter (Paola, 1 Dec): looking at everything
+   shows both; Pending shows only Needs approval, Approved only Approved. A
+   card chooses its status, and tapping it again goes back to both. */
 function approvalTiles(){
   const c=approvalCounts();
-  return '<div class="q-tiles"><button class="q-tile'+(S.state==='pending'?' on':'')+'" data-state="pending"><span>Needs approval</span><b>'+c.pend+'</b></button>'+
-    '<button class="q-tile'+(S.state==='approved'?' on':'')+'" data-state="approved"><span>Approved</span><b>'+c.appr+'</b></button></div>'+
+  const tile=(k,label,n)=>'<button class="q-tile'+(S.state===k?' on':'')+'" data-state="'+k+'"><span>'+label+'</span><b>'+n+'</b></button>';
+  return '<div class="q-tiles'+(S.state!=='all'?' one':'')+'">'+
+    (S.state!=='approved'?tile('pending','Needs approval',c.pend):'')+
+    (S.state!=='pending'?tile('approved','Approved',c.appr):'')+'</div>'+
     (CAL_RIGHTS.can_edit&&CAL_CAN_WRITE===false?'<div class="calhelp" style="display:block">Approving is switched on for you, but the portal\'s Microsoft app can only read the calendar so far — an Azure admin needs to grant it permission to change it.</div>':'');
 }
 /* A row with its Approve button beside it, for the people who may approve. */
