@@ -151,7 +151,7 @@ html.dark{color-scheme:dark}
 html.dark body,html.dark #gate{background:#151514}
 html.dark:root,html.dark{
   --surface:#1c1c1b; --rail:#161615; --rail-active:#2a2a28; --fill:#242422;
-  --hairline:#302f2d; --separator:#262624; --grid:#37362f;
+  --hairline:#302f2d; --separator:#262624; --grid:#37362f; --rm-line:#2b2a28;
   --text:#f2f2f0; --text2:#9a9a95; --text3:#6d6d68;
 }
 html.dark .main,html.dark .app{background:#151514;color:var(--text)}
@@ -422,7 +422,7 @@ html.dark .pa-name{color:var(--text)}
 
 :root{
   --surface:#ffffff; --rail:#f3f3f2; --rail-active:#e6e6e4; --fill:#f2f2f1;
-  --hairline:#e6e6e5; --separator:#f0f0f0; --grid:#d9d9d6;
+  --hairline:#e6e6e5; --separator:#f0f0f0; --grid:#d9d9d6; --rm-line:#ececea;
   --text:#000000; --text2:#8a8a8a; --text3:#b5b5b3;
   --gathering:#4f7fd1; --gathering-t:#e8f0fa; --gathering-d:#2c4c85;
   --comms:#9a63d4;     --comms-t:#f0e9fb;     --comms-d:#5f3691;
@@ -1338,6 +1338,21 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
 .rm-corner{position:sticky;left:0;z-index:3;background:#202020;color:#fff;font-weight:700;
   font-size:12px;letter-spacing:.04em;text-transform:uppercase;padding:13px 14px;display:flex;align-items:center}
 .rm-days{display:grid}
+/* The month band above the days: one cell per month in the period, so a
+   quarter read left to right still says where January ends. */
+.rm-months{display:grid;position:sticky;top:0;z-index:4}
+.rm-mcell{padding:6px 8px;font-size:11px;font-weight:700;letter-spacing:.06em;
+  text-transform:uppercase;color:var(--text2);background:var(--surface);
+  border-left:1px solid var(--hairline);white-space:nowrap;overflow:hidden;
+  position:sticky;left:190px}
+.rm-corner-top{position:sticky;left:0;z-index:6;background:#202020}
+.rm-days,.rm-corner{top:28px}
+/* FULL SCREEN: the roadmap takes the window, and everything around it stands
+   down. The grid's own max-height is relative to the viewport, so it grows
+   with it rather than being told a second number. */
+body.rm-full .rail,body.rm-full .phonebar,body.rm-full .topbar{display:none}
+body.rm-full .rm-wrap{max-height:calc(100vh - 150px)}
+body.rm-full main,body.rm-full #main{padding:10px 14px}
 .rm-d{padding:7px 4px;text-align:center;border-left:1px solid var(--hairline);background:var(--fill)}
 .rm-d.sun{background:#202020;color:#fff}
 .rm-d.today .rm-num{outline:2px solid var(--gathering);border-radius:50%}
@@ -1360,7 +1375,12 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
 .rm-rowname>i{display:none}
 .rm-rowname:hover{filter:brightness(1.07)}
 .rm-rowname.on{box-shadow:inset 0 0 0 3px var(--rowink)}
-.rm-rowbody{border-top:1px solid var(--hairline);padding:5px 0;display:flex;flex-direction:column;gap:4px;min-height:64px}
+.rm-rowbody{border-top:1px solid var(--hairline);padding:5px 0;display:flex;flex-direction:column;gap:4px;min-height:64px;
+  /* SOFT GREY LINES DOWN THE DAYS (Hannita, 1 Dec). Every day is the same
+     width now, so one repeating gradient draws every column boundary — a bar
+     can be read back to its day without a calendar grid's heavy ruling. */
+  background-image:linear-gradient(to right,var(--rm-line) 1px,transparent 1px);
+  background-size:calc(100% / var(--days,31)) 100%}
 .rm-lane{display:grid;grid-template-columns:var(--cols);min-height:26px}
 /* A block says what it is. Hovering gives the whole title when the bar is too
    narrow to print it, so nothing is truncated into uselessness. */
@@ -2073,6 +2093,7 @@ async function loadCalendar(){
     const {data:r}=await sb.rpc('portal_calendar_rights');
     if(r)CAL_RIGHTS={see_erwin:!!r.see_erwin,can_edit:!!r.can_edit};
   }catch(_){/* no rights is the safe answer */}
+  await loadRoadmapHidden();   // what has been taken off the roadmap
   if(!CAL_RIGHTS.see_erwin){ EVENTS=EVENTS.filter(e=>e.type!=='erwin'); delete SOURCES.erwin; S.filters.delete('erwin'); }
   setupErwinSource();
   calCacheWrite({rights:CAL_RIGHTS});
@@ -2347,7 +2368,7 @@ const S = {
   eventId:'g0823',
   from:'calendar',
   goalsPath:'/',
-  rmYear:2027, rmMonth:0, rmStaff:false, rmRow:'', rmZoom:1,
+  rmYear:2027, rmMonth:0, rmStaff:false, rmRow:'', rmZoom:1, rmShowHidden:false, rmFull:false,
   newMenu:false,       // the New menu on Home, open or not
   navBook:null,        // per section: a form to open, and the event to fill it with
   facPath:'requests',   // which Facilities page the sub-menu has selected
@@ -2541,10 +2562,46 @@ function commLink(c,e){
    rule below still joins what has no id — the board's item, a copy typed by
    hand. The date goes with the id because a series shares one across
    occurrences. */
+/* ONE EVENT ON BOTH CALENDARS IS ONE CARD (Hannita, 1 Dec: "whatever is in
+   erwin's calendar that is already in mosaic's calendar do not duplicate it").
+   mergeCards already joins on Outlook's shared iCalUId and then on the exact
+   title, which catches an invitation. It does NOT catch a COPY: `action:"copy"`
+   deliberately writes a new event rather than an invite, so the copy gets its
+   own uid, and whoever made it by hand rarely types the title character for
+   character — "Only Spirit" on the Mosaic calendar and "Only Spirit Tour" on
+   Erwin's drew two bars in two different rows on the same day.
+   So, on the same date and ACROSS calendars only, one title containing the
+   other as whole words is the same thing. The guard matters: the shorter name
+   must be at least 8 characters, or "NYC" would swallow every New York entry
+   on its day. Same-calendar duplicates are left alone — two entries on one
+   calendar are usually two real things. */
+function rmTitleLink(list){
+  const by=new Map();
+  list.forEach(e=>{const n=normTitle(e.title); if(n)by.set(e,n);});
+  const pairs=[];
+  list.forEach(a=>list.forEach(b=>{
+    if(a===b||a.date!==b.date)return;
+    if((a.cal||'')===(b.cal||''))return;          // across calendars only
+    const na=by.get(a), nb=by.get(b);
+    if(!na||!nb||na===nb)return;                  // the exact rule already has it
+    const [shortN,longN]=na.length<=nb.length?[na,nb]:[nb,na];
+    if(shortN.length<8)return;                    // "nyc" must not swallow New York
+    if(!new RegExp('(^|\\s)'+shortN.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(\\s|$)').test(longN))return;
+    pairs.push([a,b]);
+  }));
+  return pairs;
+}
 function mergeCards(list){
   const groups=new Map(), loose=[], byUid=new Map();
+  // an Erwin copy whose name contains the Mosaic one is filed under the Mosaic key
+  const alias=new Map();
+  rmTitleLink(list).forEach(([a,b])=>{
+    const na=normTitle(a.title), nb=normTitle(b.title);
+    const keep=na.length<=nb.length?na:nb;        // the shorter name is the event's
+    alias.set(a,keep); alias.set(b,keep);
+  });
   list.forEach(e=>{
-    const n=normTitle(e.title);
+    const n=alias.get(e)||normTitle(e.title);
     const u=e.uid?e.date+'#'+e.uid:null;
     let k=(u&&byUid.get(u))||(n?e.date+'|'+n:null);
     if(!k){loose.push(Object.assign({},e,{parts:[e]}));return;}
@@ -3420,8 +3477,6 @@ function toggleLegend(v){
    rather than in a lane of its own. CAMPUSES is every campus that is not LA or
    NYC, which have their own rows. */
 const RM_ROWS=[
-  ['focus',    'Focus',        '#111111'],
-  ['dates',    'Dates',        '#6B7280'],
   ['speakers', 'LA Speakers',  '#888888'],
   ['la',       'Mosaic LA',    '#20C76A'],
   ['nyc',      'Mosaic NYC',   '#2675F5'],
@@ -3436,8 +3491,6 @@ const RM_SHORT=MON.map(m=>m.slice(0,3));
 /* What each row is FOR, shown on hover (Hannita, 1 Dec: "when i hover i want
    to see a description of what it means"). */
 const RM_WHAT={
-  focus:'The theme for the month. Name an entry "Focus: Culture" on the Mosaic Calendar and it lands here.',
-  dates:'The fixed shape of the year — the dates everything else is planned around.',
   speakers:'Who is speaking at the LA gatherings.',
   la:'Mosaic LA: the Sundays, the gatherings, and the rhythms that run alongside them.',
   nyc:'Mosaic New York: its gatherings and its own work.',
@@ -3474,7 +3527,13 @@ function rowFill(hex){
 }
 const RM_HUE=Object.fromEntries(RM_ROWS.map(r=>[r[0],r[2]]));
 /* Staff business: real, and not what this view is for. */
-const RM_STAFF=/\b(pto|ooo|out of office|office closed|offices closed|holiday|b'?day|birthday|huddle|staff meeting|payroll|strike day|1:1)\b/i;
+/* NOT ROADMAP WORK, whatever row it lands in (Hannita, 1 Dec: "Roadmap does
+   not need the birthday... also road map does not need ptos"). ANNIVERSARY is
+   here because "Erwin & Kim's Anniversary (1984)" landed in ERM Travel, and a
+   named row was exempt from the staff test — so a birthday in a named row was
+   the one kind that still showed. The title decides first now, before the
+   lane and the row. */
+const RM_STAFF=/\b(pto|ooo|out of office|office closed|offices closed|holiday|b'?day|birthday|anniversary|huddle|staff meeting|payroll|strike day|1:1)\b/i;
 /* OTHERS IS WHAT THE CITY IS DOING (Hannita, 1 Dec: "in the Others row we want
    to include things that are happening in the calendar like NYC marathons or
    LA marathons and events"). Not Mosaic's work — the weekend the roads shut,
@@ -3484,7 +3543,6 @@ const RM_STAFF=/\b(pto|ooo|out of office|office closed|offices closed|holiday|b'
    Add one to calendar@mosaic.org and it lands here; there is no second list. */
 /* DATES is the fixed run of the year — the things everything else is planned
    around. They are named on the calendar, not stored here. */
-const RM_DATES=/\b(key dates?|important dates?|program year|semester|quarter|q[1-4] \d{4}|launch week|season)\b/i;
 /* CAMPUSES is every campus that is not LA or NYC, which have their own rows. */
 const RM_CAMPUS=/\b(chicago|london|mexico|m\u00e9xico|ecuador|quito|guayaquil|polanco|condesa|roma)\b/i;
 /* A US HOLIDAY IS NOT MOSAIC'S WORK, and it is not staff noise either
@@ -3495,10 +3553,10 @@ const RM_CAMPUS=/\b(chicago|london|mexico|m\u00e9xico|ecuador|quito|guayaquil|po
 const RM_HOLIDAY=/\b(mlk|martin luther king|president'?s? day|memorial day|juneteenth|independence day|july 4|4th of july|labor day|veterans day|thanksgiving|christmas|new year'?s)\b/i;
 const RM_CITY=/\b(marathon|parade|grammys?|oscars?|emmys?|super ?bowl|world series|olympics?|world cup|all[- ]star|pride|election|inauguration|city ?wide|street closure|road closure|festival|convention|comic[- ]?con|coachella|new year'?s eve|nye)\b/i;
 function rmRow(e){
+  if(e&&e.rmSpeaker)return 'speakers';
   const t=rawT(e);
   // FOCUS is the month's theme, written as "Focus: Culture" — not any title
   // with the word in it, which swallowed "Arena Call: Business Focus" whole.
-  if(/^\s*focus\s*[:\u2014-]/i.test(t))return 'focus';
   if(RM_HOLIDAY.test(t)||RM_CITY.test(t))return 'other';                       // the city wins over a campus name
   if(/\bmsc\b/i.test(t))return 'msc';
   if(laneOf(e)==='erwin'||/\b(erm|erwin)\b/i.test(t))return 'erm';
@@ -3509,7 +3567,6 @@ function rmRow(e){
   // Every campus that is not LA or NYC — they have their own rows.
   if(RM_CAMPUS.test(t)||(w&&w!=='la'&&w!=='online'&&w!=='staff'&&w!=='fac'&&w!=='erwin'))return 'campuses';
   if(/\bglobal\b/i.test(t)||w==='global')return 'global';
-  if(RM_DATES.test(t))return 'dates';
   if(laneOf(e)==='fac'||laneOf(e)==='staff')return 'other';
   // Mosaic LA takes the rhythms with it, by Hannita's own bracket.
   return 'la';
@@ -3522,7 +3579,7 @@ const rawT=e=>String((e&&e.title)||'');
    and the roadmap asks its own question: anything that lands in a named
    category row (Arena, ERM, MSC, New York, Speakers, Rhythms) is roadmap
    work whatever lane it came in on. Only Mosaic and Others can be noise. */
-const RM_NAMED=new Set(['focus','dates','arena','erm','msc','nyc','global','campuses','speakers']);
+const RM_NAMED=new Set(['arena','erm','msc','nyc','global','campuses','speakers']);
 const rmIsHoliday=e=>RM_HOLIDAY.test(rawT(e));
 const rmIsStaff=e=>!RM_HOLIDAY.test(rawT(e))&&!RM_CITY.test(rawT(e))&&(RM_STAFF.test(rawT(e))||(laneOf(e)==='staff'&&!RM_NAMED.has(rmRow(e))));
 /* MERGE FIRST, THEN FILTER — the same order the calendar learned the hard way,
@@ -3538,8 +3595,40 @@ const rmIsStaff=e=>!RM_HOLIDAY.test(rawT(e))&&!RM_CITY.test(rawT(e))&&(RM_STAFF.
    chips said they were filtered. Same `shown()` the Month and List views use,
    and merge FIRST so a card is judged on all of its parts. Codex, 1 Dec. */
 function rmCards(){
-  return mergeCards(EVENTS.filter(e=>e.date&&laneOf(e)))
+  const base=mergeCards(EVENTS.filter(e=>e.date&&laneOf(e)))
          .filter(c=>(c.parts||[c]).some(shown));
+  // Hidden entries are NOT dropped here: roadmapBody filters them, so it can
+  // count them first. Dropping them here made the printed count always zero —
+  // which is the one thing this whole mechanism must not do, because a row
+  // that quietly disappears reads as "this is everything".
+  return base.concat(rmSpeakerCards(base));
+}
+/* LA SPEAKERS WAS EMPTY (Hannita, 1 Dec: "Speakers are not showing"), and the
+   reason is that nothing on calendar@mosaic.org is NAMED after a speaker —
+   rmRow only ever matched a title with the word "speaker" in it, which is
+   almost nothing. Who is speaking lives on the PLANNING BOARD, in the Sunday
+   item's own speaker field, which is the same field the Monday digest chases
+   when it says a Sunday has no speaker yet.
+   So the row is drawn from that rather than from a title: one entry per LA
+   gathering that HAS a speaker, named after the person, on that gathering's
+   day. It is derived, never stored — set the speaker on the board and the name
+   appears here, which is the whole point of one source of truth. A gathering
+   with nobody set adds nothing: an empty cell is the honest answer, and the
+   board already flags it. */
+function rmSpeakerCards(cards){
+  const out=[], seen=new Set();
+  cards.forEach(c=>{
+    (c.parts||[c]).forEach(p=>{
+      const who=(p.speaker||'').trim();
+      if(!who||!p.date)return;
+      if(p.campus&&p.campus!=='LA')return;         // LA Speakers is LA's row
+      const k=p.date+'|'+who.toLowerCase();
+      if(seen.has(k))return; seen.add(k);
+      out.push({id:'spk:'+k,type:'speaker',rmSpeaker:true,title:who,
+        date:p.date,dateEnd:p.date,parts:null});
+    });
+  });
+  return out;
 }
 const rmInMonth=(c,first,last)=>D(c.dateEnd||c.date)>=first&&D(c.date)<=last;
 /* ====================== DRAGGING A BAR (Hannita, 1 Dec) ======================
@@ -3567,6 +3656,30 @@ const RMDRAG={on:null,mode:null,x0:0,a0:0,b0:0,shift:0,cw:44,moved:false};
 /* One number scales the day columns. 1 is "the month fits the screen"; above
    it the grid is wider than the wrap and scrolls, which is how a dense month
    becomes readable. A trackpad pinch arrives as a wheel event with ctrlKey. */
+/* FULL SCREEN (Hannita, 1 Dec: "add fullscreen view button instead"). A year
+   on one timeline wants the whole window, and the rail, the page header and
+   the browser's own chrome are all competing with it. It asks the browser for
+   real full screen where that is allowed and falls back to filling the window
+   — which is what happens on an iPad, and in any browser that refuses the
+   request — so the button always does something. Escape leaves either way,
+   and the class is dropped whenever the browser leaves full screen by itself
+   (Escape, a gesture, switching tabs), or the page would stay stuck wide. */
+function rmFullScreen(on){
+  S.rmFull=!!on;
+  const el=document.documentElement;
+  try{
+    if(on&&el.requestFullscreen&&!document.fullscreenElement)el.requestFullscreen().catch(()=>{});
+    else if(!on&&document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(()=>{});
+  }catch(_){}
+  document.body.classList.toggle('rm-full',S.rmFull);
+  render();
+}
+document.addEventListener('fullscreenchange',()=>{
+  if(!document.fullscreenElement&&S.rmFull){S.rmFull=false;document.body.classList.remove('rm-full');render();}
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&S.rmFull&&!document.fullscreenElement)rmFullScreen(false);
+});
 function rmZoomBy(f){
   const w=document.querySelector('.rm-wrap');
   const keep=w?{l:w.scrollLeft,t:w.scrollTop,cw:w.clientWidth}:null;
@@ -3672,6 +3785,35 @@ function rmDayLeft(iso){
    EVENT ids, not on the button, because the button does not survive the
    redraw. Codex, 1 Dec. */
 const RM_SAVING=new Set();
+/* TAKEN OFF THE ROADMAP BY HAND (Hannita, 1 Dec: "have a hide from the roadmap
+   option", right after "we don't need sunday gathering"). The weekly Sunday
+   Gathering filled the Mosaic LA row with the same bar every week and said
+   nothing a roadmap is for — but hardcoding that one name would have answered
+   this week and not the next, so the roadmap reads a list and the card writes
+   to it. It is BY NAME: "Sunday Gathering" is 13 Outlook entries in a quarter,
+   and hiding them one at a time is not the ask.
+   Nothing is deleted — the entry is untouched on calendar@mosaic.org and still
+   shows in Month and List. The count is printed with a way to show them, so a
+   hidden row can never read as "there is nothing there". */
+let RM_HIDDEN=new Set();
+const rmKeyOf=e=>normTitle(rawT(e));
+const rmIsHidden=e=>RM_HIDDEN.has(rmKeyOf(e));
+async function loadRoadmapHidden(){
+  try{
+    const {data,error}=await sb.from('portal_roadmap_hidden').select('title_key');
+    if(error||!data)return;                       // a failed read hides nothing
+    RM_HIDDEN=new Set(data.map(r=>r.title_key));
+  }catch(_){}
+}
+async function setRoadmapHidden(e,on){
+  const k=rmKeyOf(e); if(!k)return {ok:false,error:'This entry has no name to hide.'};
+  const q=on?sb.from('portal_roadmap_hidden').insert({title_key:k,title:rawT(e)})
+            :sb.from('portal_roadmap_hidden').delete().eq('title_key',k);
+  const {error}=await q;
+  if(error)return {ok:false,error:error.message||'Could not save that.'};
+  if(on)RM_HIDDEN.add(k); else RM_HIDDEN.delete(k);
+  return {ok:true};
+}
 const rmSaving=e=>(e?(e.parts||[e]):[]).some(x=>RM_SAVING.has(x.id));
 function rmCanDrag(e){
   if(!CAL_RIGHTS.can_edit||!e||rmSaving(e))return false;
@@ -3857,33 +3999,58 @@ document.addEventListener('pointerup',rmDragEnd);
    date nobody chose, on a phone, where cancellation is commonplace. Codex,
    1 Dec. */
 document.addEventListener('pointercancel',rmDragCancel);
-/* ONE MONTH'S GRID. The roadmap draws one of these per month in the period,
-   because the Calendar's range is routinely a quarter — its own default is
-   Q1 2027 — and showing only the month the range STARTS in dropped February
-   and March while the control still said "Q1 2027". A view that silently
-   leaves two thirds of the period out is worse than one that scrolls.
-   Codex, 1 Dec. */
-function rmMonthGrid(y,mi,cards,opts){
-  const first=new Date(y,mi,1), last=new Date(y,mi+1,0), days=last.getDate();
+/* ONE GRID FOR THE WHOLE PERIOD, RUNNING LEFT TO RIGHT (Hannita, 1 Dec: "i
+   need to be able to move left to right horizontally not vertically").
+   It used to draw one grid per month, stacked down the page, which answered
+   Codex's "a quarter must not silently drop February and March" by making the
+   period read DOWNWARDS — the one direction a roadmap must not read in. One
+   grid spanning every day in the range keeps the whole period on screen and
+   keeps it horizontal: a quarter is scrolled sideways, not paged down.
+   It also means there is ONE set of day columns again, so a bar's position is
+   its date everywhere on the page, and a drag cannot resolve a day off some
+   other month's columns. */
+function rmDayList(from,to){
+  const out=[]; const d=new Date(from.getFullYear(),from.getMonth(),from.getDate());
+  const last=new Date(to.getFullYear(),to.getMonth(),to.getDate());
+  while(d<=last&&out.length<800){out.push(new Date(d));d.setDate(d.getDate()+1);}
+  return out;
+}
+function rmRangeGrid(from,to,cards,opts){
   const z=(opts&&opts.zoom)||1;
-  const cols=[];
-  for(let d=1;d<=days;d++)cols.push(new Date(y,mi,d).getDay()===0?
-    'minmax('+Math.round(44*z)+'px,1.7fr)':'minmax('+Math.round(26*z)+'px,1fr)');
-  const colStr=cols.join(' ');
-  const head=[];
-  for(let d=1;d<=days;d++){
-    const dt=new Date(y,mi,d), sun=dt.getDay()===0;
-    head.push('<div class="rm-d'+(sun?' sun':'')+(same(dt,TODAY)?' today':'')+'" data-d="'+key(dt)+'">'+
-      '<span class="rm-dow">'+DOW[dt.getDay()]+'</span><span class="rm-num">'+d+'</span></div>');
+  const days=rmDayList(from,to), n=days.length;
+  if(!n)return '';
+  const idx=new Map(); days.forEach((dt,i)=>idx.set(key(dt),i+1));   // 1-based column
+  /* EVERY DAY IS THE SAME WIDTH (Hannita, 1 Dec: "all the days need to be the
+     same size"). Sundays used to be 1.7fr, which made the grid read as a
+     calendar — the thing this view exists not to be — and made a bar's length
+     say something other than how many days it runs. A Sunday is still marked,
+     by its black header, not by being wider. */
+  const colStr='repeat('+n+',minmax('+Math.round(30*z)+'px,1fr))';
+  // the month band: one cell per month, spanning that month's own days
+  const band=[]; let i=0;
+  while(i<n){
+    const m=days[i].getMonth(), y=days[i].getFullYear(); let j=i;
+    while(j<n&&days[j].getMonth()===m&&days[j].getFullYear()===y)j++;
+    band.push('<div class="rm-mcell" style="grid-column:'+(i+1)+' / '+(j+1)+'">'+
+      esc(MON[m])+' '+y+'</div>');
+    i=j;
   }
+  const head=days.map(dt=>{
+    const sun=dt.getDay()===0;
+    return '<div class="rm-d'+(sun?' sun':'')+(same(dt,TODAY)?' today':'')+'" data-d="'+key(dt)+'">'+
+      '<span class="rm-dow">'+DOW[dt.getDay()]+'</span><span class="rm-num">'+dt.getDate()+'</span></div>';
+  });
+  const first=days[0], last=days[n-1];
   const evs=cards.filter(c=>rmInMonth(c,first,last));
-  const rows=RM_ROWS.map(([key,label,hue])=>{
-    const mine=evs.filter(e=>rmRow(e)===key);
+  // a date's column, clamped into the period
+  const colOf=(dt,dflt)=>{const v=idx.get(key(dt)); if(v)return v; return dt<first?1:(dt>last?n:dflt);};
+  const rows=RM_ROWS.map(([rkey,label,hue])=>{
+    const mine=evs.filter(e=>rmRow(e)===rkey);
     // Overlapping entries stack rather than cover each other.
     const lanes=[];
     mine.forEach(e=>{
-      const a=Math.max(1,D(e.date)<first?1:D(e.date).getDate());
-      const b=Math.min(days,D(e.dateEnd||e.date)>last?days:D(e.dateEnd||e.date).getDate());
+      const a=colOf(D(e.date),1);
+      const b=Math.max(a,colOf(D(e.dateEnd||e.date),n));
       let li=lanes.findIndex(L=>L.every(x=>x.b<a||x.a>b));
       if(li<0){lanes.push([]);li=lanes.length-1;}
       lanes[li].push({e,a,b});
@@ -3897,18 +4064,17 @@ function rmMonthGrid(y,mi,cards,opts){
     const body=lanes.map(L=>{
       L.sort((x,y)=>x.a-y.a);
       return '<div class="rm-lane" style="grid-template-columns:'+colStr+'">'+L.map(({e,a,b},i)=>{
-        const next=i+1<L.length?L[i+1].a:days+1;
+        const next=i+1<L.length?L[i+1].a:n+1;
         const gap=next-(b+1);
         const wide=(b-a+1)>=4;
-        const pend=isPendingE(e);
         const hol=rmIsHoliday(e);
         const t=rawT(e)||'(no title)';
         const grab=rmCanDrag(e)?' can-drag':'';
         const busy=rmSaving(e)?' saving':'';
-        const tip=esc(t)+(hol?' — US holiday':'')+(pend?' — still pending':'')+
+        const tip=esc(t)+(hol?' — US holiday':'')+
           (busy?' · saving…':grab?' · drag to move, drag an end to change its length':'');
-        const tag=(hol?'<b class="rm-tag hol">US HOLIDAY</b>':'')+(pend?'<b class="rm-tag">PENDING</b>':'');
-        const bar='<button class="rm-ev'+(pend?' pend':'')+(wide?'':' chip')+grab+busy+'" data-ev="'+esc(e.id)+'" title="'+tip+'" aria-label="'+esc(t)+'"'+
+        const tag=(hol?'<b class="rm-tag hol">US HOLIDAY</b>':'');
+        const bar='<button class="rm-ev'+(wide?'':' chip')+grab+busy+'" data-ev="'+esc(e.id)+'" title="'+tip+'" aria-label="'+esc(t)+'"'+
           ' style="--c:'+hue+';grid-column:'+a+' / '+(b+1)+'">'+(wide?'<span>'+tag+esc(t)+'</span>':'')+'</button>';
         const lab=(!wide&&gap>0)
           ? '<span class="rm-lab" style="grid-column:'+(b+1)+' / '+next+'" title="'+tip+'">'+tag+esc(t)+'</span>'
@@ -3916,12 +4082,14 @@ function rmMonthGrid(y,mi,cards,opts){
         return bar+lab;
       }).join('')+'</div>';
     }).join('')||'<div class="rm-lane"></div>';
-    return '<div class="rm-rowname'+(S.rmRow===key?' on':'')+'" data-rmrow="'+key+'" style="--rowhue:'+rowFill(hue).bg+';--rowink:'+rowFill(hue).ink+';--rowtrue:'+hue+'" title="'+esc(RM_WHAT[key]||'')+'">'+
+    return '<div class="rm-rowname'+(S.rmRow===rkey?' on':'')+'" data-rmrow="'+rkey+'" style="--rowhue:'+rowFill(hue).bg+';--rowink:'+rowFill(hue).ink+';--rowtrue:'+hue+'" title="'+esc(RM_WHAT[rkey]||'')+'">'+
              esc(label)+'</div>'+
            '<div class="rm-rowbody">'+body+'</div>';
   }).join('');
-  return '<div class="rm-grid" style="--cols:'+colStr+'">'+
-      '<div class="rm-corner">'+esc(MON[mi])+' '+y+'</div>'+
+  return '<div class="rm-grid" style="--cols:'+colStr+';--days:'+n+'">'+
+      '<div class="rm-corner rm-corner-top"></div>'+
+      '<div class="rm-months" style="grid-template-columns:'+colStr+'">'+band.join('')+'</div>'+
+      '<div class="rm-corner">'+esc(periodLabel())+'</div>'+
       '<div class="rm-days" style="grid-template-columns:'+colStr+'">'+head.join('')+'</div>'+
       rows+'</div>';
 }
@@ -3932,10 +4100,13 @@ function roadmapBody(){
   const inState=c=>S.state==='all'||(S.state==='pending'?isPendingE(c):!isPendingE(c));
   const inRange=c=>D(c.dateEnd||c.date)>=from&&D(c.date)<=to;
   const span=rmCards().filter(inRange);
-  const hid=S.rmStaff?0:span.filter(c=>rmIsStaff(c)&&inRow(c)&&inState(c)).length;
-  const shownNow=span.filter(c=>(S.rmStaff||!rmIsStaff(c))&&inRow(c));
+  const hid=S.rmStaff?0:span.filter(c=>rmIsStaff(c)&&!rmIsHidden(c)&&inRow(c)&&inState(c)).length;
+  const shownNow=span.filter(c=>(S.rmStaff||!rmIsStaff(c))&&(S.rmShowHidden||!rmIsHidden(c))&&inRow(c));
   const evs=shownNow.filter(inState);
-  const pendCount=shownNow.filter(isPendingE).length;
+  // how many entries this person has taken off the roadmap, in this period
+  const hidden=S.rmShowHidden?0:span.filter(c=>rmIsHidden(c)&&inRow(c)&&inState(c)).length;
+  // (hid counts staff business; hidden counts what somebody took off by name —
+  // an entry that is both is counted once, as hidden-by-hand.)
   /* ZOOM (Hannita, 1 Dec: "i need to be able to zoom in with my fingers on a
      trackpad or on the phone"). One number scales the day columns; past 1 the
      month is wider than the screen and the grid scrolls, which is the point. A
@@ -3943,31 +4114,30 @@ function roadmapBody(){
      the browser's own, which is why no bar carries touch-action until a drag
      has actually begun. */
   const z=S.rmZoom||1;
-  // every month the period touches, in order
-  const grids=[];
-  for(let y=from.getFullYear(),m=from.getMonth();
-      y<to.getFullYear()||(y===to.getFullYear()&&m<=to.getMonth());){
-    grids.push(rmMonthGrid(y,m,evs,{zoom:z}));
-    if(++m>11){m=0;y++;}
-    if(grids.length>24)break;                 // a range nobody meant
-  }
-  const key=RM_ROWS.map(([k,label,hue])=>'<span class="rm-kitem" data-rmrow="'+k+'" title="'+esc(RM_WHAT[k]||'')+'"><i style="background:'+hue+'"></i>'+esc(label)+'</span>').join('')+
-    '<span class="rm-kitem" style="margin-left:4px" title="The date is not settled: it carries a ? on the Mosaic Calendar and nobody has approved it yet.">'+
-    '<b class="rm-tag">PENDING</b>not settled yet</span>';
+  const grid=rmRangeGrid(from,to,evs,{zoom:z});
+  /* NOTHING SAYS PENDING ANY MORE (Hannita, 1 Dec, a few hours after asking
+     for the tag: "we don't need anything to say pending because everything is
+     pending"). In a year where every date is proposed, a mark on every bar is
+     a mark on nothing — it was noise on all 104 of them. The Calendar's own
+     Everything / Still pending / Approved filter is untouched and still works
+     here, because that is a question somebody asks, not a label on the page. */
+  const key=RM_ROWS.map(([k,label,hue])=>'<span class="rm-kitem" data-rmrow="'+k+'" title="'+esc(RM_WHAT[k]||'')+'"><i style="background:'+hue+'"></i>'+esc(label)+'</span>').join('');
   return '<div class="rm-bar">'+
       '<div class="sub">'+esc(periodLabel())+' · '+evs.length+
       (S.state==='pending'?' still pending':S.state==='approved'?' approved':' on the roadmap')+
-      (S.state==='all'&&pendCount?' · '+pendCount+' still pending':'')+
-      (hid?' · '+hid+' staff '+(hid===1?'entry':'entries')+' hidden':'')+'</div>'+
+      (hid?' · '+hid+' staff '+(hid===1?'entry':'entries')+' hidden':'')+
+      (hidden?' · '+hidden+' hidden from the roadmap':'')+'</div>'+
       '<div class="rm-tools">'+
         '<span class="rm-seg"><button data-rmzoom="out" title="Zoom out">−</button>'+
-        '<button data-rmzoom="reset" title="Fit the month">'+Math.round(z*100)+'%</button>'+
+        '<button data-rmzoom="reset" title="Fit the period">'+Math.round(z*100)+'%</button>'+
         '<button data-rmzoom="in" title="Zoom in">+</button></span>'+
         '<button class="btn-ghost" data-rmzoom="staff">'+(S.rmStaff?'Hide staff':'Show staff')+'</button>'+
+        (hidden||S.rmShowHidden?'<button class="btn-ghost" data-rmzoom="hidden">'+(S.rmShowHidden?'Hide them again':'Show hidden')+'</button>':'')+
+        '<button class="btn-ghost" data-rmzoom="full">'+(S.rmFull?'Exit full screen':'Full screen')+'</button>'+
         (S.rmRow?'<button class="btn-ghost" data-rmrow="">All rows</button>':'')+
       '</div></div>'+
     '<div class="rm-wrap"><div class="rm-hint" id="rmHint" style="display:none"></div>'+
-      grids.join('')+'</div>'+
+      grid+'</div>'+
     '<div class="rm-key">'+key+'</div>'+
     (evs.length?'':'<div class="empty">Nothing on the roadmap for '+esc(periodLabel())+
       '. The strategic year lives on calendar@mosaic.org — a date added there shows up here.</div>');
@@ -6201,6 +6371,37 @@ function livesOnBox(card){
     '<div class="nf-note" id="erwinNote"></div></div>';
 }
 const erwinBox=livesOnBox;
+/* HIDE FROM THE ROADMAP (Hannita, 1 Dec). It is on the CARD rather than on the
+   bar, because the bar is already a drag handle and a click target and a third
+   gesture on it would fight both. Offered only to the people who have the
+   roadmap at all, and only for an entry with a name to hide by.
+   It says what it does: this takes the NAME off the roadmap, every date of it,
+   for everybody — not just this one entry, and not off the calendar. Writing
+   that on the button is the difference between a tidy roadmap and somebody
+   believing they deleted an event. */
+function rmHideBox(card){
+  if(!allowedSections().includes('roadmap'))return '';
+  const t=rawT(card); if(!t||!normTitle(t))return '';
+  const on=rmIsHidden(card);
+  return '<div class="liveson"><span class="eyebrow">ROADMAP</span>'+
+    '<button class="linkbtn" data-rmhide="'+(on?'0':'1')+'" data-rmhideid="'+esc(card.id)+'">'+
+      (on?'Show on the roadmap':'Hide from the roadmap')+'</button>'+
+    '<span class="sub" style="margin-left:8px">'+
+      (on?'Hidden on the roadmap. It still shows in Month and List.'
+         :'Takes every “'+esc(t)+'” off the roadmap, for everyone. Nothing is deleted.')+
+    '</span></div>';
+}
+async function rmHideClick(btn){
+  const card=(EVENTS||[]).find(x=>x.id===btn.dataset.rmhideid);
+  if(!card)return;
+  const want=btn.dataset.rmhide==='1';
+  btn.disabled=true; btn.textContent=want?'Hiding…':'Showing…';
+  const r=await setRoadmapHidden(card,want);
+  // nothing claims to have worked before the database says so
+  if(!r.ok){btn.disabled=false;calToast(r.error||'Could not save that.',true);openCard(card.id);return;}
+  calToast(want?'Taken off the roadmap. Still on the calendar.':'Back on the roadmap.');
+  openCard(card.id); render();
+}
 function statusLabel(e){
   if(e.type==='comms')return STATUS_LABEL[e.status]||'';
   if(e.boardStatus)return e.boardStatus;
@@ -6273,7 +6474,7 @@ function pageEvent(){
       // The detail line often already names the campus — a booking's does —
       // and "Los Angeles · 8:00 AM · Los Angeles" reads like a mistake.
       (facts.campus&&placeOf(e.detail).indexOf(facts.campus)<0?' · '+esc(facts.campus):'')+'</div>'+
-    pendingBox(card)+livesOnBox(card)+
+    pendingBox(card)+livesOnBox(card)+rmHideBox(card)+
     '<div class="ecard"><div>';
 
   if(e.desc||e.type==='event')
@@ -7074,17 +7275,20 @@ document.addEventListener('click',e=>{
   /* Both sides of the merge added to this list — [data-mp] is the Metrics rail,
      [data-newmenu]/[data-newthing] the New menu. Every one of them has to be
      here or its buttons are simply dead. */
-  const t=e.target.closest('[data-go],[data-view],[data-nav],[data-filter],[data-ev],[data-day],[data-task],[data-new],[data-pick],[data-everyone],[data-tl],[data-back],[data-logout],[data-preview],[data-previewexit],[data-previewgo],[data-pickertoggle],[data-pickerrole],[data-profile],[data-fb],[data-newuser],[data-gp],[data-fp],[data-mp],[data-user],[data-dir],[data-dirinvite],[data-pinv],[data-pinvsend],[data-pinvdel],[data-adtab],[data-theme],[data-newcampus],[data-editcampus],[data-addloc],[data-deactivateloc],[data-addtime],[data-rmtime],[data-toggleinactivecampus],[data-toggleusers],[data-newmenu],[data-newthing],[data-rmmonth],[data-rmzoom],[data-rmrow],[data-cardlist],[data-cardback],[data-closeout],[data-state],[data-colorby],[data-approve],[data-calsave],[data-pickday],[data-erwinretry],[data-toerwin],[data-addnote],[data-period],[data-fpanel],[data-frow],[data-fopt],[data-fx],[data-mtoggle],[data-legend],[data-addcal],[data-addcalopen]');
+  const t=e.target.closest('[data-go],[data-view],[data-nav],[data-filter],[data-ev],[data-day],[data-task],[data-new],[data-pick],[data-everyone],[data-tl],[data-back],[data-logout],[data-preview],[data-previewexit],[data-previewgo],[data-pickertoggle],[data-pickerrole],[data-profile],[data-fb],[data-newuser],[data-gp],[data-fp],[data-mp],[data-user],[data-dir],[data-dirinvite],[data-pinv],[data-pinvsend],[data-pinvdel],[data-adtab],[data-theme],[data-newcampus],[data-editcampus],[data-addloc],[data-deactivateloc],[data-addtime],[data-rmtime],[data-toggleinactivecampus],[data-toggleusers],[data-newmenu],[data-newthing],[data-rmmonth],[data-rmzoom],[data-rmrow],[data-rmhide],[data-cardlist],[data-cardback],[data-closeout],[data-state],[data-colorby],[data-approve],[data-calsave],[data-pickday],[data-erwinretry],[data-toerwin],[data-addnote],[data-period],[data-fpanel],[data-frow],[data-fopt],[data-fx],[data-mtoggle],[data-legend],[data-addcal],[data-addcalopen]');
   if(!t) return;
   /* The New menu on Home. It has to come before data-new below, and be its own
      attribute: data-new is the Calendars drawer, and one of these buttons
      carrying it would open that instead of starting anything. */
   if(t.dataset.rmmonth!==undefined){ S.rmMonth=+t.dataset.rmmonth; render(); return; }
   if(t.dataset.rmrow!==undefined){ S.rmRow=S.rmRow===t.dataset.rmrow?'':t.dataset.rmrow; render(); return; }
+  if(t.dataset.rmhide){ rmHideClick(t); return; }
   if(t.dataset.rmzoom){
     const z=t.dataset.rmzoom;
     if(z==='in'||z==='out'||z==='reset'){ rmZoomBy(z==='reset'?null:(z==='in'?1.25:0.8)); return; }
     if(z==='staff')S.rmStaff=!S.rmStaff;
+    else if(z==='hidden')S.rmShowHidden=!S.rmShowHidden;
+    else if(z==='full')rmFullScreen(!S.rmFull);
     else if(z==='today'){S.rmYear=TODAY.getFullYear();S.rmMonth=TODAY.getMonth();}
     else{ // a year is twelve months, so stepping past either end moves the year
       let m=S.rmMonth+(z==='next'?1:-1), y=S.rmYear;

@@ -420,11 +420,15 @@ date on the Calendar changes it here because there is only one of it.
   reach 4.5:1, darkens the fill until it does; the left edge keeps the true
   category colour so the row and the key still match. Seven of the eleven
   failed 4.5:1 as a flat fill with white on them.
-- **It draws EVERY month in the Calendar's period, one grid each.** The
-  Calendar's own default is a quarter, and showing only the month the range
-  starts in dropped February and March while the control still said "Q1 2027".
-  A view that silently leaves two thirds of the period out is worse than one
-  that scrolls. Codex, 1 Dec.
+- **The whole period is ONE grid, running LEFT TO RIGHT** (Hannita, 1 Dec: "i
+  need to be able to move left to right horizontally not vertically"). It drew
+  one grid per month, stacked down the page — which answered Codex's "a quarter
+  must not silently drop February and March" by making the period read
+  DOWNWARDS, the one direction a roadmap must not read in. `rmRangeGrid()`
+  spans every day in the range with a month band across the top, so a quarter
+  is scrolled sideways. Codex's rule still holds and the test still asserts
+  all three months are drawn. It also restores ONE set of day columns, so a
+  bar's position is its date everywhere on the page.
 - **The Filter panel applies here too.** `rmCards()` filters by the same
   `shown()` the Month and List views use, merging first so a card is judged on
   all of its parts — otherwise turning every calendar off left every bar on
@@ -472,9 +476,13 @@ date on the Calendar changes it here because there is only one of it.
   pinch is still the browser's own.
 - **A US holiday is Other, with its own tag**, and is never hidden as staff
   noise — a closed office changes what can be planned around it.
-- **The categories are Hannita's eleven** (1 Dec), verbatim and in her order:
-  Focus · Dates · LA Speakers · Mosaic LA · Mosaic NYC · Mosaic Global ·
-  Mosaic MSC · Campuses · Arena · ERM Travel · Other. **Mosaic LA takes the
+- **The categories are Hannita's, now nine** (1 Dec), verbatim and in her
+  order: LA Speakers · Mosaic LA · Mosaic NYC · Mosaic Global · Mosaic MSC ·
+  Campuses · Arena · ERM Travel · Other. **Focus and Dates were taken out the
+  same afternoon** ("remove dates", "remove focus as well"): both were filled
+  only by naming an entry that way, neither had a single entry on the real
+  calendar, and they sat as two blank rows above everything that mattered.
+  **Mosaic LA takes the
   rhythms with it** — her own bracket, "this would include Mosaic + Rhythm" —
   so 21 Days of Prayer sits with the Sundays it serves. **Campuses** is every
   campus that is not LA or NYC, which have rows of their own.
@@ -484,9 +492,6 @@ date on the Calendar changes it here because there is only one of it.
   NYC, then speakers, then the other campuses. 🐛 `\bfocus\b` swallowed "Arena
   Call: Business Focus"; Focus is the month's THEME, written "Focus: Culture",
   so it anchors to the start of the title.
-- **Focus and Dates are not read off anything in particular.** They are filled
-  by putting an entry on calendar@mosaic.org named that way. There is no second
-  list, which is the whole point of item 08.
 - 🐛 **A named row is never staff noise.** `INTERNAL` — the Calendar's own
   staff-lane test — contains `arena call`, which is right where the question is
   whether something belongs on the staff lane, and wrong here: it hid every
@@ -502,6 +507,56 @@ date on the Calendar changes it here because there is only one of it.
   version used `48px` with Sundays at `120px`, which ran January off the right
   edge at 1500px — the same complaint Hannita had made about the phone calendar
   an hour earlier.
+- **Every day is the same width** (Hannita, 1 Dec: "all the days need to be the
+  same size"). Sundays were 1.7fr, which made the grid read as a calendar — the
+  thing this view exists not to be — and made a bar's length say something
+  other than how many days it runs. A Sunday is still marked, by its black
+  header, not by being wider. **Soft grey lines** run down the days, one
+  repeating gradient on `.rm-rowbody` sized by `--days`.
+- **LA Speakers is drawn from the BOARD, not from a title** (Hannita, 1 Dec:
+  "Speakers are not showing"). Nothing on calendar@mosaic.org is named after a
+  speaker, so `rmRow`'s `\bspeaker\b` matched almost nothing and the row was
+  empty. Who is speaking lives in the planning board's own `speaker` field —
+  the same field the Monday digest chases. `rmSpeakerCards()` makes one entry
+  per LA gathering that HAS one, named after the person, on that day. Derived,
+  never stored: set the speaker on the board and the name appears here. A
+  gathering with nobody set adds nothing, because an empty cell is honest and
+  the board already flags it.
+- **Hide from the roadmap, BY NAME** (Hannita, 1 Dec: "have a hide from the
+  roadmap option", right after "we don't need sunday gathering"). The weekly
+  Sunday Gathering filled the Mosaic LA row with the same bar every week;
+  hardcoding that one name would have answered this week and not the next, so
+  the roadmap reads `portal_roadmap_hidden` and the CARD writes to it. By name
+  because "Sunday Gathering" is 13 Outlook entries in a quarter. It is the
+  strategic group's shared list, not per-person — four different roadmaps is an
+  argument about which is right. **Nothing is deleted**: the entry is untouched
+  on the calendar and still shows in Month and List, the button says so, and
+  the count of what is hidden is printed with a way to show it.
+  🐛 The first version filtered them inside `rmCards()`, so the count was taken
+  after they were gone and always read zero — the one failure this mechanism
+  must not have, since a row that quietly disappears reads as "this is
+  everything". `roadmapBody()` filters and counts.
+- **Full screen** (Hannita, 1 Dec: "add fullscreen view button instead"). It
+  asks the browser for real full screen and falls back to filling the window,
+  so the button always does something on an iPad or where the request is
+  refused; `fullscreenchange` drops the class when the browser leaves by
+  itself, or the page would stay stuck wide.
+- 🐛 **An anniversary is staff business too.** `RM_STAFF` had birthdays and PTO
+  but not `anniversary`, and a NAMED row is exempt from the lane test — so
+  "Erwin & Kim's Anniversary (1984)" sat in ERM Travel, the one kind of
+  birthday that still showed (Hannita, 1 Dec: "Roadmap does not need the
+  birthday... also road map does not need ptos"). The title decides first now.
+- **One event on BOTH calendars is one card** (Hannita, 1 Dec: "whatever is in
+  erwin's calendar that is already in mosaic's calendar do not duplicate it").
+  `mergeCards()` already joined on `iCalUId` and then on the exact title, which
+  catches an INVITE. It does not catch a COPY: `action:"copy"` deliberately
+  writes a new event, so the copy has its own uid, and whoever made it by hand
+  rarely types the title character for character — "Only Spirit" and "Only
+  Spirit Tour" drew two bars in two rows on one day. `rmTitleLink()` joins
+  them when, on the same date and ACROSS calendars, one name contains the other
+  as whole words. The 8-character floor is the guard: without it "NYC" would
+  swallow every New York entry on its day. Same-calendar duplicates are left
+  alone — two entries on one calendar are usually two real things.
 - **A wide bar carries its own label; a narrow one cannot.** Three days is
   ~90px and no title fits, so a short entry draws as a chip of its real dates
   and prints its name BESIDE itself in body text (`.rm-ev.narrow`), flipping
@@ -546,17 +601,16 @@ date on the Calendar changes it here because there is only one of it.
 - **An event naming MSC and ERM is MSC.** `rmRow` asks MSC before ERM, because
   ERM Travel is for ERM's own trips and Hannita filed the Jan 31 Team Night /
   Commissioning under MSC. Order in `rmRow` is a decision, not an accident.
-- **Pending is a TAG, not a category** (Hannita, 1 Dec: "we don't need a
-  pending category any more because everything for 2027 is pending. they need
-  pending tags basically and then i should be able to filter just what is
-  [still pending]"). A pending bar keeps its CATEGORY colour and carries a "?"
-  tag plus a dashed outline; the colour key is the eleven categories and
-  nothing else. A twelfth "Pending" swatch read as a category — and in a year
-  where everything is pending, as the only one that mattered. The
-  Everything / Still pending / Approved control reuses the Calendar's own
-  `S.state` rather than keeping a second idea of what pending means, so the two
-  views cannot disagree about one event. The subtitle says how many are still
-  pending without having to filter, and the colour key is clickable.
+- **NOTHING on the roadmap says pending** (Hannita, 1 Dec, hours after asking
+  for the tag: "we don't need anything to say pending because everything is
+  pending"). This went category → tag → nothing in one afternoon, and the last
+  step is the right one: in a year where all 104 entries are proposed, a mark
+  on every bar marks nothing. No tag, no dashed outline, no key entry, no
+  count in the subtitle. **The FILTER stays** — the Calendar's own Everything /
+  Still pending / Approved control still works here, on the same `S.state`, so
+  the two views cannot disagree about one event. A question somebody asks is
+  not the same as a label on the page. The orange "?" note above is therefore
+  spent: it described the middle step.
 - **The left side carries each row's colour** — a solid edge, a dot and a light
   wash of the hue, never the hue as a flat background: white on that green is
   2.1:1, the same unreadable row the review caught on the calendar legend a day
