@@ -448,6 +448,17 @@ date on the Calendar changes it here because there is only one of it.
   rules, so "NYC Marathon" is the city and not Mosaic's New York work, and a
   marathon weekend is never filed as one of Mosaic's own rhythms. A city event
   is never staff noise. Add one to calendar@mosaic.org and it lands here.
+- **Pending is a TAG, not a category** (Hannita, 1 Dec: "we don't need a
+  pending category any more because everything for 2027 is pending. they need
+  pending tags basically and then i should be able to filter just what is
+  [still pending]"). A pending bar keeps its CATEGORY colour and carries a "?"
+  tag plus a dashed outline; the colour key is the eleven categories and
+  nothing else. A twelfth "Pending" swatch read as a category — and in a year
+  where everything is pending, as the only one that mattered. The
+  Everything / Still pending / Approved control reuses the Calendar's own
+  `S.state` rather than keeping a second idea of what pending means, so the two
+  views cannot disagree about one event. The subtitle says how many are still
+  pending without having to filter, and the colour key is clickable.
 - **The left side carries each row's colour** — a solid edge, a dot and a light
   wash of the hue, never the hue as a flat background: white on that green is
   2.1:1, the same unreadable row the review caught on the calendar legend a day

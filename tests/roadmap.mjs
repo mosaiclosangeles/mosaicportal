@@ -366,6 +366,61 @@ await step('approving from the roadmap redraws the roadmap',async()=>{
   if(still===true)throw new Error('the bar still reads as proposed after Outlook confirmed');
 });
 
+console.log('--- pending is a tag you can filter by (Hannita, 1 Dec) ---');
+await step('a pending entry keeps its category colour and carries a tag',async()=>{
+  await p.evaluate(()=>{S.state='all';S.rmRow='';S.rmStaff=false;S.rmMonth=0;render();});
+  // whichever entry is still pending — an earlier step approves one of them,
+  // so naming a fixture here would test the order of this file, not the code
+  const r=await p.evaluate(()=>{
+    const b=[...document.querySelectorAll('.rm-ev')].find(x=>x.classList.contains('pend'));
+    if(!b)return {none:true};
+    const rows=[...document.querySelectorAll('.rm-rowname')];
+    const body=b.closest('.rm-rowbody');
+    const name=rows.find(x=>x.nextElementSibling===body);
+    return {hue:b.style.getPropertyValue('--c').trim(),
+      row:name?name.style.getPropertyValue('--rowhue').trim():'(row not found)',
+      tag:!!b.querySelector('.rm-tag'),pend:true,what:b.textContent};
+  });
+  if(r.none)throw new Error('nothing is pending in the fixture any more');
+  if(r.hue!==r.row)throw new Error('a pending bar is not its category colour: '+r.hue+' vs '+r.row);
+  if(!r.tag)throw new Error('no pending tag on the bar');
+  if(!r.pend)throw new Error('nothing but the tag says it is pending');
+});
+await step('Pending is gone from the colour key — it is not a category',async()=>{
+  const r=await p.evaluate(()=>({
+    swatches:[...document.querySelectorAll('.rm-key .rm-kitem i')].length,
+    text:document.querySelector('.rm-key').textContent}));
+  if(r.swatches!==11)throw new Error(r.swatches+' colour swatches, expected the eleven categories');
+  if(/Pending\b/.test(r.text)&&!/still pending/.test(r.text))throw new Error('Pending still reads as a category');
+});
+await step('"Still pending" shows only what has not been decided',async()=>{
+  const all=await p.evaluate(()=>{S.state='all';render();return document.querySelectorAll('.rm-ev').length;});
+  const pend=await p.evaluate(()=>{S.state='pending';render();
+    return {n:document.querySelectorAll('.rm-ev').length,
+      allPend:[...document.querySelectorAll('.rm-ev')].every(x=>x.classList.contains('pend')),
+      sub:document.querySelector('.rmhead .sub').textContent};});
+  if(pend.n===0)throw new Error('nothing is pending in the fixture');
+  if(pend.n>=all)throw new Error('the filter did not narrow anything: '+pend.n+' of '+all);
+  if(!pend.allPend)throw new Error('an approved entry survived the pending filter');
+  if(!/still pending/.test(pend.sub))throw new Error('the subtitle does not say what is being shown: '+pend.sub);
+  const appr=await p.evaluate(()=>{S.state='approved';render();
+    return [...document.querySelectorAll('.rm-ev')].some(x=>x.classList.contains('pend'));});
+  if(appr)throw new Error('a pending entry survived the approved filter');
+  await p.evaluate(()=>{S.state='all';render();});
+});
+await step('the count of what is still pending is on screen without filtering',async()=>{
+  const sub=await p.evaluate(()=>{S.state='all';render();return document.querySelector('.rmhead .sub').textContent;});
+  if(!/\d+ still pending/.test(sub))throw new Error('the subtitle does not say how many: '+sub);
+});
+await step('clicking a colour key entry filters to that row',async()=>{
+  const r=await p.evaluate(()=>{
+    const k=[...document.querySelectorAll('.rm-key .rm-kitem')].find(x=>/Arena/.test(x.textContent));
+    k.click(); return {row:S.rmRow,n:document.querySelectorAll('.rm-ev').length};});
+  if(r.row!=='arena')throw new Error('the key did not filter: '+r.row);
+  if(r.n!==2)throw new Error(r.n+' bars for Arena');
+  await p.evaluate(()=>{S.rmRow='';render();});
+});
+
 console.log('--- "and also be able to select default view" ---');
 await step('the chosen section is where the portal opens, and rubbish falls back to Home',async()=>{
   const r=await p.evaluate(()=>{

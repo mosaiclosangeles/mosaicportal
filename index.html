@@ -1358,8 +1358,23 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
 .caltoast.bad{background:var(--danger,#EF4444)}
 /* Proposed reads as proposed without relying on colour alone. */
 .rm-ev.pend{background:transparent;color:var(--text);border:1.5px dashed var(--c)}
+/* PENDING IS A TAG, NOT A COLOUR (Hannita, 1 Dec: "they need pending tags").
+   Everything in 2027 is proposed, so a "Pending" swatch beside eleven real
+   categories said nothing and took a colour the categories needed. The tag
+   rides on the bar itself and reads the same whatever row it is in. */
+.rm-tag{display:inline-block;margin-right:6px;padding:0 5px;border-radius:3px;
+  background:var(--c);color:#fff;font-size:10px;font-weight:800;letter-spacing:.04em;
+  vertical-align:1px;line-height:15px}
+.rm-ev.narrow>span .rm-tag{background:var(--c)}
+.rm-seg{display:inline-flex;border:1px solid var(--hairline);border-radius:var(--r-btn);overflow:hidden}
+.rm-seg button{padding:8px 13px;border:0;background:var(--surface);font-family:var(--sans);
+  font-size:12.5px;font-weight:600;color:var(--text);cursor:pointer;min-height:36px}
+.rm-seg button+button{border-left:1px solid var(--hairline)}
+.rm-seg button.on{background:#202020;color:#fff}
 .rm-key{display:flex;flex-wrap:wrap;gap:14px;margin-top:14px;font-size:12px;color:var(--text2)}
-.rm-kitem{display:inline-flex;align-items:center;gap:6px}
+.rm-kitem{display:inline-flex;align-items:center;gap:6px;cursor:pointer;
+  padding:3px 6px;border-radius:5px}
+.rm-kitem:hover{background:var(--fill)}
 .rm-kitem i{width:11px;height:11px;border-radius:3px;display:inline-block}
 @media (max-width:640px){
   .rm-mtab{padding:9px 14px}
@@ -3357,7 +3372,6 @@ const RM_ROWS=[
   ['other',    'Other',        '#F59E0B']   // the city: marathons, parades, road closures
 ];
 const RM_SHORT=MON.map(m=>m.slice(0,3));
-const RM_PENDING='#FF9500';
 const RM_HUE=Object.fromEntries(RM_ROWS.map(r=>[r[0],r[2]]));
 /* Staff business: real, and not what this view is for. */
 const RM_STAFF=/\b(pto|ooo|out of office|office closed|offices closed|holiday|b'?day|birthday|huddle|staff meeting|payroll|strike day|1:1)\b/i;
@@ -3577,9 +3591,15 @@ function pageRoadmap(){
      February's birthdays. Both are now this month, and both honour the row
      filter, so the pair reads as one sentence. Codex, 1 Dec. */
   const inRow=c=>!S.rmRow||rmRow(c)===S.rmRow;
+  /* "filter what is still pending" (Hannita, 1 Dec). It reuses the Calendar's
+     own S.state rather than keeping a second idea of what pending means — the
+     two views would otherwise be able to disagree about one event. */
+  const inState=c=>S.state==='all'||(S.state==='pending'?isPendingE(c):!isPendingE(c));
   const month=rmCards().filter(c=>rmInMonth(c,first,last));
-  const hid=S.rmStaff?0:month.filter(c=>rmIsStaff(c)&&inRow(c)).length;
-  const evs=month.filter(c=>(S.rmStaff||!rmIsStaff(c))&&inRow(c));
+  const hid=S.rmStaff?0:month.filter(c=>rmIsStaff(c)&&inRow(c)&&inState(c)).length;
+  const shownNow=month.filter(c=>(S.rmStaff||!rmIsStaff(c))&&inRow(c));
+  const evs=shownNow.filter(inState);
+  const pendCount=shownNow.filter(isPendingE).length;
   const months=RM_SHORT.map((m,i)=>'<button class="rm-mtab'+(i===mi?' on':'')+'" data-rmmonth="'+i+'">'+esc(m)+'</button>').join('');
   // The grid is one column per day, Sundays wider — the brief's own shape.
   const cols=[];
@@ -3607,23 +3627,33 @@ function pageRoadmap(){
       const t=rawT(e)||'(no title)';
       const narrow=(b-a+1)<4?' narrow'+(b>days-7?' toright':''):'';
       const grab=rmCanDrag(e)?' can-drag':'';
-      const tip=esc(t)+(pend?' — proposed':'')+(grab?' · drag to move, drag an end to change its length':'');
+      const tip=esc(t)+(pend?' — still pending':'')+(grab?' · drag to move, drag an end to change its length':'');
+      const tag=pend?'<b class="rm-tag">?</b>':'';
       return '<button class="rm-ev'+(pend?' pend':'')+narrow+grab+'" data-ev="'+esc(e.id)+'" title="'+tip+'"'+
-        ' style="--c:'+(pend?RM_PENDING:hue)+';grid-column:'+a+' / '+(b+1)+'"><span>'+esc(t)+'</span></button>';
+        ' style="--c:'+hue+';grid-column:'+a+' / '+(b+1)+'"><span>'+tag+esc(t)+'</span></button>';
     }).join('')+'</div>').join('')||'<div class="rm-lane"></div>';
     return '<div class="rm-rowname'+(S.rmRow===key?' on':'')+'" data-rmrow="'+key+'" style="--rowhue:'+hue+'" title="Show only this row">'+
              '<i></i>'+esc(label)+'</div>'+
            '<div class="rm-rowbody">'+body+'</div>';
   }).join('');
-  const key=RM_ROWS.map(([k,label,hue])=>'<span class="rm-kitem"><i style="background:'+hue+'"></i>'+esc(label)+'</span>').join('')+
-    '<span class="rm-kitem"><i style="background:'+RM_PENDING+'"></i>Pending</span>';
+  /* The key is the ELEVEN CATEGORIES and nothing else. Pending used to sit at
+     the end of it wearing a twelfth colour, which read as a category — and in
+     2027, where everything is pending, as the only one that mattered. */
+  const key=RM_ROWS.map(([k,label,hue])=>'<span class="rm-kitem" data-rmrow="'+k+'"><i style="background:'+hue+'"></i>'+esc(label)+'</span>').join('')+
+    '<span class="rm-kitem" style="margin-left:4px"><b class="rm-tag" style="--c:var(--text2)">?</b>still pending</span>';
   return '<div class="page-head rmhead"><div><h1>Roadmap</h1>'+
-      '<div class="sub">'+esc(MON[mi])+' '+y+' · '+evs.length+' on the roadmap'+
+      '<div class="sub">'+esc(MON[mi])+' '+y+' · '+evs.length+
+      (S.state==='pending'?' still pending':S.state==='approved'?' approved':' on the roadmap')+
+      (S.state==='all'&&pendCount?' · '+pendCount+' still pending':'')+
       (hid?' · '+hid+' staff '+(hid===1?'entry':'entries')+' hidden':'')+'</div></div>'+
       '<div class="calctl">'+
       '<span class="seg"><button data-rmzoom="prev">'+ic('left','width:15px;height:15px')+'</button>'+
       '<button data-rmzoom="today">Today</button>'+
       '<button data-rmzoom="next">'+ic('right','width:15px;height:15px')+'</button></span>'+
+      '<span class="rm-seg">'+
+        ['all','Everything','pending','Still pending','approved','Approved']
+          .reduce((a,v,i,A)=>i%2?a:a+'<button data-state="'+A[i]+'" class="'+(S.state===A[i]?'on':'')+'">'+esc(A[i+1])+'</button>','')+
+      '</span>'+
       '<button class="btn-ghost" data-rmzoom="staff">'+(S.rmStaff?'Hide staff':'Show staff')+'</button>'+
       (S.rmRow?'<button class="btn-ghost" data-rmrow="">All rows</button>':'')+
       '</div></div>'+
