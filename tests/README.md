@@ -8,6 +8,7 @@ that clicks the rail and looks at what renders. Three files do that:
 | `portal-stub.js` | stands in for the Supabase client — auth, the tables the portal reads, `functions.invoke`, storage — and answers the planning-board REST calls with `[]` |
 | `spa.py` | serves the app for **any** path on :8100, the way Cloudflare Pages does, so `/facilities` and `/calendar` boot the way they do in production rather than 404ing |
 | `drive-portal.mjs` | Playwright: clicks the rail, reads the iframe src, checks the sub-menu, and reads `EVENTS` for the facility bookings |
+| `roadmap.mjs` | the Executive Roadmap: who may see it, which row each entry lands in, staff business hidden and counted, a month that fits, and the "opens on" preference |
 
 ```sh
 python3 - <<'PY'

@@ -382,6 +382,52 @@ Carlos. It is the portal's own calendar with more on it, not a new one
     unticked, the session lives in sessionStorage only.
 - `tests/strategic-calendar.mjs` covers all of it with made-up events.
 
+## The Executive Roadmap (Erwin's brief via Hannita, 1 Dec 2026)
+
+The year on one horizontal timeline, category rows down the side — "less of a
+calendar, more of a roadmap". It is a second VIEW of calendar@mosaic.org, never
+a second table: item 08 of the brief is one source of truth, so approving a
+date on the Calendar changes it here because there is only one of it.
+
+- **Nobody's role grants it.** `roadmap` carries `restricted:true` and no role
+  preset lists it, so it appears only where an admin ticks it for that person
+  in Admin → Users (`app_access.roadmap===true`). `PERM_SECTIONS` generates
+  that checkbox from `SECTIONS`, so nothing had to be added by hand.
+- **Which row an entry lands in is derived, not stored** (`rmRow()`), and was
+  checked against the real Jan–Feb 2027 calendar rather than guessed: "Arena
+  Call: Business Focus" → Arena, "MSC Brazil show" → MSC, "NYC?" → New York,
+  "Eric Johnson -Guest speaker" → LA Speakers, a multi-day span → Rhythms, the
+  rest → Mosaic. Nothing new has to be typed anywhere for this to work.
+- 🐛 **A named row is never staff noise.** `INTERNAL` — the Calendar's own
+  staff-lane test — contains `arena call`, which is right where the question is
+  whether something belongs on the staff lane, and wrong here: it hid every
+  Arena call from the one row they exist for. `INTERNAL` is unchanged and
+  `rmIsStaff()` asks its own question instead, via `RM_NAMED`. Anything landing
+  in Arena, ERM, MSC, New York, Speakers or Rhythms is roadmap work whatever
+  lane it arrived on; only Mosaic and Others can be noise.
+- **Most of the calendar is not roadmap.** Of 31 entries in those six weeks,
+  about 18 were birthdays, PTO, office-closed days and the weekly Team Huddle.
+  So `RM_STAFF` is off by default and the number hidden is PRINTED — rows that
+  quietly disappear read as "this is everything".
+- **A month must fit the screen.** Columns are `fr`, not pixels. The first
+  version used `48px` with Sundays at `120px`, which ran January off the right
+  edge at 1500px — the same complaint Hannita had made about the phone calendar
+  an hour earlier.
+- **A wide bar carries its own label; a narrow one cannot.** Three days is
+  ~90px and no title fits, so a short entry draws as a chip of its real dates
+  and prints its name BESIDE itself in body text (`.rm-ev.narrow`), flipping
+  left near the right edge. The first version spilled white text onto a white
+  page, which reads exactly like a clipped label.
+- `tests/roadmap.mjs` covers all of it with made-up events.
+
+**"Opens on" is a preference, never a permission.** `profiles.default_section`
+is its own column beside `home_campus_id` and for the same reason: `app_access`
+is an admin's record of what somebody may reach, so a preference written into
+it would let a person grant themselves a section by choosing where they land.
+`defaultSection()` checks the choice against `allowedSections()` every time and
+falls back to Home, so a section taken away cannot still be opened by having
+been chosen. A deep link always wins: only a bare `/` honours it.
+
 ## Somebody already decided this — ask before undoing it
 
 Several people work on these apps, through several separate Claude sessions

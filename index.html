@@ -1295,6 +1295,58 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
   .callist .cl-day{gap:10px}
   .callist .cl-when{min-width:38px}
 }
+
+/* ===== Executive Roadmap: the year across, categories down ===== */
+.rm-mtabs{display:flex;gap:6px;overflow-x:auto;margin:0 0 14px;padding-bottom:2px}
+.rm-mtab{flex:0 0 auto;padding:8px 16px;border:1px solid var(--hairline);background:var(--surface);
+  border-radius:var(--r-btn);font-size:13px;font-weight:600;color:var(--text);cursor:pointer}
+.rm-mtab.on{background:#202020;color:#fff;border-color:#202020}
+/* The category column stays put while the dates scroll — the brief's
+   "category names remain frozen on the left". */
+.rm-wrap{overflow-x:auto;border:1px solid var(--hairline);border-radius:var(--r-card);background:var(--surface)}
+.rm-grid{display:grid;grid-template-columns:190px minmax(0,1fr);min-width:860px}
+.rm-corner{position:sticky;left:0;z-index:3;background:#202020;color:#fff;font-weight:700;
+  font-size:12px;letter-spacing:.04em;text-transform:uppercase;padding:13px 14px;display:flex;align-items:center}
+.rm-days{display:grid}
+.rm-d{padding:7px 4px;text-align:center;border-left:1px solid var(--hairline);background:var(--fill)}
+.rm-d.sun{background:#202020;color:#fff}
+.rm-d.today .rm-num{outline:2px solid var(--gathering);border-radius:50%}
+.rm-dow{display:block;font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;opacity:.75}
+.rm-num{display:block;font-size:13px;font-weight:700;line-height:1.5}
+.rm-rowname{position:sticky;left:0;z-index:2;background:#202020;color:#fff;padding:12px 14px;
+  font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
+  border-top:1px solid #333;display:flex;align-items:center;cursor:pointer;min-height:64px}
+.rm-rowname:hover{background:#2e2e2e}
+.rm-rowname.on{background:var(--indigo)}
+.rm-rowbody{border-top:1px solid var(--hairline);padding:5px 0;display:flex;flex-direction:column;gap:4px;min-height:64px}
+.rm-lane{display:grid;grid-template-columns:var(--cols);min-height:26px}
+/* A block says what it is. Hovering gives the whole title when the bar is too
+   narrow to print it, so nothing is truncated into uselessness. */
+.rm-ev{background:var(--c);color:#fff;border:0;border-radius:4px;margin:0 2px;padding:5px 8px;
+  font-family:var(--sans);font-size:12.5px;font-weight:600;text-align:left;cursor:pointer;
+  white-space:nowrap;min-height:26px;position:relative;overflow:visible}
+/* A WIDE BAR CARRIES ITS OWN LABEL; A NARROW ONE CANNOT. Three days of
+   January is 90px and no title fits in it, so a short entry draws as a chip
+   of its real dates and prints its name BESIDE itself, in body text — white
+   words spilling onto a white page is how the first version read as clipped.
+   Near the right edge the name goes to the left instead, because there is no
+   page left to spill onto. */
+.rm-ev>span{position:absolute;left:8px;top:5px;pointer-events:none;
+  max-width:calc(100% - 16px);overflow:hidden;text-overflow:ellipsis}
+.rm-ev.narrow>span{left:calc(100% + 6px);max-width:none;color:var(--text)}
+.rm-ev.narrow.toright>span{left:auto;right:calc(100% + 6px);max-width:none;text-align:right}
+.rm-rowbody{overflow:hidden}
+.rm-ev:hover{filter:brightness(1.08)}
+/* Proposed reads as proposed without relying on colour alone. */
+.rm-ev.pend{background:transparent;color:var(--text);border:1.5px dashed var(--c)}
+.rm-key{display:flex;flex-wrap:wrap;gap:14px;margin-top:14px;font-size:12px;color:var(--text2)}
+.rm-kitem{display:inline-flex;align-items:center;gap:6px}
+.rm-kitem i{width:11px;height:11px;border-radius:3px;display:inline-block}
+@media (max-width:640px){
+  .rm-mtab{padding:9px 14px}
+  .rm-grid{grid-template-columns:120px minmax(0,1fr);min-width:680px}
+  .rm-rowname{padding:10px;font-size:10.5px}
+}
 </style>
 </head>
 <body>
@@ -2153,6 +2205,7 @@ const SECTIONS = [
   {id:'comms',label:'Communication',icon:'mail',h:'var(--amber)',t:'var(--amber-t)',url:'https://comms.mosaic.org'},
   {id:'planning',label:'Planning',icon:'board',h:'var(--milestone)',t:'var(--milestone-t)',url:'https://pm.mosaic.org'},
   {id:'facilities',label:'Facilities',icon:'door',h:'var(--red)',t:'var(--red-t)',url:'https://facilities.mosaic.org'},
+  {id:'roadmap',label:'Roadmap',icon:'board',restricted:true,h:'var(--indigo)',t:'var(--indigo-t)'},
   {group:'MEASURE'},
   {id:'numbers',label:'Metrics',icon:'chart',h:'var(--session)',t:'var(--session-t)',url:'https://metrics.mosaic.org'},
   {id:'goals',label:'Goals',icon:'target',beta:true,restricted:true,h:'var(--magenta)',t:'var(--magenta-t)',url:'https://goals.mosaic.org'},
@@ -2199,6 +2252,7 @@ const S = {
   eventId:'g0823',
   from:'calendar',
   goalsPath:'/',
+  rmYear:2027, rmMonth:0, rmStaff:false, rmRow:'',
   newMenu:false,       // the New menu on Home, open or not
   navBook:null,        // per section: a form to open, and the event to fill it with
   facPath:'requests',   // which Facilities page the sub-menu has selected
@@ -2987,6 +3041,14 @@ function feedbackDrawer(kind){
    something, creating a new event, creating a facility request." */
 let CAMPUSES=[];
 function homeCampusId(){ return ME.home_campus_id||ME.campus_id||null; }
+/* A PREFERENCE, NEVER A PERMISSION. The chosen section is only honoured while
+   allowedSections() still grants it, so taking a section away from somebody
+   who had chosen it lands them on Home rather than on a page they may no
+   longer see. Home is the fallback for everybody, as it was before. */
+function defaultSection(){
+  const want=ME.default_section;
+  return (want&&allowedSections().includes(want))?want:'home';
+}
 function homeCampusName(){
   const c=CAMPUSES.find(x=>x.id===homeCampusId());
   return c?c.name:'';
@@ -3200,6 +3262,139 @@ function toggleLegend(v){
   // Status: tapping one shows only it; tapping it again shows both.
   const want=k==='pending'?'pending':'approved';
   S.state=S.state===want?'all':want;
+}
+/* ======================= THE EXECUTIVE ROADMAP =======================
+   Erwin's brief, via Hannita 1 Dec: the year on one horizontal timeline,
+   category rows down the side, "less of a calendar, more of a roadmap".
+
+   IT READS THE SAME EVENTS THE CALENDAR DOES. Item 08 of the brief is one
+   source of truth, so this is a second VIEW of calendar@mosaic.org, never a
+   second table. Approve a date on the Calendar and it changes here, because
+   there is only one of it.
+
+   WHICH ROW AN EVENT LANDS IN is derived, not stored — checked against the
+   real calendar for Jan-Feb 2027 rather than guessed: "Arena Call Business
+   Focus" -> Arena, "MSC Brazil show" -> MSC, "NYC?" -> New York, "Eric Johnson
+   -Guest speaker" -> LA Speakers, and the rest of the church-wide entries ->
+   Mosaic. Nothing new has to be typed anywhere for this to work.
+
+   AND MOST OF THE CALENDAR IS NOT ROADMAP. Of 31 entries in those six weeks,
+   about 18 were birthdays, PTO, office-closed days and the weekly Team
+   Huddle. Carlos's mock-up carries none of that, rightly — an executive
+   roadmap that opens on five birthdays is not one. So the staff row is off
+   unless asked for, and the count of what is hidden is shown rather than the
+   rows quietly disappearing. */
+const RM_ROWS=[
+  ['speakers','LA Speakers','#888888'],
+  ['mosaic',  'Mosaic',     '#20C76A'],
+  ['rhythms', 'Rhythms',    '#20C76A'],
+  ['nyc',     'New York',   '#2675F5'],
+  ['arena',   'Arena',      '#EF4444'],
+  ['erm',     'ERM Events / Travel','#EC4899'],
+  ['msc',     'MSC',        '#8B5CF6'],
+  ['other',   'Others',     '#888888']
+];
+const RM_SHORT=MON.map(m=>m.slice(0,3));
+const RM_PENDING='#FF9500';
+const RM_HUE=Object.fromEntries(RM_ROWS.map(r=>[r[0],r[2]]));
+/* Staff business: real, and not what this view is for. */
+const RM_STAFF=/\b(pto|ooo|out of office|office closed|offices closed|holiday|b'?day|birthday|huddle|staff meeting|payroll|strike day|1:1)\b/i;
+function rmRow(e){
+  const t=rawT(e);
+  if(laneOf(e)==='erwin'||/\b(erm|erwin)\b/i.test(t))return 'erm';
+  if(/\barena\b/i.test(t))return 'arena';
+  if(/\bmsc\b/i.test(t))return 'msc';
+  if(whereKey(e)==='nyc')return 'nyc';
+  if(/\bspeaker\b/i.test(t))return 'speakers';
+  // A rhythm is something that runs rather than happens: a multi-day span or
+  // a repeating series. 21 Days of Prayer is a rhythm; a Tuesday call is not.
+  if(e.dateEnd&&e.dateEnd!==e.date)return 'rhythms';
+  if(laneOf(e)==='fac')return 'other';
+  if(laneOf(e)==='staff')return 'other';
+  return 'mosaic';
+}
+const rawT=e=>String((e&&e.title)||'');
+/* A NAMED ROW IS NEVER NOISE. The Calendar's own INTERNAL pattern counts
+   "arena call" as staff business — right there, where the question is whether
+   a thing belongs on the staff lane — and it hid every Arena call from the
+   Arena row, which is the one row they exist for. So INTERNAL stays as it is
+   and the roadmap asks its own question: anything that lands in a named
+   category row (Arena, ERM, MSC, New York, Speakers, Rhythms) is roadmap
+   work whatever lane it came in on. Only Mosaic and Others can be noise. */
+const RM_NAMED=new Set(['arena','erm','msc','nyc','speakers','rhythms']);
+const rmIsStaff=e=>RM_STAFF.test(rawT(e))||(laneOf(e)==='staff'&&!RM_NAMED.has(rmRow(e)));
+function rmEvents(){
+  const seen=new Set(), out=[];
+  EVENTS.forEach(e=>{
+    if(!e.date||!laneOf(e))return;
+    if(!S.rmStaff&&rmIsStaff(e))return;
+    if(S.rmRow&&rmRow(e)!==S.rmRow)return;
+    if(seen.has(e.id))return; seen.add(e.id);
+    out.push(e);
+  });
+  return out;
+}
+function rmHidden(){return S.rmStaff?0:EVENTS.filter(e=>e.date&&laneOf(e)&&rmIsStaff(e)).length;}
+function pageRoadmap(){
+  const y=S.rmYear||2027, mi=S.rmMonth==null?0:S.rmMonth;
+  const first=new Date(y,mi,1), last=new Date(y,mi+1,0), days=last.getDate();
+  const evs=rmEvents().filter(e=>{
+    const a=D(e.date), b=D(e.dateEnd||e.date);
+    return b>=first&&a<=last;
+  });
+  const months=RM_SHORT.map((m,i)=>'<button class="rm-mtab'+(i===mi?' on':'')+'" data-rmmonth="'+i+'">'+esc(m)+'</button>').join('');
+  // The grid is one column per day, Sundays wider — the brief's own shape.
+  const cols=[];
+  for(let d=1;d<=days;d++)cols.push(new Date(y,mi,d).getDay()===0?'minmax(44px,1.7fr)':'minmax(26px,1fr)');
+  const head=[];
+  for(let d=1;d<=days;d++){
+    const dt=new Date(y,mi,d), sun=dt.getDay()===0;
+    head.push('<div class="rm-d'+(sun?' sun':'')+(same(dt,TODAY)?' today':'')+'">'+
+      '<span class="rm-dow">'+DOW[dt.getDay()]+'</span><span class="rm-num">'+d+'</span></div>');
+  }
+  const rows=RM_ROWS.map(([key,label,hue])=>{
+    const mine=evs.filter(e=>rmRow(e)===key);
+    // Overlapping entries stack rather than cover each other, so nothing on
+    // the roadmap is hidden behind something else.
+    const lanes=[];
+    mine.forEach(e=>{
+      const a=Math.max(1,D(e.date)<first?1:D(e.date).getDate());
+      const b=Math.min(days,D(e.dateEnd||e.date)>last?days:D(e.dateEnd||e.date).getDate());
+      let li=lanes.findIndex(L=>L.every(x=>x.b<a||x.a>b));
+      if(li<0){lanes.push([]);li=lanes.length-1;}
+      lanes[li].push({e,a,b});
+    });
+    const body=lanes.map(L=>'<div class="rm-lane">'+L.map(({e,a,b})=>{
+      const pend=isPendingE(e);
+      const t=rawT(e)||'(no title)';
+      const narrow=(b-a+1)<4?' narrow'+(b>days-7?' toright':''):'';
+      return '<button class="rm-ev'+(pend?' pend':'')+narrow+'" data-ev="'+esc(e.id)+'" title="'+esc(t)+(pend?' — proposed':'')+'"'+
+        ' style="--c:'+(pend?RM_PENDING:hue)+';grid-column:'+a+' / '+(b+1)+'"><span>'+esc(t)+'</span></button>';
+    }).join('')+'</div>').join('')||'<div class="rm-lane"></div>';
+    return '<div class="rm-rowname'+(S.rmRow===key?' on':'')+'" data-rmrow="'+key+'" title="Show only this row">'+esc(label)+'</div>'+
+           '<div class="rm-rowbody">'+body+'</div>';
+  }).join('');
+  const hid=rmHidden();
+  const key=RM_ROWS.map(([k,label,hue])=>'<span class="rm-kitem"><i style="background:'+hue+'"></i>'+esc(label)+'</span>').join('')+
+    '<span class="rm-kitem"><i style="background:'+RM_PENDING+'"></i>Pending</span>';
+  return '<div class="page-head rmhead"><div><h1>Roadmap</h1>'+
+      '<div class="sub">'+esc(MON[mi])+' '+y+' · '+evs.length+' on the roadmap'+
+      (hid?' · '+hid+' staff '+(hid===1?'entry':'entries')+' hidden':'')+'</div></div>'+
+      '<div class="calctl">'+
+      '<span class="seg"><button data-rmzoom="prev">'+ic('left','width:15px;height:15px')+'</button>'+
+      '<button data-rmzoom="today">Today</button>'+
+      '<button data-rmzoom="next">'+ic('right','width:15px;height:15px')+'</button></span>'+
+      '<button class="btn-ghost" data-rmzoom="staff">'+(S.rmStaff?'Hide staff':'Show staff')+'</button>'+
+      (S.rmRow?'<button class="btn-ghost" data-rmrow="">All rows</button>':'')+
+      '</div></div>'+
+    '<div class="rm-mtabs">'+months+'</div>'+
+    '<div class="rm-wrap"><div class="rm-grid" style="--cols:'+cols.join(' ')+'">'+
+      '<div class="rm-corner">'+esc(MON[mi])+' '+y+'</div>'+
+      '<div class="rm-days" style="grid-template-columns:'+cols.join(' ')+'">'+head.join('')+'</div>'+
+      rows+'</div></div>'+
+    '<div class="rm-key">'+key+'</div>'+
+    (evs.length?'':'<div class="empty">Nothing on the roadmap for '+esc(MON[mi])+' '+y+
+      '. The strategic year lives on calendar@mosaic.org — a date added there shows up here.</div>');
 }
 function pageCalendar(){
   const fc=filterCount();
@@ -5903,7 +6098,7 @@ async function saveNewEvent(btn){
 }
 
 /* ============================ render ============================ */
-const SECTION_PATH={home:'/',calendar:'/calendar',comms:'/comms',planning:'/pm',facilities:'/facilities',numbers:'/metrics',goals:'/goals',budgets:'/budgets',giving:'/giving',settings:'/settings',admin:'/admin'};
+const SECTION_PATH={home:'/',calendar:'/calendar',roadmap:'/roadmap',comms:'/comms',planning:'/pm',facilities:'/facilities',numbers:'/metrics',goals:'/goals',budgets:'/budgets',giving:'/giving',settings:'/settings',admin:'/admin'};
 function render(){
   renderNav();
   if(SECTION_PATH[S.section]&&location.pathname!==SECTION_PATH[S.section]){
@@ -5918,6 +6113,7 @@ function render(){
   m.classList.toggle('main-embedded',EMBEDDED.includes(S.section));
   m.innerHTML = S.section==='home'?pageHome()
     : S.section==='calendar'?pageCalendar()
+    : S.section==='roadmap'?pageRoadmap()
     : S.section==='comms'?pageEmbed('comms')
     : S.section==='planning'?pageEmbed('planning')
     : S.section==='numbers'?pageEmbed('numbers')
@@ -6232,11 +6428,24 @@ document.addEventListener('click',e=>{
   /* Both sides of the merge added to this list — [data-mp] is the Metrics rail,
      [data-newmenu]/[data-newthing] the New menu. Every one of them has to be
      here or its buttons are simply dead. */
-  const t=e.target.closest('[data-go],[data-view],[data-nav],[data-filter],[data-ev],[data-day],[data-task],[data-new],[data-pick],[data-everyone],[data-tl],[data-back],[data-logout],[data-preview],[data-previewexit],[data-previewgo],[data-pickertoggle],[data-pickerrole],[data-profile],[data-fb],[data-newuser],[data-gp],[data-fp],[data-mp],[data-user],[data-dir],[data-dirinvite],[data-pinv],[data-pinvsend],[data-pinvdel],[data-adtab],[data-theme],[data-newcampus],[data-editcampus],[data-addloc],[data-deactivateloc],[data-addtime],[data-rmtime],[data-toggleinactivecampus],[data-toggleusers],[data-newmenu],[data-newthing],[data-cardlist],[data-cardback],[data-closeout],[data-state],[data-colorby],[data-approve],[data-calsave],[data-pickday],[data-erwinretry],[data-toerwin],[data-addnote],[data-period],[data-fpanel],[data-frow],[data-fopt],[data-fx],[data-mtoggle],[data-legend],[data-addcal],[data-addcalopen]');
+  const t=e.target.closest('[data-go],[data-view],[data-nav],[data-filter],[data-ev],[data-day],[data-task],[data-new],[data-pick],[data-everyone],[data-tl],[data-back],[data-logout],[data-preview],[data-previewexit],[data-previewgo],[data-pickertoggle],[data-pickerrole],[data-profile],[data-fb],[data-newuser],[data-gp],[data-fp],[data-mp],[data-user],[data-dir],[data-dirinvite],[data-pinv],[data-pinvsend],[data-pinvdel],[data-adtab],[data-theme],[data-newcampus],[data-editcampus],[data-addloc],[data-deactivateloc],[data-addtime],[data-rmtime],[data-toggleinactivecampus],[data-toggleusers],[data-newmenu],[data-newthing],[data-rmmonth],[data-rmzoom],[data-rmrow],[data-cardlist],[data-cardback],[data-closeout],[data-state],[data-colorby],[data-approve],[data-calsave],[data-pickday],[data-erwinretry],[data-toerwin],[data-addnote],[data-period],[data-fpanel],[data-frow],[data-fopt],[data-fx],[data-mtoggle],[data-legend],[data-addcal],[data-addcalopen]');
   if(!t) return;
   /* The New menu on Home. It has to come before data-new below, and be its own
      attribute: data-new is the Calendars drawer, and one of these buttons
      carrying it would open that instead of starting anything. */
+  if(t.dataset.rmmonth!==undefined){ S.rmMonth=+t.dataset.rmmonth; render(); return; }
+  if(t.dataset.rmrow!==undefined){ S.rmRow=S.rmRow===t.dataset.rmrow?'':t.dataset.rmrow; render(); return; }
+  if(t.dataset.rmzoom){
+    const z=t.dataset.rmzoom;
+    if(z==='staff')S.rmStaff=!S.rmStaff;
+    else if(z==='today'){S.rmYear=TODAY.getFullYear();S.rmMonth=TODAY.getMonth();}
+    else{ // a year is twelve months, so stepping past either end moves the year
+      let m=S.rmMonth+(z==='next'?1:-1), y=S.rmYear;
+      if(m>11){m=0;y++;} if(m<0){m=11;y--;}
+      S.rmMonth=m; S.rmYear=y;
+    }
+    render(); return;
+  }
   if(t.dataset.newmenu){ S.newMenu=!S.newMenu; render(); return; }
   if(t.dataset.newthing){
     const sec=t.dataset.newthing;
@@ -6800,6 +7009,14 @@ async function profilePage(){
           CAMPUSES.filter(c=>c.active||c.id===homeCampusId())
             .map(c=>'<option value="'+esc(c.id)+'"'+(c.id===homeCampusId()?' selected':'')+'>'+esc(c.name)+'</option>').join('')+
           '</select></span></div>'+
+        /* WHERE THE PORTAL OPENS, theirs to set (Hannita, 1 Dec). It is only a
+           starting page: it is offered from allowedSections(), checked again
+           at boot, and a deep link always wins over it. */
+        '<div class="kv" style="border-bottom:0"><span>Opens on</span><span>'+
+          '<select id="pfLands" class="pa-in" style="width:190px;padding:6px 9px;font-size:13px">'+
+          allowedSections().map(id=>SECTIONS.find(x=>x.id===id)).filter(Boolean)
+            .map(sec=>'<option value="'+esc(sec.id)+'"'+(sec.id===defaultSection()?' selected':'')+'>'+esc(sec.label)+'</option>').join('')+
+          '</select></span></div>'+
         '<button class="btn-primary" id="pfSaveName" style="margin-top:14px">Save changes</button>'+
         '<p style="font-size:12.5px;color:var(--text2);margin:14px 0 0;line-height:1.5">Role and campus are set by an administrator. Your home campus is yours — it fills in the campus when you submit attendance, add something to the board, or ask for a room.</p>'+
       '</div>'+
@@ -6863,12 +7080,16 @@ async function profilePage(){
     const {data:{user}}=await sb.auth.getUser();
     const homeSel=document.getElementById('pfHome');
     const home=homeSel?(homeSel.value||null):undefined;
+    const landSel=document.getElementById('pfLands');
+    const land=landSel?(landSel.value||null):undefined;
     const patch={display_name:v};
     if(home!==undefined)patch.home_campus_id=home;
+    if(land!==undefined)patch.default_section=land;
     const {error}=await sb.from('profiles').update(patch).eq('id',user.id);
     if(error){n.textContent="Couldn't save — "+(error.message||'try again.');return;}
     ME.name=v;
     if(home!==undefined)ME.home_campus_id=home;
+    if(land!==undefined)ME.default_section=land;
     /* The directory's primary campus IS this choice. The database trigger
        copies it too; writing it here as well means the card below is right
        the moment this returns, not after a reload. Only that one field. */
@@ -6944,14 +7165,14 @@ document.addEventListener("change",async e=>{
   if(cs){const r=await paSaveCampus(cs.dataset.id,cs.value);if(S.section==="admin"||S.section==="admin-user")render();if(typeof r==="string")paNote(r);return;}
 });
 let BOOTED=false;
-const PATH_SECTION={"/":"home","/home":"home","/calendar":"calendar","/comms":"comms","/pm":"planning","/planning":"planning","/facilities":"facilities","/numbers":"numbers","/metrics":"numbers","/goals":"goals","/budgets":"budgets","/giving":"giving","/settings":"settings","/admin":"admin"};
+const PATH_SECTION={"/":"home","/home":"home","/calendar":"calendar","/roadmap":"roadmap","/comms":"comms","/pm":"planning","/planning":"planning","/facilities":"facilities","/numbers":"numbers","/metrics":"numbers","/goals":"goals","/budgets":"budgets","/giving":"giving","/settings":"settings","/admin":"admin"};
 async function enterPortal(){
   const {data:{user}}=await sb.auth.getUser();
   if(!user)return;
   try{const {data:s}=await sb.auth.getSession();primeSharedSession(s&&s.session);}catch(e){}
   ME.email=user.email; ME.id=user.id;
-  const {data:prof}=await sb.from("profiles").select("role,display_name,full_name,campus_id,avatar_url,app_access,campus_ids,home_campus_id").eq("id",user.id).single();
-  if(prof){ME.role=prof.role;ME.name=prof.display_name||prof.full_name;ME.campus_id=prof.campus_id;ME.avatar_url=prof.avatar_url;ME.app_access=prof.app_access;ME.campus_ids=prof.campus_ids;ME.home_campus_id=prof.home_campus_id;}
+  const {data:prof}=await sb.from("profiles").select("role,display_name,full_name,campus_id,avatar_url,app_access,campus_ids,home_campus_id,default_section").eq("id",user.id).single();
+  if(prof){ME.role=prof.role;ME.name=prof.display_name||prof.full_name;ME.campus_id=prof.campus_id;ME.avatar_url=prof.avatar_url;ME.app_access=prof.app_access;ME.campus_ids=prof.campus_ids;ME.home_campus_id=prof.home_campus_id;ME.default_section=prof.default_section;}
   /* The campus list, for everyone rather than only admins: the home campus is
      shown in the account menu and picked on the Profile page, and both of
      those are for every person, not just the ones who can open Admin. */
@@ -6972,8 +7193,19 @@ async function enterPortal(){
     }catch(_){/* no campus name, no default — All campuses is a fine start */}
   }
   loadTheme();
-  const want=PATH_SECTION[location.pathname.replace(/\/+$/,"")||"/"];
+  const path=location.pathname.replace(/\/+$/,"")||"/";
+  const want=PATH_SECTION[path];
   if(want&&allowedSections().includes(want))S.section=want;
+  /* A LINK ALWAYS BEATS THE PREFERENCE. Only a bare "/" — somebody opening
+     the portal rather than following a link to a page — lands on the section
+     they chose; /calendar is a request for the calendar whatever they picked.
+     The URL is then put right so the address bar matches the page, the way it
+     does for every other section. */
+  else if(path==="/"){
+    const land=defaultSection();
+    if(land!=='home'){S.section=land;
+      try{history.replaceState({},'',SECTION_PATH[land]||'/');}catch(_){}}
+  }
   const who=document.getElementById("who"),av=document.querySelector(".rail-foot .avatar");
   if(who)who.textContent=ME.name;
   if(av)av.innerHTML=avatarHtml(ME.avatar_url,ME.name);
