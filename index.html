@@ -382,6 +382,10 @@ html.dark .pu-check:hover{background:var(--fill)}
 .pa-card{border:1px solid #e6e6e5;border-radius:10px;overflow:hidden}
 .pa-table{width:100%;border-collapse:collapse;font-size:14px}
 .pa-table th{text-align:left;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:#8a8a8a;font-weight:500;padding:12px 16px;background:#fafaf9}
+.sd-sort{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px;min-height:28px;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit}
+.sd-sort:hover,.sd-sort.on{color:var(--text)}
+.sd-sort:focus-visible{outline:2px solid var(--text);outline-offset:2px;border-radius:4px}
+.sd-arrow{font-size:12px;min-width:.8em}
 .pa-table td{padding:9px 16px;border-top:1px solid #f0f0f0}
 .pa-table select{padding:6px 9px;border:1px solid #e6e6e5;border-radius:7px;font-family:inherit;letter-spacing:inherit;font-size:12.5px;background:#fff;cursor:pointer}
 .pa-name{border:none;background:none;cursor:pointer;padding:0;display:inline-flex;align-items:center;font-family:inherit;letter-spacing:inherit;font-size:14px;color:inherit;text-align:left}
@@ -3484,7 +3488,7 @@ function campusSortIndex(name){
   const onlineIdx=CAMPUS_ORDER.indexOf('Mosaic Online');
   return onlineIdx>=0?onlineIdx-0.5:CAMPUS_ORDER.length;
 }
-const ADMIN={notice:null,profs:null,campuses:null,pending:null,err:null,fb:null,fbErr:null,q:'',role:'all',loading:false,tab:'users',apps:null,appPerms:null,appDefaults:null,campusOpen:new Set(),showInactiveCampuses:false,campusUsersOpen:new Set(),regions:null,status:'all',dir:null,dirErr:null,ministries:[]};
+const ADMIN={notice:null,profs:null,campuses:null,pending:null,err:null,fb:null,fbErr:null,q:'',role:'all',loading:false,tab:'users',apps:null,appPerms:null,appDefaults:null,campusOpen:new Set(),showInactiveCampuses:false,campusUsersOpen:new Set(),regions:null,status:'all',dir:null,dirErr:null,ministries:[],sort:{key:'name',dir:1}};
 const ROLE_LIST=['admin','staff','campus_pastor','leader','volunteer'];
 const SECTION_LABEL=id=>{const s=SECTIONS.find(x=>x.id===id);return s?s.label:id;};
 function adminName(p){const n=p.display_name||p.full_name||'—';return n.includes('@')?prettyNameFromEmail(n):n;}
@@ -3786,7 +3790,7 @@ function pageAdmin(){
   if(ADMIN.err)return head+'<div class="banner">'+ic('info')+'<div>Couldn\'t load users — '+esc(ADMIN.err)+'</div></div>';
   const shownInDir=new Set((ADMIN.dir||[]).map(d=>d.profile_id).filter(Boolean));
   const archived=ADMIN.profs.filter(p=>p.archived_at&&!shownInDir.has(p.id)).filter(p=>!ADMIN.q.trim()||adminName(p).toLowerCase().includes(ADMIN.q.trim().toLowerCase()));
-  let rows=dirFilter(dirRows());
+  let rows=dirSort(dirFilter(dirRows()));
   const total=dirRows().length;
   const statusSel='<select id="paStatus"><option value="all">Every status</option>'+
     Object.keys(DIR_STATUS).map(k=>'<option value="'+k+'"'+(ADMIN.status===k?' selected':'')+'>'+DIR_STATUS[k].label+'</option>').join('')+'</select>';
@@ -3799,7 +3803,7 @@ function pageAdmin(){
       ?'<div class="banner">'+ic('info')+'<div>The staff directory did not load'+(ADMIN.dirErr?' — '+esc(ADMIN.dirErr):'')+
         '. Showing portal accounts and saved invites only, so anyone who has neither is missing from this list.</div></div>':'')+
     '<div id="paNote" class="banner" style="display:none"></div>'+
-    '<div class="pa-card" style="overflow-x:auto"><table class="pa-table sd-table"><thead><tr><th>Person</th><th>Status</th><th>Campus</th><th>Ministries</th><th>Email &amp; Slack</th><th>Role</th><th></th></tr></thead><tbody>'+
+    '<div class="pa-card" style="overflow-x:auto"><table class="pa-table sd-table"><thead><tr>'+dirSortTh('name','Person')+dirSortTh('status','Status')+dirSortTh('campus','Campus')+dirSortTh('ministries','Ministries')+'<th>Email &amp; Slack</th><th>Role</th><th></th></tr></thead><tbody>'+
     (rows.length?rows.map(dirRowHTML).join(''):'<tr><td colspan="7" style="color:var(--text2)">Nobody matches.</td></tr>')+
     '</tbody></table></div>'+
     (archived.length?
@@ -3855,6 +3859,36 @@ function dirRows(){
     .forEach(v=>out.push({kind:'pend',key:'i:'+v.id,name:v.name||v.email,d:null,prof:null,pend:v,status:'invite_saved',role:v.role}));
   const rank={signed_in:0,invite_sent:1,invite_saved:2,no_invite:3,not_in_directory:4,archived:5};
   return out.sort((a,b)=>String(a.name).localeCompare(String(b.name))||(rank[a.status]-rank[b.status]));
+}
+/* Sorting the list (Paola, 1 Dec): click Person, Status, Campus or Ministries
+   to sort A to Z, click it again for Z to A. Status sorts by the word on its
+   pill, Ministries by the person's ministries in A-Z order, so everybody in
+   Kids sits together. Somebody with no campus or no ministries goes last
+   either way round, and ties fall back to the name. Name A-Z is where it
+   starts, which is the order the list always had. Not saved: a reload is
+   back to names. */
+function dirSortKey(r,key){
+  const d=r.d||{};
+  if(key==='status')return (DIR_STATUS[r.status]||DIR_STATUS.no_invite).label;
+  if(key==='campus')return d.campus||'';
+  if(key==='ministries')return (d.ministries||[]).slice().sort((a,b)=>String(a).localeCompare(String(b))).join(', ');
+  return String(r.name||'');
+}
+function dirSort(rows){
+  const {key,dir}=ADMIN.sort||{key:'name',dir:1};
+  const byName=(a,b)=>String(a.name).localeCompare(String(b.name));
+  return rows.slice().sort((a,b)=>{
+    const x=dirSortKey(a,key),y=dirSortKey(b,key);
+    if(!x!==!y)return x?-1:1;            // blanks last, in both directions
+    return (x.localeCompare(y,undefined,{sensitivity:'base'})*dir)||byName(a,b);
+  });
+}
+function dirSortTh(key,label){
+  const s=ADMIN.sort||{key:'name',dir:1}, on=s.key===key;
+  const arrow=on?(s.dir===1?'↑':'↓'):'';
+  const next=on&&s.dir===1?'Z to A':'A to Z';
+  return '<th aria-sort="'+(on?(s.dir===1?'ascending':'descending'):'none')+'"><button type="button" class="sd-sort'+(on?' on':'')+'" data-sdsort="'+key+'" title="Sort by '+label.toLowerCase()+', '+next+'">'+
+    label+'<span class="sd-arrow" aria-hidden="true">'+arrow+'</span></button></th>';
 }
 function dirFilter(rows){
   const q=ADMIN.q.trim().toLowerCase();
@@ -5853,6 +5887,12 @@ function render(){
   if(pr)pr.addEventListener('change',()=>{ADMIN.role=pr.value;render();});
   const pst=document.getElementById('paStatus');
   if(pst)pst.addEventListener('change',()=>{ADMIN.status=pst.value;render();});
+  document.querySelectorAll('[data-sdsort]').forEach(b=>b.addEventListener('click',()=>{
+    const k=b.dataset.sdsort, s=ADMIN.sort||{key:'name',dir:1};
+    ADMIN.sort={key:k,dir:s.key===k?-s.dir:1};
+    const y=window.scrollY;render();window.scrollTo(0,y);
+    const nb=document.querySelector('[data-sdsort="'+k+'"]');if(nb)nb.focus({preventScroll:true});
+  }));
   const rs=document.getElementById('roleSel');
   if(rs) rs.addEventListener('change',e=>{S.role=e.target.value;
     if(!allowedSections().includes(S.section))S.section='home'; render();});

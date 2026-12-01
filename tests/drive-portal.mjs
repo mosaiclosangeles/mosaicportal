@@ -986,6 +986,34 @@ await step('everyone is a row, each with the status it is actually in',async()=>
   const archivedSection=await p.$$eval('.pa-table:not(.sd-table) .nm',n=>n.map(x=>x.textContent));
   if(archivedSection.includes('Old Archived'))throw new Error('an archived person is listed twice');
 });
+await step('Person, Status, Campus and Ministries sort A to Z, then Z to A (Paola, 1 Dec)',async()=>{
+  await openUsers();
+  const read=()=>p.$$eval('.sd-table tbody tr[data-row]',trs=>trs.map(tr=>({name:tr.querySelector('.nm').textContent,
+    pill:tr.querySelector('.sd-pill').textContent,campus:tr.children[2].innerText.split('\n')[0],mins:[...tr.children[3].querySelectorAll('.sd-tag')].map(t=>t.textContent).sort((a,b)=>a.localeCompare(b)).join(', ')||'—'})));
+  const cmp=(a,b)=>a.localeCompare(b,undefined,{sensitivity:'base'});
+  const sorted=(xs,dir)=>xs.every((x,i)=>i===0||cmp(xs[i-1],x)*dir<=0);
+  let r=await read();
+  if(!sorted(r.map(x=>x.name),1))throw new Error('does not start A to Z by name: '+r.map(x=>x.name));
+  await p.click('[data-sdsort="name"]'); r=await read();
+  if(!sorted(r.map(x=>x.name),-1))throw new Error('Person Z to A: '+r.map(x=>x.name));
+  await p.click('[data-sdsort="status"]'); r=await read();
+  if(!sorted(r.map(x=>x.pill),1))throw new Error('Status A to Z: '+r.map(x=>x.pill));
+  await p.click('[data-sdsort="status"]'); r=await read();
+  if(!sorted(r.map(x=>x.pill),-1))throw new Error('Status Z to A: '+r.map(x=>x.pill));
+  for(const [k,f] of [['campus',x=>x.campus],['ministries',x=>x.mins]]){
+    for(const dir of [1,-1]){
+      await p.click('[data-sdsort="'+k+'"]'); r=await read();
+      const blank=v=>v==='—'||v==='No campus'||!v;
+      const vals=r.map(f), firstBlank=vals.findIndex(blank);
+      const filled=firstBlank<0?vals:vals.slice(0,firstBlank);
+      if(firstBlank>=0&&!vals.slice(firstBlank).every(blank))throw new Error(k+': a blank is not last: '+vals);
+      if(!sorted(filled,dir))throw new Error(k+(dir>0?' A to Z: ':' Z to A: ')+vals);
+    }
+  }
+  const aria=await p.$eval('[data-sdsort="ministries"]',b=>b.closest('th').getAttribute('aria-sort'));
+  if(aria!=='descending')throw new Error('aria-sort reads '+aria);
+  await p.evaluate(()=>{ADMIN.sort={key:'name',dir:1};render();});
+});
 await step('a row carries campus, location, ministries, emails and Slack',async()=>{
   const me=await p.$eval('.sd-table tr[data-row="d:d-me"]',tr=>tr.innerText);
   const sam=await p.$eval('.sd-table tr[data-row="d:d-sam"]',tr=>({txt:tr.innerText,tags:[...tr.querySelectorAll('.sd-tag')].map(x=>x.textContent)}));
