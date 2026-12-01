@@ -28,7 +28,10 @@
 create table if not exists public.portal_roadmap_hidden (
   title_key  text primary key,
   title      text,
-  hidden_by  uuid not null default auth.uid(),
+  -- NULLABLE on purpose: the seed below runs as the migration, with no
+  -- auth.uid(). A not-null column plus a trigger that writes auth.uid()
+  -- aborted the whole migration and left the table empty.
+  hidden_by  uuid,
   created_at timestamptz not null default now()
 );
 alter table public.portal_roadmap_hidden enable row level security;
@@ -49,18 +52,19 @@ create policy portal_roadmap_hidden_del on public.portal_roadmap_hidden
 create or replace function public.portal_roadmap_hidden_stamp()
 returns trigger language plpgsql security definer set search_path = public, auth as $$
 begin
-  new.hidden_by := auth.uid();
+  new.hidden_by := coalesce(auth.uid(), new.hidden_by);
   new.created_at := now();
   new.title_key := btrim(lower(new.title_key));
   return new;
 end $$;
-drop trigger if exists portal_roadmap_hidden_stamp on public.portal_roadmap_hidden;
-create trigger portal_roadmap_hidden_stamp before insert on public.portal_roadmap_hidden
+-- create or replace, never drop: this file's own rule, and the sibling notes
+-- migration does the same.
+create or replace trigger portal_roadmap_hidden_stamp before insert on public.portal_roadmap_hidden
   for each row execute function public.portal_roadmap_hidden_stamp();
 
 -- The one Hannita asked for by name, so the roadmap is right on the next load
--- rather than after somebody clicks. hidden_by is nobody: the trigger only
--- fires for a signed-in insert, and this one is the migration's.
-insert into public.portal_roadmap_hidden (title_key, title, hidden_by)
-values ('sunday gathering','Sunday Gathering','00000000-0000-0000-0000-000000000000')
+-- rather than after somebody clicks. hidden_by is left null: nobody hid it,
+-- the migration did.
+insert into public.portal_roadmap_hidden (title_key, title)
+values ('sunday gathering','Sunday Gathering')
 on conflict (title_key) do nothing;

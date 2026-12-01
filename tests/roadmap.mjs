@@ -813,6 +813,68 @@ await step('full screen fills the window, and Escape leaves it',async()=>{
   if(!/Full screen/.test(off.label||''))throw new Error('the button reads "'+off.label+'"');
 });
 
+console.log('--- self-review, Codex out of credits (round two) ---');
+// 🐛 P1: the loose cross-calendar title rule ran inside mergeCards(), which is
+// what Month, List and evOn() use — so it could HIDE a real event from the
+// Calendar. A rule about what gets included must not reach past the view it
+// was asked for.
+await step('the loose title rule is the roadmap\'s alone, not the Calendar\'s',async()=>{
+  const r=await p.evaluate(()=>{
+    EVENTS.push({id:'cal:la1',graphId:'la1',cal:'mosaic',type:'cal',title:'Leadership Advance',
+      date:'2027-01-19',dateEnd:'2027-01-19',allDay:true});
+    EVENTS.push({id:'erwin:la2',graphId:'la2',cal:'erwin',type:'erwin',title:'Leadership Advance Prep Call',
+      date:'2027-01-19',dateEnd:'2027-01-19',allDay:true});
+    const mine=c=>/Leadership Advance/.test(c.title||'')&&c.date==='2027-01-19';
+    const onDay=evOn(new Date(2027,0,19)).filter(mine);
+    const onRoad=rmCards().filter(mine);
+    return {cal:onDay.length,road:onRoad.length};});
+  if(r.cal!==2)throw new Error('the Calendar folded them into '+r.cal+' — the Prep Call is gone from Month and List');
+  if(r.road!==1)throw new Error('the roadmap drew '+r.road+', so the merge is not applied where it was asked for');
+  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>!['cal:la1','erwin:la2'].includes(e.id));render();});
+});
+// 🐛 P1: .rm-corner-top carries BOTH classes, so the shared top:28px pushed the
+// empty black cell down over the period label and covered it at z-index 6.
+await step('the period label in the corner is not covered by the band\'s corner',async()=>{
+  await p.evaluate(()=>{S.range=qRange(2027,1);render();});
+  const r=await p.evaluate(()=>{
+    const c=[...document.querySelectorAll('.rm-corner')].find(x=>!x.classList.contains('rm-corner-top'));
+    const b=c.getBoundingClientRect();
+    const hit=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);
+    return {text:c.textContent.trim(),covered:hit!==c&&!c.contains(hit)};});
+  if(!/Q1 2027/.test(r.text))throw new Error('the corner reads "'+r.text+'"');
+  if(r.covered)throw new Error('something is drawn over the period label');
+});
+// 🐛 a speaker bar was inert — a 'spk:' id is not in EVENTS, so openCard()
+// bailed on its first line and clicking did nothing at all.
+await step('clicking a speaker opens the gathering it was read from',async()=>{
+  await p.evaluate(()=>{S.range=monthRange(new Date(2027,0,1));
+    EVENTS.push({id:'pm:sun9',type:'event',title:'Sunday Gathering',date:'2027-01-10',
+      dateEnd:'2027-01-10',speaker:'Erwin McManus',campus:'LA',boardId:'b9'});
+    render();});
+  const id=await p.evaluate(()=>{
+    const b=[...document.querySelectorAll('.rm-ev')].find(x=>/Erwin McManus/.test(x.getAttribute('aria-label')||''));
+    return b?b.dataset.ev:null;});
+  if(!id)throw new Error('the speaker is not drawn');
+  const real=await p.evaluate(i=>EVENTS.some(e=>e.id===i),id);
+  if(!real)throw new Error('the bar points at '+id+', which is not an event — the click would do nothing');
+  const bx=await barOf('Erwin McManus');
+  await p.mouse.click(bx.x+bx.width/2,bx.y+bx.height/2);
+  await p.waitForTimeout(300);
+  if(!await p.evaluate(()=>!!document.querySelector('.cardWrap.open')))throw new Error('no card opened');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>e.id!=='pm:sun9');render();});
+});
+// The only way OUT of full screen is the roadmap's own toolbar, so leaving the
+// view while full screen left the rail and top bar hidden with no exit.
+await step('leaving the roadmap leaves full screen with it',async()=>{
+  await p.evaluate(()=>{rmFullScreen(true);});
+  if(!await p.evaluate(()=>document.body.classList.contains('rm-full')))throw new Error('full screen did not turn on');
+  const after=await p.evaluate(()=>{S.view='month';render();
+    return {cls:document.body.classList.contains('rm-full'),state:S.rmFull};});
+  if(after.cls||after.state)throw new Error('the page is still full screen on Month, with no way back');
+  await p.evaluate(()=>{S.view='roadmap';render();});
+});
+
 console.log('--- nothing says pending, but the filter still works ---');
 // Hannita, 1 Dec: "we don't need anything to say pending because everything is
 // pending". The MARKS go; the Calendar's own Everything / Still pending /

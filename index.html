@@ -1343,10 +1343,10 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
 .rm-months{display:grid;position:sticky;top:0;z-index:4}
 .rm-mcell{padding:6px 8px;font-size:11px;font-weight:700;letter-spacing:.06em;
   text-transform:uppercase;color:var(--text2);background:var(--surface);
-  border-left:1px solid var(--hairline);white-space:nowrap;overflow:hidden;
-  position:sticky;left:190px}
+  border-left:1px solid var(--hairline);white-space:nowrap;overflow:hidden}
 .rm-corner-top{position:sticky;left:0;z-index:6;background:#202020}
-.rm-days,.rm-corner{top:28px}
+.rm-days,.rm-corner:not(.rm-corner-top){top:28px}
+.rm-corner-top{top:0}
 /* FULL SCREEN: the roadmap takes the window, and everything around it stands
    down. The grid's own max-height is relative to the viewport, so it grows
    with it rather than being told a second number. */
@@ -2591,11 +2591,16 @@ function rmTitleLink(list){
   }));
   return pairs;
 }
-function mergeCards(list){
+function mergeCards(list,opts){
   const groups=new Map(), loose=[], byUid=new Map();
-  // an Erwin copy whose name contains the Mosaic one is filed under the Mosaic key
+  /* THE LOOSE TITLE RULE IS THE ROADMAP'S ALONE, and passing it everywhere was
+     a bug with teeth: mergeCards() is what Month, List and evOn() use, so
+     "Leadership Advance" and "Leadership Advance Prep Call" on one day across
+     two calendars became ONE card and the Prep Call vanished from the
+     Calendar entirely. A rule that decides what gets INCLUDED must not reach
+     further than the view it was asked for. */
   const alias=new Map();
-  rmTitleLink(list).forEach(([a,b])=>{
+  (opts&&opts.loose?rmTitleLink(list):[]).forEach(([a,b])=>{
     const na=normTitle(a.title), nb=normTitle(b.title);
     const keep=na.length<=nb.length?na:nb;        // the shorter name is the event's
     alias.set(a,keep); alias.set(b,keep);
@@ -3595,7 +3600,7 @@ const rmIsStaff=e=>!RM_HOLIDAY.test(rawT(e))&&!RM_CITY.test(rawT(e))&&(RM_STAFF.
    chips said they were filtered. Same `shown()` the Month and List views use,
    and merge FIRST so a card is judged on all of its parts. Codex, 1 Dec. */
 function rmCards(){
-  const base=mergeCards(EVENTS.filter(e=>e.date&&laneOf(e)))
+  const base=mergeCards(EVENTS.filter(e=>e.date&&laneOf(e)),{loose:true})
          .filter(c=>(c.parts||[c]).some(shown));
   // Hidden entries are NOT dropped here: roadmapBody filters them, so it can
   // count them first. Dropping them here made the printed count always zero —
@@ -3621,10 +3626,13 @@ function rmSpeakerCards(cards){
     (c.parts||[c]).forEach(p=>{
       const who=(p.speaker||'').trim();
       if(!who||!p.date)return;
-      if(p.campus&&p.campus!=='LA')return;         // LA Speakers is LA's row
+      if((p.campus||'LA')!=='LA')return;           // LA Speakers is LA's row
       const k=p.date+'|'+who.toLowerCase();
       if(seen.has(k))return; seen.add(k);
-      out.push({id:'spk:'+k,type:'speaker',rmSpeaker:true,title:who,
+      // 🐛 a speaker bar was INERT: a 'spk:' id is not in EVENTS, so
+      // openCard() bailed on its first line and the click did nothing.
+      // It opens the gathering it was read from — the record the name is on.
+      out.push({id:'spk:'+k,evId:c.id,type:'speaker',rmSpeaker:true,title:who,
         date:p.date,dateEnd:p.date,parts:null});
     });
   });
@@ -4074,7 +4082,7 @@ function rmRangeGrid(from,to,cards,opts){
         const tip=esc(t)+(hol?' — US holiday':'')+
           (busy?' · saving…':grab?' · drag to move, drag an end to change its length':'');
         const tag=(hol?'<b class="rm-tag hol">US HOLIDAY</b>':'');
-        const bar='<button class="rm-ev'+(wide?'':' chip')+grab+busy+'" data-ev="'+esc(e.id)+'" title="'+tip+'" aria-label="'+esc(t)+'"'+
+        const bar='<button class="rm-ev'+(wide?'':' chip')+grab+busy+'" data-ev="'+esc(e.evId||e.id)+'" title="'+tip+'" aria-label="'+esc(t)+'"'+
           ' style="--c:'+hue+';grid-column:'+a+' / '+(b+1)+'">'+(wide?'<span>'+tag+esc(t)+'</span>':'')+'</button>';
         const lab=(!wide&&gap>0)
           ? '<span class="rm-lab" style="grid-column:'+(b+1)+' / '+next+'" title="'+tip+'">'+tag+esc(t)+'</span>'
@@ -6927,6 +6935,14 @@ function wantPath(){
 }
 function render(){
   if(IN_APP&&S.section!=='admin'&&S.section!=='admin-user')S.section='admin';
+  /* The only button that LEAVES full screen is in the roadmap's toolbar, so
+     moving to Month while full screen left the rail and the top bar hidden
+     with no visible way back. Full screen belongs to this view. Set directly
+     rather than through rmFullScreen(), which would re-enter render(). */
+  if(S.rmFull&&!(S.section==='calendar'&&S.view==='roadmap')){
+    S.rmFull=false; document.body.classList.remove('rm-full');
+    try{if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(()=>{});}catch(_){}
+  }
   renderNav();
   // ONE DECISION ABOUT THE ADDRESS, IN ONE PLACE. The Roadmap is a VIEW of the
   // Calendar with its own address, so render() used to rewrite /roadmap to
