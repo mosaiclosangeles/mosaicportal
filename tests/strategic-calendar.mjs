@@ -264,8 +264,8 @@ for(const w of [390,375,320]){
   });
   await step(w+'px: every control is on screen, no sideways scroll',async()=>{
     const r=await p.evaluate(()=>{
-      const out=[...document.querySelectorAll('.calhead button')].map(b=>b.getBoundingClientRect())
-        .filter(x=>x.right>innerWidth+0.5||x.left<-0.5).length;
+      const out=[...document.querySelectorAll('.calhead button,.calhead .tf,.calhead select')].filter(b=>b.offsetParent).map(b=>b.getBoundingClientRect())
+        .filter(x=>x.right>innerWidth-16+0.5||x.left<16-0.5).length;   // inside the page's 16px margin
       return {out,w:document.documentElement.scrollWidth,iw:innerWidth};
     });
     if(r.out)throw new Error(r.out+' header buttons off screen');

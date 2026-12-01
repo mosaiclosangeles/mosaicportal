@@ -756,8 +756,11 @@ html.dark .btn-approve{background:#fff;color:#111}
      (the grid itself is set with the sticky header below). */
   .calnav .pwrap{flex:1;justify-content:center}
   .calnav .pbtn{flex:1;justify-content:center}
-  .calnav .tf{min-height:38px}
-  .tf select{font-size:16px}
+  /* The box fills what is left beside Month / List and no more: a <select>
+     is as wide as its longest choice, which ran it off the screen (Paola,
+     1 Dec: "the Q1 dropdown is chopped"). */
+  .calnav .tf{min-height:38px;flex:1;min-width:0;box-sizing:border-box}
+  .tf select{font-size:16px;width:100%;min-width:0;text-overflow:ellipsis}
   .tfextra input{font-size:16px}
   .fwrap{grid-area:f;justify-self:end}
   .fbtn{min-height:38px}
@@ -814,7 +817,7 @@ html.dark .btn-approve{background:#fff;color:#111}
   .calctl .seg{grid-area:s;justify-self:start}
   /* The time range sits beside Month / List (Paola, 1 Dec), and the arrows
      step aside on a phone: a sideways swipe already moves the range. */
-  .calnav{grid-area:v;justify-self:start;display:flex;margin-left:0}
+  .calnav{grid-area:v;justify-self:stretch;display:flex;margin-left:0;min-width:0}
   .calnav [data-nav]{display:none}
   /* + is a cell of its own in the title row, not pinned over the row below:
      pinned, it sat right on top of Filter with no space between them. */
