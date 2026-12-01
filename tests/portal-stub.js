@@ -115,6 +115,8 @@ function builder(table){
            : table==='staff_ministries' ? MINISTRIES.slice()
            : table==='pending_invites' ? PENDING.slice()
            : table==='campus_locations' ? LOCATIONS.slice()
+           // what has been taken off the roadmap; a test seeds it directly
+           : table==='portal_roadmap_hidden' ? (window.__rmHidden||[]).slice()
            : [];
   const log=(op,patch)=>({eq(col,val){window.__writes.push({table,op,patch,where:{[col]:val}});return Promise.resolve({data:null,error:null});}});
   const api={
@@ -125,10 +127,16 @@ function builder(table){
     neq(){return api;}, not(){return api;}, or(){return api;},
     single(){return Promise.resolve({data:rows[0]||null,error:null});},
     maybeSingle(){return Promise.resolve({data:rows[0]||null,error:null});},
-    insert(patch){window.__writes.push({table,op:'insert',patch});return Promise.resolve({data:null,error:null});},
+    insert(patch){window.__writes.push({table,op:'insert',patch});
+      if(table==='portal_roadmap_hidden'){window.__rmHidden=(window.__rmHidden||[]).concat(patch);}
+      return Promise.resolve({data:null,error:window.__rmHideFail?{message:'nope'}:null});},
     upsert(patch){window.__writes.push({table,op:'upsert',patch});return Promise.resolve({data:null,error:null});},
     update(patch){return log('update',patch);},
-    delete(){return log('delete',null);},
+    delete(){ if(table==='portal_roadmap_hidden')return {eq(col,val){
+        window.__writes.push({table,op:'delete',where:{[col]:val}});
+        window.__rmHidden=(window.__rmHidden||[]).filter(r=>r[col]!==val);
+        return Promise.resolve({data:null,error:window.__rmHideFail?{message:'nope'}:null});}};
+      return log('delete',null);},
     then(res){return Promise.resolve({data:rows,error:null}).then(res);}
   };
   return api;
