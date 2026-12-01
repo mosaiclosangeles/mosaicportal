@@ -393,11 +393,21 @@ date on the Calendar changes it here because there is only one of it.
   preset lists it, so it appears only where an admin ticks it for that person
   in Admin → Users (`app_access.roadmap===true`). `PERM_SECTIONS` generates
   that checkbox from `SECTIONS`, so nothing had to be added by hand.
+- **The categories are Hannita's eleven** (1 Dec), verbatim and in her order:
+  Focus · Dates · LA Speakers · Mosaic LA · Mosaic NYC · Mosaic Global ·
+  Mosaic MSC · Campuses · Arena · ERM Travel · Other. **Mosaic LA takes the
+  rhythms with it** — her own bracket, "this would include Mosaic + Rhythm" —
+  so 21 Days of Prayer sits with the Sundays it serves. **Campuses** is every
+  campus that is not LA or NYC, which have rows of their own.
 - **Which row an entry lands in is derived, not stored** (`rmRow()`), and was
-  checked against the real Jan–Feb 2027 calendar rather than guessed: "Arena
-  Call: Business Focus" → Arena, "MSC Brazil show" → MSC, "NYC?" → New York,
-  "Eric Johnson -Guest speaker" → LA Speakers, a multi-day span → Rhythms, the
-  rest → Mosaic. Nothing new has to be typed anywhere for this to work.
+  checked against the real Jan–Mar 2027 calendar rather than guessed. Order
+  matters and is not arbitrary: Focus, then the city, then ERM/Arena/MSC, then
+  NYC, then speakers, then the other campuses. 🐛 `\bfocus\b` swallowed "Arena
+  Call: Business Focus"; Focus is the month's THEME, written "Focus: Culture",
+  so it anchors to the start of the title.
+- **Focus and Dates are not read off anything in particular.** They are filled
+  by putting an entry on calendar@mosaic.org named that way. There is no second
+  list, which is the whole point of item 08.
 - 🐛 **A named row is never staff noise.** `INTERNAL` — the Calendar's own
   staff-lane test — contains `arena call`, which is right where the question is
   whether something belongs on the staff lane, and wrong here: it hid every

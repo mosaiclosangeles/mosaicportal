@@ -1996,7 +1996,7 @@ async function loadCalendar(){
     if(CAL_RIGHTS.see_erwin)(cache.erwin||[]).forEach(e=>EVENTS.push(calEvent(e,hm0)));
     EVENTS.sort((a,b)=>D(a.date)-D(b.date));
     CAL_ON=true; CAL_STALE=true;
-    if(BOOTED&&S.section==='calendar')render();
+    if(BOOTED&&onCalPage())render();
   }
   try{
     const {data:r}=await sb.rpc('portal_calendar_rights');
@@ -2031,7 +2031,7 @@ async function loadCalendar(){
   }catch(_){/* the calendar is extra context; the board still stands on its own */}
   if(CAL_RIGHTS.see_erwin){
     // Not awaited: the shared calendar draws now, and Erwin's lands after.
-    loadErwin(iso(from),iso(to),ask,hm).then(()=>{if(BOOTED&&S.section==='calendar')render();});
+    loadErwin(iso(from),iso(to),ask,hm).then(()=>{if(BOOTED&&onCalPage())render();});
   }
 }
 let ERWIN_STATE='', ERWIN_ERR='', ERWIN_RANGE=null;   // state: '' | loading | ok | failed
@@ -2380,6 +2380,12 @@ function goalsNavItems(){
    The card keeps the LEAD part's id, so every existing path — the drawer, the
    deep links into Planning and Comms — works untouched. The rest hang off
    .parts. */
+/* THE CALENDAR AND THE ROADMAP ARE TWO VIEWS OF ONE SET OF EVENTS, so a write
+   that redraws one has to redraw the other. Approving from the roadmap's card
+   used to redraw only the Calendar: the card said Approved and the bar behind
+   it stayed proposed until somebody navigated away — the new view contradicting
+   the state Outlook had just confirmed. Codex, 1 Dec. */
+const onCalPage=()=>S.section==='calendar'||S.section==='roadmap';
 const SOURCE_RANK=['event','other','away','erwin','facility','comms'];
 function normTitle(t){
   return String(t||'')
@@ -3059,6 +3065,32 @@ function feedbackDrawer(kind){
    your own access. Hannita, 10 Sep: "my main campus … whenever I'm reporting
    something, creating a new event, creating a facility request." */
 let CAMPUSES=[];
+/* WHERE A LOAD LANDS. A LINK ALWAYS BEATS THE PREFERENCE: /calendar is a
+   request for the calendar whatever somebody picked, and only a bare "/" —
+   opening the portal rather than following a link — honours their choice.
+
+   The first version asked "did the path resolve to a section?" first, and
+   PATH_SECTION["/"] is "home", which everybody is allowed — so the bare-"/"
+   branch was unreachable and the preference did nothing at all. The order has
+   to be the other way round: decide whether this is a link FIRST. Codex, 1 Dec.
+
+   It is a function so a test can drive it with a path, rather than only by
+   booting the whole app, which is how the dead branch survived its own test. */
+function bootLanding(pathname){
+  const path=String(pathname||'/').replace(/\/+$/,"")||"/";
+  if(path!=="/"){
+    const want=PATH_SECTION[path];
+    if(want&&allowedSections().includes(want))S.section=want;
+    return;
+  }
+  const land=defaultSection();     // re-checked against allowedSections() there
+  if(land&&land!=='home'){
+    S.section=land;
+    // put the address bar right, so the URL matches the page and a reload or a
+    // shared link comes back to the same place
+    try{history.replaceState({},'',SECTION_PATH[land]||'/');}catch(_){}
+  }
+}
 function homeCampusId(){ return ME.home_campus_id||ME.campus_id||null; }
 /* A PREFERENCE, NEVER A PERMISSION. The chosen section is only honoured while
    allowedSections() still grants it, so taking a section away from somebody
@@ -3303,15 +3335,26 @@ function toggleLegend(v){
    roadmap that opens on five birthdays is not one. So the staff row is off
    unless asked for, and the count of what is hidden is shown rather than the
    rows quietly disappearing. */
+/* THE CATEGORIES ARE HANNITA'S, 1 Dec, verbatim and in her order. Two of them
+   are not read off the calendar at all: FOCUS is the year's theme and DATES is
+   the fixed run of the year, and both are filled by putting an entry on
+   calendar@mosaic.org with that word in its title — there is no second list to
+   keep. MOSAIC LA deliberately takes the rhythms with it ("this would include
+   Mosaic + Rhythm"), so 21 Days of Prayer sits with the Sundays it belongs to
+   rather than in a lane of its own. CAMPUSES is every campus that is not LA or
+   NYC, which have their own rows. */
 const RM_ROWS=[
-  ['speakers','LA Speakers','#888888'],
-  ['mosaic',  'Mosaic',     '#20C76A'],
-  ['rhythms', 'Rhythms',    '#14B8A6'],   // was Mosaic's exact green; two identical rows defeat colour-coding
-  ['nyc',     'New York',   '#2675F5'],
-  ['arena',   'Arena',      '#EF4444'],
-  ['erm',     'ERM Events / Travel','#EC4899'],
-  ['msc',     'MSC',        '#8B5CF6'],
-  ['other',   'Others',     '#888888']   // the city: marathons, parades, road closures
+  ['focus',    'Focus',        '#111111'],
+  ['dates',    'Dates',        '#6B7280'],
+  ['speakers', 'LA Speakers',  '#888888'],
+  ['la',       'Mosaic LA',    '#20C76A'],
+  ['nyc',      'Mosaic NYC',   '#2675F5'],
+  ['global',   'Mosaic Global','#14B8A6'],
+  ['msc',      'Mosaic MSC',   '#8B5CF6'],
+  ['campuses', 'Campuses',     '#0EA5E9'],
+  ['arena',    'Arena',        '#EF4444'],
+  ['erm',      'ERM Travel',   '#EC4899'],
+  ['other',    'Other',        '#F59E0B']   // the city: marathons, parades, road closures
 ];
 const RM_SHORT=MON.map(m=>m.slice(0,3));
 const RM_PENDING='#FF9500';
@@ -3325,21 +3368,31 @@ const RM_STAFF=/\b(pto|ooo|out of office|office closed|offices closed|holiday|b'
    multi-day rule, because a marathon weekend is a city event and not one of
    Mosaic's rhythms, and it is never staff noise.
    Add one to calendar@mosaic.org and it lands here; there is no second list. */
+/* DATES is the fixed run of the year — the things everything else is planned
+   around. They are named on the calendar, not stored here. */
+const RM_DATES=/\b(key dates?|important dates?|program year|semester|quarter|q[1-4] \d{4}|launch week|season)\b/i;
+/* CAMPUSES is every campus that is not LA or NYC, which have their own rows. */
+const RM_CAMPUS=/\b(chicago|london|mexico|m\u00e9xico|ecuador|quito|guayaquil|polanco|condesa|roma)\b/i;
 const RM_CITY=/\b(marathon|parade|grammys?|oscars?|emmys?|super ?bowl|world series|olympics?|world cup|all[- ]star|pride|election|inauguration|city ?wide|street closure|road closure|festival|convention|comic[- ]?con|coachella|new year'?s eve|nye)\b/i;
 function rmRow(e){
   const t=rawT(e);
-  if(RM_CITY.test(t))return 'other';
+  // FOCUS is the month's theme, written as "Focus: Culture" — not any title
+  // with the word in it, which swallowed "Arena Call: Business Focus" whole.
+  if(/^\s*focus\s*[:\u2014-]/i.test(t))return 'focus';
+  if(RM_CITY.test(t))return 'other';                       // the city wins over a campus name
   if(laneOf(e)==='erwin'||/\b(erm|erwin)\b/i.test(t))return 'erm';
   if(/\barena\b/i.test(t))return 'arena';
   if(/\bmsc\b/i.test(t))return 'msc';
-  if(whereKey(e)==='nyc')return 'nyc';
+  const w=whereKey(e);
+  if(w==='nyc'||/\b(nyc|new york)\b/i.test(t))return 'nyc';
   if(/\bspeaker\b/i.test(t))return 'speakers';
-  // A rhythm is something that runs rather than happens: a multi-day span or
-  // a repeating series. 21 Days of Prayer is a rhythm; a Tuesday call is not.
-  if(e.dateEnd&&e.dateEnd!==e.date)return 'rhythms';
-  if(laneOf(e)==='fac')return 'other';
-  if(laneOf(e)==='staff')return 'other';
-  return 'mosaic';
+  // Every campus that is not LA or NYC — they have their own rows.
+  if(RM_CAMPUS.test(t)||(w&&w!=='la'&&w!=='online'&&w!=='staff'&&w!=='fac'&&w!=='erwin'))return 'campuses';
+  if(/\bglobal\b/i.test(t)||w==='global')return 'global';
+  if(RM_DATES.test(t))return 'dates';
+  if(laneOf(e)==='fac'||laneOf(e)==='staff')return 'other';
+  // Mosaic LA takes the rhythms with it, by Hannita's own bracket.
+  return 'la';
 }
 const rawT=e=>String((e&&e.title)||'');
 /* A NAMED ROW IS NEVER NOISE. The Calendar's own INTERNAL pattern counts
@@ -3349,20 +3402,17 @@ const rawT=e=>String((e&&e.title)||'');
    and the roadmap asks its own question: anything that lands in a named
    category row (Arena, ERM, MSC, New York, Speakers, Rhythms) is roadmap
    work whatever lane it came in on. Only Mosaic and Others can be noise. */
-const RM_NAMED=new Set(['arena','erm','msc','nyc','speakers','rhythms']);
+const RM_NAMED=new Set(['focus','dates','arena','erm','msc','nyc','global','campuses','speakers']);
 const rmIsStaff=e=>!RM_CITY.test(rawT(e))&&(RM_STAFF.test(rawT(e))||(laneOf(e)==='staff'&&!RM_NAMED.has(rmRow(e))));
-function rmEvents(){
-  const seen=new Set(), out=[];
-  EVENTS.forEach(e=>{
-    if(!e.date||!laneOf(e))return;
-    if(!S.rmStaff&&rmIsStaff(e))return;
-    if(S.rmRow&&rmRow(e)!==S.rmRow)return;
-    if(seen.has(e.id))return; seen.add(e.id);
-    out.push(e);
-  });
-  return out;
-}
-function rmHidden(){return S.rmStaff?0:EVENTS.filter(e=>e.date&&laneOf(e)&&rmIsStaff(e)).length;}
+/* MERGE FIRST, THEN FILTER — the same order the calendar learned the hard way,
+   and for the same reason. An event invited onto Erwin's calendar from the
+   shared one is TWO rows in EVENTS carrying one iCalUId; deduping on the exact
+   id kept both, so the roadmap drew one event as two bars — and the Erwin copy
+   led its own bar into the ERM row, so the pair did not even sit together.
+   mergeCards() is the Calendar's own answer to this; the roadmap asks it too
+   rather than keeping a second, worse one. Codex, 1 Dec. */
+function rmCards(){ return mergeCards(EVENTS.filter(e=>e.date&&laneOf(e))); }
+const rmInMonth=(c,first,last)=>D(c.dateEnd||c.date)>=first&&D(c.date)<=last;
 /* ====================== DRAGGING A BAR (Hannita, 1 Dec) ======================
    "i want to be able to click and drag". A bar is grabbed in the middle to
    MOVE it and at either end to make it LONGER or SHORTER, and it writes the
@@ -3389,9 +3439,17 @@ function rmColW(){
   const d=document.querySelector('.rm-d');
   return d?Math.max(12,d.getBoundingClientRect().width):44;
 }
-function rmCanDrag(e){ return !!(CAL_RIGHTS.can_edit&&e&&e.graphId&&!e.recurring&&!e.private); }
+/* A card can be dragged when at least one of its copies can be written. */
+function rmCanDrag(e){
+  if(!CAL_RIGHTS.can_edit||!e)return false;
+  return (e.parts||[e]).some(x=>x.graphId&&!x.recurring&&!x.private);
+}
 function rmDragStart(ev,btn){
-  const id=btn.dataset.ev, e=EVENTS.find(x=>x.id===id);
+  /* THE CARD, NOT THE ROW. data-ev carries the merged card's id, and a card
+     is what the bar draws — looking the id up in EVENTS returns only the lead
+     copy, with no `parts`, so a drag wrote one of an event's two copies and
+     left the other behind. */
+  const id=btn.dataset.ev, e=rmCards().find(x=>x.id===id)||EVENTS.find(x=>x.id===id);
   if(!rmCanDrag(e))return;
   const r=btn.getBoundingClientRect(), edge=Math.min(14,r.width/3);
   RMDRAG.on=e; RMDRAG.btn=btn; RMDRAG.x0=ev.clientX; RMDRAG.moved=false; RMDRAG.shift=0;
@@ -3461,18 +3519,34 @@ async function rmDragEnd(ev){
   const want=rmDragDates(st), was={date:d.date,end:d.dateEnd};
   if(!want)return;
   if(want.date===was.date&&want.end===(was.end||was.date))return;
-  // Optimistic only on screen, and only until the server answers.
-  d.date=want.date; d.dateEnd=want.end;
+  /* MOVE EVERY COPY, the way Approve already changes both. A card is one
+     event; the shared calendar's copy and the invitation on Erwin's calendar
+     are two rows carrying one iCalUId. Moving only the bar's lead left his
+     copy on the old date — and the two then no longer shared a date, so the
+     next draw split one event into two bars sitting days apart. Each copy is
+     its own Outlook event, so each needs its own write.
+     Optimistic only on screen, and only until the server answers. */
+  const parts=(d.parts||[d]).filter(x=>x.graphId&&!x.recurring&&!x.private);
+  const before=parts.map(x=>({p:x,date:x.date,end:x.dateEnd}));
+  parts.forEach(x=>{x.date=want.date;x.dateEnd=want.end;});
   btn.classList.add('saving'); render();
-  try{
-    const r=await calInvoke({action:'move',id:d.graphId,cal:d.type==='erwin'?'erwin':'mosaic',
-      date:want.date,end:want.end});
-    // Outlook's answer is the truth, not what was asked for.
-    if(r.event){ d.date=r.event.date; d.dateEnd=r.event.end||r.event.date; }
-    calToast('Moved to '+fmtRange(d.date,d.dateEnd)+' — saved to Outlook.');
-  }catch(err){
-    d.date=was.date; d.dateEnd=was.end;         // put it back where it was
-    calToast("Didn't move — "+(err.message||'Outlook refused the change.'),true);
+  const results=await Promise.all(parts.map(x=>
+    calInvoke({action:'move',id:x.graphId,cal:x.type==='erwin'?'erwin':'mosaic',
+      date:want.date,end:want.end})
+      .then(r=>{ if(r.event){x.date=r.event.date;x.dateEnd=r.event.end||r.event.date;} return null; })
+      .catch(err=>err.message||'Outlook refused the change.')));
+  const failed=results.filter(Boolean);
+  if(!parts.length){
+    calToast("Didn't move — that entry can't be changed from here.",true);
+  }else if(failed.length===parts.length){
+    before.forEach(b=>{b.p.date=b.date;b.p.dateEnd=b.end;});   // nothing landed: put it back
+    calToast("Didn't move — "+failed[0],true);
+  }else if(failed.length){
+    // One copy moved and another did not. Say exactly that: silently leaving
+    // them on different dates is how one event becomes two on the roadmap.
+    calToast('Moved to '+fmtRange(want.date,want.end)+', but one copy did not — '+failed[0],true);
+  }else{
+    calToast('Moved to '+fmtRange(want.date,want.end)+' — saved to Outlook.');
   }
   render();
 }
@@ -3497,10 +3571,15 @@ document.addEventListener('pointercancel',rmDragEnd);
 function pageRoadmap(){
   const y=S.rmYear||2027, mi=S.rmMonth==null?0:S.rmMonth;
   const first=new Date(y,mi,1), last=new Date(y,mi+1,0), days=last.getDate();
-  const evs=rmEvents().filter(e=>{
-    const a=D(e.date), b=D(e.dateEnd||e.date);
-    return b>=first&&a<=last;
-  });
+  /* THE TWO NUMBERS IN THE SUBTITLE HAVE TO COUNT THE SAME THING. "9 on the
+     roadmap" was this month and "3 staff entries hidden" was every event
+     loaded — a window well over a year — so January quietly claimed
+     February's birthdays. Both are now this month, and both honour the row
+     filter, so the pair reads as one sentence. Codex, 1 Dec. */
+  const inRow=c=>!S.rmRow||rmRow(c)===S.rmRow;
+  const month=rmCards().filter(c=>rmInMonth(c,first,last));
+  const hid=S.rmStaff?0:month.filter(c=>rmIsStaff(c)&&inRow(c)).length;
+  const evs=month.filter(c=>(S.rmStaff||!rmIsStaff(c))&&inRow(c));
   const months=RM_SHORT.map((m,i)=>'<button class="rm-mtab'+(i===mi?' on':'')+'" data-rmmonth="'+i+'">'+esc(m)+'</button>').join('');
   // The grid is one column per day, Sundays wider — the brief's own shape.
   const cols=[];
@@ -3536,7 +3615,6 @@ function pageRoadmap(){
              '<i></i>'+esc(label)+'</div>'+
            '<div class="rm-rowbody">'+body+'</div>';
   }).join('');
-  const hid=rmHidden();
   const key=RM_ROWS.map(([k,label,hue])=>'<span class="rm-kitem"><i style="background:'+hue+'"></i>'+esc(label)+'</span>').join('')+
     '<span class="rm-kitem"><i style="background:'+RM_PENDING+'"></i>Pending</span>';
   return '<div class="page-head rmhead"><div><h1>Roadmap</h1>'+
@@ -6173,7 +6251,7 @@ async function approveEvent(id,btn){
     if(S.cardOpen){document.getElementById('cardBody').innerHTML=pageEvent();loadNotes();}
     const n2=document.getElementById('approveNote')||note;
     if(n2){n2.textContent=msg;n2.style.color='var(--session-d)';}
-    if(S.section==='calendar')render();
+    if(onCalPage())render();
   }catch(err){
     btn.disabled=false; btn.textContent=was;
     const msg="Couldn't approve it — "+String(err.message||err).slice(0,300);
@@ -6194,7 +6272,7 @@ async function copyTo(partId,to,btn){
     if(S.cardOpen){document.getElementById('cardBody').innerHTML=pageEvent();loadNotes();}
     const n2=document.getElementById('erwinNote');
     if(n2){n2.textContent='Added to '+(to==='erwin'?"Erwin's calendar":'the Mosaic Calendar')+'.';n2.style.color='var(--st-ok-d)';}
-    if(S.section==='calendar')render();
+    if(onCalPage())render();
   }catch(err){
     btn.disabled=false; btn.textContent=was;
     if(note){note.textContent="Couldn't add it — "+String(err.message||err).slice(0,300);note.style.color='var(--red-d)';}
@@ -6253,7 +6331,7 @@ async function saveNewEvent(btn){
     btn.textContent='Added';
     say('Added to the Mosaic Calendar as “'+r.event.title+'”.');
     const d=D(r.event.date), p=periodOf(); if(d<p.from||d>p.to)S.range=monthRange(d);
-    if(S.section==='calendar')render();
+    if(onCalPage())render();
   }catch(err){
     btn.disabled=false; btn.textContent=was;
     say("Couldn't add it — "+String(err.message||err).slice(0,300),true);
@@ -7358,19 +7436,7 @@ async function enterPortal(){
     }catch(_){/* no campus name, no default — All campuses is a fine start */}
   }
   loadTheme();
-  const path=location.pathname.replace(/\/+$/,"")||"/";
-  const want=PATH_SECTION[path];
-  if(want&&allowedSections().includes(want))S.section=want;
-  /* A LINK ALWAYS BEATS THE PREFERENCE. Only a bare "/" — somebody opening
-     the portal rather than following a link to a page — lands on the section
-     they chose; /calendar is a request for the calendar whatever they picked.
-     The URL is then put right so the address bar matches the page, the way it
-     does for every other section. */
-  else if(path==="/"){
-    const land=defaultSection();
-    if(land!=='home'){S.section=land;
-      try{history.replaceState({},'',SECTION_PATH[land]||'/');}catch(_){}}
-  }
+  bootLanding(location.pathname);
   const who=document.getElementById("who"),av=document.querySelector(".rail-foot .avatar");
   if(who)who.textContent=ME.name;
   if(av)av.innerHTML=avatarHtml(ME.avatar_url,ME.name);

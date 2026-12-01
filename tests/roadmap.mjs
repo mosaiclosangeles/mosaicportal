@@ -18,13 +18,16 @@ const FIX=[
   ev('d','NYC Launch Sunday?',Y+'-01-24'),
   ev('e','Eric Johnson - Guest speaker',Y+'-01-17'),
   ev('f','MSC Brazil show',Y+'-01-29',{end:Y+'-01-31'}),
-  ev('g','Vision Sunday',Y+'-01-11'),
+  ev('g','Vision Sunday',Y+'-01-11',{uid:'UID-VS'}),
   ev('h','Team Huddle',Y+'-01-13'),
   ev('i',"Maria's Birthday",Y+'-01-06'),
   ev('j','Office Closed - Holiday',Y+'-01-01'),
   ev('k','Leadership Advance?',Y+'-01-20',{end:Y+'-01-22'}),
   Object.assign(ev('l','ERM Travel: London',Y+'-01-26',{end:Y+'-01-28'}),{id:'erwin:l',cal:'erwin'}),
   ev('m','LA Marathon',Y+'-01-10'),
+  // the same Vision Sunday, invited onto Erwin's calendar: one event, two rows
+  Object.assign(ev('g2','Vision Sunday',Y+'-01-11'),{id:'erwin:g2',graphId:'g2',cal:'erwin',uid:'UID-VS'}),
+  ev('feb',"Dana's Birthday",Y+'-02-09'),
   Object.assign(ev('r','Weekly Prayer',Y+'-01-06'),{recurring:true})
 ];
 const calls=[];
@@ -72,11 +75,14 @@ await step('the rail shows it once ticked, and the deep link opens the page',asy
 });
 
 console.log('--- which row an entry lands in ---');
+// On the CARDS, not on raw rows: one event invited onto two calendars is one
+// card, and judging the Erwin copy on its own would file Vision Sunday in ERM.
 await step('each entry goes to its own row, read off the title and the calendar',async()=>{
-  const got=await p.evaluate(()=>Object.fromEntries(EVENTS.filter(e=>e.date&&laneOf(e)).map(e=>[e.title,rmRow(e)])));
-  const want={'21 Days of Prayer':'rhythms','Arena Call: Business Focus':'arena','Arena Community Call':'arena',
+  const got=await p.evaluate(()=>Object.fromEntries(rmCards().map(c=>[c.title,rmRow(c)])));
+  // Hannita's eleven categories, 1 Dec. Mosaic LA takes the rhythms with it.
+  const want={'21 Days of Prayer':'la','Arena Call: Business Focus':'arena','Arena Community Call':'arena',
     'NYC Launch Sunday?':'nyc','Eric Johnson - Guest speaker':'speakers','MSC Brazil show':'msc',
-    'Vision Sunday':'mosaic','ERM Travel: London':'erm'};
+    'Vision Sunday':'la','ERM Travel: London':'erm','LA Marathon':'other'};
   for(const [t,r] of Object.entries(want))
     if(got[t]!==r)throw new Error(t+' → '+got[t]+', expected '+r);
 });
@@ -113,6 +119,14 @@ await step('a row name filters to that row alone, and All rows comes back',async
   if(one!==2)throw new Error(one+' blocks for Arena, expected 2');
   const all=await p.evaluate(()=>{S.rmRow='';render();return document.querySelectorAll('.rm-ev').length;});
   if(all!==11)throw new Error('All rows gave '+all);
+});
+// A step that throws leaves the state it was holding; the filter above would
+// then hide every bar from every test after it, and 11 failures would all read
+// as one broken roadmap rather than one broken filter.
+await step('the row filter is cleared before anything else runs',async()=>{
+  await p.evaluate(()=>{S.rmRow='';S.rmStaff=false;S.rmMonth=0;S.rmYear=2027;render();});
+  const n=await p.evaluate(()=>document.querySelectorAll('.rm-ev').length);
+  if(n!==11)throw new Error(n+' bars with nothing filtered');
 });
 
 console.log('--- it reads as a roadmap ---');
@@ -178,6 +192,18 @@ await step('"NYC Marathon" is the city, not the New York campus row',async()=>{
   const row=await p.evaluate(()=>rmRow({title:'NYC Marathon',date:'2027-11-07',type:'cal'}));
   if(row!=='other')throw new Error('NYC Marathon → '+row+'; it must not land in Mosaic\'s NYC work');
 });
+// The two rows nothing on the calendar maps to automatically: they are filled
+// by naming them on calendar@mosaic.org, not from a second list.
+await step('Focus and Campuses are reachable from a title',async()=>{
+  const got=await p.evaluate(()=>({
+    focus:rmRow({title:'Focus: Culture',date:'2027-01-01',type:'cal'}),
+    chi:rmRow({title:'Chicago Gathering',date:'2027-01-10',type:'cal'}),
+    lon:rmRow({title:'London Launch',date:'2027-02-10',type:'cal'}),
+    glob:rmRow({title:'Global Leaders Night',date:'2027-02-10',type:'cal'}),
+    dates:rmRow({title:'Key Dates 2027',date:'2027-01-01',type:'cal'})}));
+  const want={focus:'focus',chi:'campuses',lon:'campuses',glob:'global',dates:'dates'};
+  for(const k in want)if(got[k]!==want[k])throw new Error(k+' → '+got[k]+', expected '+want[k]);
+});
 
 console.log('--- click and drag ---');
 const colW=()=>p.evaluate(()=>rmColW());
@@ -203,13 +229,23 @@ await step('dragging a bar writes the new dates, and says so',async()=>{
   calls.length=0;
   const hint=await dragBy('Vision Sunday',3);
   if(!/Move to Jan 14/.test(hint))throw new Error('the hint said "'+hint+'"');
+  // TWO calls, not one: Vision Sunday is on the shared calendar and on
+  // Erwin's, and each copy is its own Outlook event.
   const c=calls.filter(x=>x.action==='move');
-  if(c.length!==1)throw new Error(c.length+' move calls');
-  if(c[0].date!=='2027-01-14'||c[0].end!=='2027-01-14')throw new Error(JSON.stringify(c[0]));
+  if(c.length!==2)throw new Error(c.length+' move calls, expected one per copy');
+  if(!c.every(x=>x.date==='2027-01-14'&&x.end==='2027-01-14'))throw new Error(JSON.stringify(c));
+  if(new Set(c.map(x=>x.cal)).size!==2)throw new Error('both writes went to the same calendar: '+JSON.stringify(c.map(x=>x.cal)));
   const now=await p.evaluate(()=>{const e=EVENTS.find(x=>x.title==='Vision Sunday');return e.date;});
   if(now!=='2027-01-14')throw new Error('on screen it reads '+now);
   const toast=await p.evaluate(()=>(document.getElementById('calToast')||{}).textContent||'');
   if(!/saved to Outlook/.test(toast))throw new Error('no confirmation: "'+toast+'"');
+});
+await step('a drag moves EVERY copy of the event, not just the bar\'s lead',async()=>{
+  const both=await p.evaluate(()=>EVENTS.filter(e=>e.title==='Vision Sunday').map(e=>e.date));
+  if(both.length!==2)throw new Error('the fixture no longer has two copies');
+  if(both[0]!==both[1])throw new Error('the copies are on different dates: '+both.join(' vs '));
+  const n=await p.evaluate(()=>[...document.querySelectorAll('.rm-ev')].filter(x=>/Vision Sunday/.test(x.textContent)).length);
+  if(n!==1)throw new Error('one event drew as '+n+' bars after the move');
 });
 await step('dragging an end changes the length, not the start',async()=>{
   calls.length=0;
@@ -266,12 +302,11 @@ console.log('--- the left side is colour-coded ---');
 await step('every row carries its own colour, and none of them share one',async()=>{
   const r=await p.evaluate(()=>[...document.querySelectorAll('.rm-rowname')]
     .map(x=>({label:x.textContent.trim(),hue:x.style.getPropertyValue('--rowhue'),dot:!!x.querySelector('i')})));
-  if(r.length!==8)throw new Error(r.length+' rows');
+  if(r.length!==11)throw new Error(r.length+' rows, expected Hannita\'s eleven');
   if(r.some(x=>!x.hue))throw new Error('a row has no colour: '+JSON.stringify(r));
   if(r.some(x=>!x.dot))throw new Error('a row has no colour dot');
   const hues=new Set(r.map(x=>x.hue.trim().toLowerCase()));
-  // Speakers and Others are deliberately the same neutral grey; nothing else may collide.
-  if(hues.size<7)throw new Error('rows share colours: '+[...hues].join(' '));
+  if(hues.size!==11)throw new Error('rows share colours: '+[...hues].join(' '));
 });
 await step('a row name is readable, not white-on-pale',async()=>{
   const r=await p.evaluate(()=>{const x=document.querySelector('.rm-rowname');const c=getComputedStyle(x);
@@ -292,6 +327,44 @@ console.log('--- somebody who may look but not change ---');
   });
   await q.close();
 }
+
+console.log('--- Codex, 1 Dec ---');
+// P2: the Calendar already merges one event's two copies with mergeCards();
+// the roadmap deduped on the exact id, so an event on both calendars drew twice.
+await step('an event on two calendars is ONE bar, not two',async()=>{
+  await p.evaluate(()=>{ME.app_access={roadmap:true};S.section='roadmap';S.rmYear=2027;S.rmMonth=0;S.rmRow='';S.rmStaff=false;render();});
+  const n=await p.evaluate(()=>[...document.querySelectorAll('.rm-ev')].filter(x=>/Vision Sunday/.test(x.textContent)).length);
+  if(n!==1)throw new Error(n+' bars for one Vision Sunday');
+});
+// P2: the hidden count was taken over every event loaded — a ~14-month window —
+// while the number beside it counts one month, so January claimed February's.
+await step('the hidden count is this month\'s, not the whole calendar\'s',async()=>{
+  const sub=await p.evaluate(()=>{S.rmMonth=0;render();return document.querySelector('.rmhead .sub').textContent;});
+  if(!/3 staff entries hidden/.test(sub))throw new Error('January says: '+sub);
+  const feb=await p.evaluate(()=>{S.rmMonth=1;render();return document.querySelector('.rmhead .sub').textContent;});
+  if(!/1 staff entry hidden/.test(feb))throw new Error('February says: '+feb);
+  await p.evaluate(()=>{S.rmMonth=0;render();});
+});
+// P2: approving from the roadmap's card redrew only the Calendar, so the bar
+// stayed pending while the card said Approved.
+await step('approving from the roadmap redraws the roadmap',async()=>{
+  await p.evaluate(()=>{S.section='roadmap';S.rmMonth=0;render();});
+  const btn=await p.evaluateHandle(()=>[...document.querySelectorAll('.rm-ev')].find(x=>/NYC Launch/.test(x.textContent)));
+  await btn.asElement().click();
+  await p.waitForTimeout(350);
+  const ok=await p.evaluate(async()=>{
+    const a=[...document.querySelectorAll('.cardWrap button')].find(b=>/^Approve/.test(b.textContent.trim()));
+    if(!a)return 'no Approve button';
+    a.click(); return 'clicked';
+  });
+  if(ok!=='clicked')throw new Error(ok);
+  await p.waitForTimeout(800);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  const still=await p.evaluate(()=>{
+    const b=[...document.querySelectorAll('.rm-ev')].find(x=>/NYC Launch/.test(x.textContent));
+    return b?b.classList.contains('pend'):'gone';});
+  if(still===true)throw new Error('the bar still reads as proposed after Outlook confirmed');
+});
 
 console.log('--- "and also be able to select default view" ---');
 await step('the chosen section is where the portal opens, and rubbish falls back to Home',async()=>{
@@ -315,6 +388,21 @@ await step('a section taken away stops being the landing page',async()=>{
     return {granted,revoked};});
   if(r.granted!=='roadmap')throw new Error('granted gave '+r.granted);
   if(r.revoked!=='home')throw new Error('revoked still lands on '+r.revoked);
+});
+// P1 from Codex: PATH_SECTION["/"] is "home", which is always allowed, so the
+// first branch ran and the branch that honours the preference was unreachable.
+// defaultSection() was right and never consulted — the feature did nothing.
+await step('opening the bare / actually lands on the chosen section',async()=>{
+  const q=await open();
+  await q.evaluate(()=>{ME.app_access={roadmap:true};ME.default_section='numbers';});
+  const r=await q.evaluate(()=>{S.section='home';bootLanding('/');return {s:S.section,path:location.pathname};});
+  if(r.s!=='numbers')throw new Error('/ landed on '+r.s+', not the chosen section');
+  if(r.path!=='/metrics')throw new Error('the address bar still says '+r.path);
+  const deep=await q.evaluate(()=>{S.section='home';bootLanding('/calendar');return S.section;});
+  if(deep!=='calendar')throw new Error('a deep link was overridden by the preference: '+deep);
+  const gone=await q.evaluate(()=>{ME.app_access=null;ME.default_section='roadmap';S.section='home';bootLanding('/');return S.section;});
+  if(gone!=='home')throw new Error('a section they may not see was still opened: '+gone);
+  await q.close();
 });
 await step('the picker offers only what this person may see',async()=>{
   await p.evaluate(()=>{ME.app_access=null;ME.default_section='numbers';S.section='profile';render();});
