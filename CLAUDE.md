@@ -332,16 +332,21 @@ Carlos. It is the portal's own calendar with more on it, not a new one
   the page (what to show) and the function (what to read or write). Private
   entries come back as "Private" with nothing else. Never gate it on
   `profiles.role`: a Portal admin is not automatically in this group.
-- **Strategic colours: one question each** (`STRAT`, `strategicKey()`;
-  Hannita and Paola, 30 Nov: "what's the approved colour?"). **Colour is where
-  it is or whose calendar**: LA & church-wide purple (a stand-in until Hannita
-  picks), NYC blue, other campuses & overseas green, Erwin's calendar gold,
-  Staff grey, Facilities red. **Shape is decided or not**: solid is approved,
-  a dashed outline (and its "?") is proposed, in its own colour. The first
-  version made colour mean decision, campus and calendar at once, so no key
-  could say what a colour meant. "By row" puts Loyda's three-row colours back.
-- **Quarter** is a third view (Month and List are Hannita's 10 Sep pair). It
-  opens on the coming quarter and splits it into Needs approval / Approved.
+- **Strategic colours: status is the fill, where is the stripe** (Paola,
+  1 Dec, replacing the 30 Nov scheme). **Status**: mustard = pending, a
+  decision still to make (plus a dashed outline and its "?"); green =
+  approved, live (`STAT`, `--st-pend`, `--st-ok`). **Where** is a 4px left
+  stripe, a chip in List and a tag on the card (`WHERE`, `whereKey()`): LA
+  charcoal, NYC royal blue, Chicago bright blue (Paola swapped those two),
+  London aubergine, Mexico red, Ecuador light blue, Online light grey,
+  Erwin's calendar teal (a stand-in, nobody has picked it), Staff dark green,
+  Facilities orange. Phone month dots are the status colour only. The colour
+  key is clickable and shares its switches with the Filter panel's Campus row.
+- **Time is its own control, not a view** (Paola, 1 Dec: "a time filter like
+  in metrics"): Month | List, then a time select (`timeOptions()`) that
+  defaults to Q1 2027 until it ends (`defaultRange()`). A range spanning
+  months draws one foldable month per heading (`S.mOpen`). The approval cards
+  show only the status chosen, both when it is All.
 - **The function's source of record is `supabase/functions/calendar-events`**
   in this repo. It reads every page of `calendarView`; it used to stop at the
   first 250 events, which cut off most of 2027.
@@ -361,15 +366,16 @@ Carlos. It is the portal's own calendar with more on it, not a new one
     range, not a month — the next 90 days by default.
   - **One event, one card, across calendars**: `mergeCards()` joins Outlook's
     shared `iCalUId` (with the date) before the title rule. Approve renames
-    every copy (`erwinId`), and "Add to Erwin's calendar" copies a shared event
-    onto his (`copy_to_erwin`, a copy with a `transactionId`, never an invite).
+    every copy (`erwinId`). The card says where an event **Lives on**, with a +
+    to add it to the other calendar, either way (`livesOnBox()`, `copyTo()`,
+    `action:"copy"`; Paola, 1 Dec) — a copy with a `transactionId`, never an
+    invite, and never one of Erwin's private entries.
   - **Notes** are `portal_event_notes`: read/insert for the strategic group
     only, author stamped by a trigger, no update or delete — a log.
   - **Milestones and phases use the board's names and words** (`BOARD_MILESTONES`,
     `BOARD_PHASES`, copied verbatim). The board renamed them on 23 Nov; rename
     them there and they must be renamed here.
   - **Board campus "Global" is church-wide** (`CHURCHWIDE`), not a campus.
-  - **Erwin's colour is gold** (`--erwin`): magenta read as Facilities' red.
   - **The last calendar load is kept on the device** (`cal-cache-v1:<user>`,
     seven days, cleared on sign-out) and drawn at once, marked "Updating…".
   - **"Keep me signed in on this device"** on sign-in (`portal-remember`):

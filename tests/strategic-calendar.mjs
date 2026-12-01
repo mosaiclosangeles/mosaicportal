@@ -32,7 +32,7 @@ const open=async({w=1400,h=950,rights={see_erwin:true,can_edit:true},mobile=fals
       if(body.action==='approve'){const sh=fix.find(e=>e.graphId===body.id&&e.cal==='mosaic');
         return {data:{ok:true,subject:sh?sh.title.replace(/\s*\?+\s*/g,' ').trim():'',categories:['Approved'],
           erwin:body.erwinId?{ok:true,subject:'Team Night (test)'}:null},error:null};}
-      if(body.action==='copy_to_erwin'){const sh=fix.find(e=>e.graphId===body.id);
+      if(body.action==='copy'||body.action==='copy_to_erwin'){const sh=fix.find(e=>e.graphId===body.id);
         return {data:{ok:true,event:Object.assign({},sh,{id:'erwin:copy',graphId:'copy',cal:'erwin',uid:'UID-COPY'})},error:null};}
       if(body.action==='create')return {data:{ok:true,event:{id:'cal:new',graphId:'new',cal:'mosaic',title:body.title+(body.pending?'?':''),
         date:body.date,end:body.end,allDay:true,pending:!!body.pending,categories:[body.pending?'Pending':'Approved'],kind:'cal'}},error:null};
@@ -63,16 +63,16 @@ await step('Pending is a "?" in the title',async()=>{
 await step('colour is where it is or whose calendar; proposed keeps its colour',async()=>{
   const r=await p.evaluate(()=>Object.fromEntries(EVENTS.filter(e=>/^(cal|erwin):/.test(e.id)).map(e=>[e.title,strategicKey(e)||laneOf(e)])));
   const want={'NYC?':'nyc','Test Team Night? ':'la','Test Vision Sunday':'la',
-    'London Test Gathering':'global','Test Team Huddle':'staff','Test Arena Retreat':'erwin'};
+    'London Test Gathering':'london','Test Team Huddle':'staff','Test Arena Retreat':'erwin'};
   for(const k in want)if(r[k]!==want[k])throw new Error(k+' is '+r[k]+', want '+want[k]);
 });
-await step('a proposed date is dashed, an approved one solid, in the same colour',async()=>{
+await step('status is the colour (mustard / green); where it is is the stripe',async()=>{
   const r=await p.evaluate(()=>[statusStyle(EVENTS.find(e=>e.id==='cal:p1')),statusStyle(Object.assign({},EVENTS.find(e=>e.id==='cal:p1'),{pending:false,status:'done'}))]);
-  if(!/dashed/.test(r[0])||!/gathering/.test(r[0]))throw new Error('proposed: '+r[0]);
-  if(/dashed/.test(r[1])||!/gathering/.test(r[1]))throw new Error('approved: '+r[1]);
+  if(!/st-pend/.test(r[0])||!/dashed/.test(r[0])||!/c-nyc/.test(r[0]))throw new Error('pending NYC: '+r[0]);
+  if(!/st-ok/.test(r[1])||/dashed/.test(r[1])||!/c-nyc/.test(r[1]))throw new Error('approved NYC: '+r[1]);
 });
-await step('every colour on the key is a different colour',async()=>{
-  const r=await p.evaluate(()=>{const c=Object.values(STRAT).map(x=>getComputedStyle(document.documentElement).getPropertyValue(x.hue.slice(4,-1)).trim());return c;});
+await step('every campus and calendar on the key has its own colour',async()=>{
+  const r=await p.evaluate(()=>['la','nyc','chicago','london','mexico','ecuador','online','erwin','staff','fac'].map(k=>getComputedStyle(document.documentElement).getPropertyValue(WHERE[k].hue.slice(4,-1)).trim()));
   if(new Set(r).size!==r.length)throw new Error(JSON.stringify(r));
 });
 await step('NYC once approved turns blue',async()=>{
@@ -125,14 +125,26 @@ await step('the same event on both calendars is one card, and says which calenda
   if(r.n!==1||r.parts.length!==2)throw new Error(JSON.stringify(r));
   if(!/Mosaic Calendar.*Erwin/.test(r.on))throw new Error(r.on);
 });
-await step('"Add to Erwin\'s calendar" on a shared event that is not on his',async()=>{
+await step('the card says where it lives, and + adds it to Erwin\'s calendar',async()=>{
   await p.evaluate(()=>openCard('cal:a1'));
-  await p.waitForSelector('#cardWrap [data-toerwin]');
-  await p.click('#cardWrap [data-toerwin]');
+  await p.waitForSelector('#cardWrap .liveson');
+  const before=await p.textContent('#cardWrap .liveson');
+  if(!/Lives on/.test(before)||!/Mosaic Calendar/.test(before))throw new Error(before);
+  await p.click('#cardWrap [data-addcalopen]');
+  await p.click('#cardWrap [data-addcal$="|erwin"]');
   await p.waitForFunction(()=>EVENTS.some(e=>e.id==='erwin:copy'));
-  const c=calls.find(x=>x.action==='copy_to_erwin');
-  if(!c||c.id!=='a1')throw new Error(JSON.stringify(c));
-  if(await p.$('#cardWrap [data-toerwin]'))throw new Error('the button is still offered');
+  const c=calls.find(x=>x.action==='copy');
+  if(!c||c.id!=='a1'||c.from!=='mosaic'||c.to!=='erwin')throw new Error(JSON.stringify(c));
+  const after=await p.textContent('#cardWrap .liveson');
+  if(!/Erwin/.test(after))throw new Error('the card does not say it is on Erwin\'s now: '+after);
+  if(await p.$('#cardWrap [data-addcalopen]'))throw new Error('+ is still offered with nothing left to add');
+  await p.keyboard.press('Escape');
+});
+await step('one of Erwin\'s entries can be added to the Mosaic Calendar',async()=>{
+  await p.evaluate(()=>openCard('erwin:e1'));
+  await p.waitForSelector('#cardWrap [data-addcalopen]');
+  await p.click('#cardWrap [data-addcalopen]');
+  if(!(await p.$('#cardWrap [data-addcal$="|mosaic"]')))throw new Error('no Add to Mosaic Calendar');
   await p.keyboard.press('Escape');
 });
 await step('a planning-board item marked Global is church-wide, not "other campuses"',async()=>{
@@ -271,8 +283,8 @@ for(const w of [390,375,320]){
   await step(w+'px: month is a dot per entry, not cut-off names',async()=>{
     if(!(await p.$('.mdots')))throw new Error('no phone month');
     if(await p.$('#main .cell .ev'))throw new Error('the desktop grid is drawn');
-    const dots=await p.$$eval('[data-pickday="'+(new Date().getFullYear()+1)+'-01-24"] .md-dots i',n=>n.map(x=>x.className));
-    if(!dots.includes('pend'))throw new Error('NYC? on the 24th is not an open ring: '+JSON.stringify(dots));
+    const dots=await p.$$eval('[data-pickday="'+(new Date().getFullYear()+1)+'-01-24"] .md-dots i',n=>n.map(x=>x.getAttribute('style')));
+    if(!dots.some(d=>/st-pend/.test(d)))throw new Error('NYC? on the 24th is not a mustard (pending) dot: '+JSON.stringify(dots));
   });
   await step(w+'px: tapping a day lists it underneath',async()=>{
     await p.tap('[data-pickday="'+(new Date().getFullYear()+1)+'-01-24"]');

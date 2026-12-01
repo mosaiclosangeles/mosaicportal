@@ -284,31 +284,41 @@ Deno.serve(async (req) => {
         erwin: erwin ? { ok: erwin.ok, subject: erwin.subject, error: erwin.error } : null });
     }
 
-    // PUT A MOSAIC CALENDAR EVENT ON ERWIN'S CALENDAR (Hannita, 30 Nov: "a
-    // little button only for our admins ... add to Irwin's calendar"). A copy,
-    // not an invitation: nothing is emailed to anyone. transactionId makes a
-    // second press the same event rather than a second copy.
-    if (action === "copy_to_erwin") {
+    // ADD AN EVENT TO ANOTHER CALENDAR (Hannita, 30 Nov: "add to Irwin's
+    // calendar"; Paola, 1 Dec: say where it lives, with a + to add another).
+    // Either way between the shared calendar and Erwin's. A copy, not an
+    // invitation: nothing is emailed to anyone. transactionId makes a second
+    // press the same event rather than a second copy. Erwin's private entries
+    // are never copied out of his calendar.
+    // copy_to_erwin is the first version's name, kept for the live page.
+    if (action === "copy" || action === "copy_to_erwin") {
       if (!rights.see_erwin) return json(403, { error: "You can't change Erwin's calendar." });
+      const from = action === "copy_to_erwin" ? "mosaic" : String(body.from || "");
+      const to = action === "copy_to_erwin" ? "erwin" : String(body.to || "");
+      const box = (c: string) => (c === "erwin" ? ERWIN : c === "mosaic" ? MAILBOX : null);
+      const fromBox = box(from), toBox = box(to);
+      if (!fromBox || !toBox || fromBox === toBox) return json(400, { error: "Pick another calendar to add it to." });
       const id = String(body.id || "");
       if (!id) return json(400, { error: "id is required" });
-      const src = await fetch(evAt(MAILBOX, id) + "?$select=subject,start,end,isAllDay,location,body,categories,iCalUId,showAs", { headers: H });
+      const src = await fetch(evAt(fromBox, id) + "?$select=subject,start,end,isAllDay,location,body,categories,iCalUId,showAs,sensitivity", { headers: H });
       if (!src.ok) return json(502, { error: `Couldn't read that event (${src.status}): ${(await src.text()).slice(0, 200)}` });
       const ev = await src.json();
-      const tx = "portal-" + Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
+      if (from === "erwin" && (ev.sensitivity === "private" || ev.sensitivity === "confidential"))
+        return json(403, { error: "That entry is private on Erwin's calendar, so it isn't copied anywhere." });
+      const tx = "portal-" + to + "-" + Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
         new TextEncoder().encode(String(ev.iCalUId || id) + "|" + String(ev.start?.dateTime || ""))))).slice(0, 12)
         .map((b) => b.toString(16).padStart(2, "0")).join("");
       const payload: any = { subject: ev.subject, start: ev.start, end: ev.end, isAllDay: !!ev.isAllDay,
         showAs: ev.showAs || "busy", transactionId: tx,
-        categories: Array.from(new Set([...(ev.categories || []), "Mosaic Calendar"])) };
+        categories: Array.from(new Set([...(ev.categories || []), from === "mosaic" ? "Mosaic Calendar" : "From Erwin's calendar"])) };
       if (ev.location?.displayName) payload.location = { displayName: ev.location.displayName };
       if (ev.body?.content) payload.body = { contentType: ev.body.contentType || "html", content: ev.body.content };
-      const res = await fetch(`${GRAPH}/users/${encodeURIComponent(ERWIN)}/events`, {
+      const res = await fetch(`${GRAPH}/users/${encodeURIComponent(toBox)}/events`, {
         method: "POST", headers: H, body: JSON.stringify(payload) });
       if (!res.ok) return json(502, { error: `Outlook refused it (${res.status}): ${(await res.text()).slice(0, 200)}` });
       const made = await res.json();
-      console.log("copied to erwin", JSON.stringify({ pending: isPending(made.subject) }));
-      return json(200, { ok: true, event: shape(made, "erwin") });
+      console.log("copied", JSON.stringify({ from, to, pending: isPending(made.subject) }));
+      return json(200, { ok: true, event: shape(made, to as "mosaic" | "erwin") });
     }
 
     if (action === "create") {

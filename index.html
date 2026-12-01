@@ -197,6 +197,9 @@ html.dark{
   --slate-t:#272b2e;     --slate-d:#c3cbd0;
   --neutral-t:#2a2a27;   --neutral-d:#cfcfc8;
   --erwin:#e0a83c; --erwin-t:#3a2e17; --erwin-d:#f2cc85; --erwin-s:#946510;
+  --st-pend-t:#3a3011; --st-pend-d:#f2d27a; --st-ok-t:#173a25; --st-ok-d:#8fe0aa;
+  /* the dark ones lightened just enough to show on a dark page */
+  --c-la:#a8a8a2; --c-nyc:#5b7be0; --c-lon:#a46aa8; --c-online:#77776f; --c-staff:#4f9e63;
 }
 html.dark .aff.on .affbox{background:var(--session-s);border-color:var(--session-s)}
 html.dark .chip{background:transparent;border-color:var(--hairline);color:var(--text2)}
@@ -404,6 +407,12 @@ html.dark .pa-name{color:var(--text)}
      30 Nov), and once proposed dates stopped being a colour of their own the
      warm yellow was free — far from every other colour on the calendar. */
   --erwin:#c98a12; --erwin-t:#fbf1dc; --erwin-d:#7a520a; --erwin-s:#9a660b;
+  /* Status (Paola, 1 Dec): mustard pending, green approved. */
+  --st-pend:#d4a017; --st-pend-t:#fbf0cf; --st-pend-d:#6f5300;
+  --st-ok:#2f9e55;   --st-ok-t:#e2f4e8;   --st-ok-d:#1b6b38;
+  /* Where (Paola, 1 Dec; NYC and Chicago swapped at her ask). */
+  --c-la:#3a3a38; --c-nyc:#1e3a9e; --c-chi:#3b82f6; --c-lon:#5b2a5e; --c-mex:#d23c3c;
+  --c-ecu:#7cc8f0; --c-online:#c4c4bf; --c-erwin:#159a9c; --c-staff:#2d6a3e; --c-fac:#e8771f;
   --r-ctrl:7px; --r-btn:8px; --r-card:10px;
 }
 *{box-sizing:border-box}
@@ -622,6 +631,17 @@ html.dark .btn-approve{background:#fff;color:#111}
 .explain div b{color:var(--text)}
 .explain div.now{color:var(--text)}
 .rpurpose{font-size:13px;color:var(--text2);margin:-2px 0 8px}
+.liveson{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:12px 0 4px;font-size:13px}
+.lo-k{color:var(--text2);margin-right:2px}
+.lo-chip{background:var(--fill);border-radius:999px;padding:4px 10px;font-weight:500}
+.lo-add{position:relative;display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.lo-plus{width:30px;height:30px;border-radius:50%;border:1.5px dashed var(--text3);background:none;color:var(--text);
+  font-size:18px;line-height:1;cursor:pointer;font-family:inherit}
+.lo-plus:hover{border-color:var(--text);border-style:solid}
+.lo-menu{display:inline-flex;flex-wrap:wrap;gap:4px}
+.lo-menu .fo{width:auto;border:1px solid var(--hairline);border-radius:999px;padding:6px 12px;color:var(--text);font-weight:500}
+.liveson .nf-note{flex-basis:100%}
+.liveson .nf-note:empty{display:none}
 .erwinbox{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:10px 0 4px;font-size:13px;color:var(--text2)}
 .erwinbox .nf-note{flex-basis:100%}
 .erwinbox .nf-note:empty{display:none}
@@ -751,6 +771,12 @@ html.dark .btn-approve{background:#fff;color:#111}
   padding:4px 6px;margin:-4px -2px;border-radius:6px;cursor:pointer}
 .lgi:hover{background:var(--fill)}
 .lgi.off{opacity:.45;text-decoration:line-through}
+.lgrp{font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--text3);margin-left:4px}
+.lgrp:first-child{margin-left:0}
+.wchip{display:inline-flex;align-items:center;gap:5px;font-weight:500;color:var(--text2)}
+.wchip i{width:8px;height:8px;border-radius:2px;flex:none}
+.wtag{display:inline-flex;align-items:center;gap:5px}
+.wtag i{width:8px;height:8px;border-radius:2px}
 .lgi i{display:inline-block;width:9px;height:9px;border-radius:2px}
 .lshape .lgi{font-size:10.5px;font-weight:600;padding:2px 7px;margin:0;border-radius:4px;line-height:1.3}
 .lshape .lgi[data-legend="status:approved"]{background:var(--text);color:var(--surface)}
@@ -1368,28 +1394,48 @@ function laneOf(e){
    apart at a glance, by the outline, without hiding where they are.
    LA's purple is a stand-in until Hannita picks one. "By row" keeps Loyda's
    three-row colours for everybody else. */
-const STRAT={
-  la:     {label:'LA & church-wide',hue:'var(--comms)',tint:'var(--comms-t)',deep:'var(--comms-d)',solid:'var(--comms-s)'},
-  nyc:    {label:'New York City',hue:'var(--gathering)',tint:'var(--gathering-t)',deep:'var(--gathering-d)',solid:'var(--gathering-s)'},
-  global: {label:'Other campuses & overseas',hue:'var(--session)',tint:'var(--session-t)',deep:'var(--session-d)',solid:'var(--session-s)'},
-  erwin:  {label:"Erwin's calendar",hue:'var(--erwin)',tint:'var(--erwin-t)',deep:'var(--erwin-d)',solid:'var(--erwin-s)'},
-  staff:  {label:'Staff',hue:'var(--slate)',tint:'var(--slate-t)',deep:'var(--slate-d)',solid:'var(--slate-s)'},
-  fac:    {label:'Facilities',hue:'var(--red)',tint:'var(--red-t)',deep:'var(--red-d)',solid:'var(--red-s)'}
+/* THE STRATEGIC COLOURS, TAKE THREE (Paola, 1 Dec). Two things are told
+   apart, each by its own means:
+     STATUS is the entry's colour: mustard for pending ("a decision needs to
+       be made"), green for approved ("it's live"). A facility booking still
+       waiting on a decision counts as pending.
+     WHERE is a stripe on the entry's left edge (and a dot and a name in the
+       list): Los Angeles charcoal (church-wide too), New York City royal blue,
+       Chicago blue, London aubergine, Mexico red, Ecuador light blue, Mosaic
+       Online light grey — and for the calendars that are not a campus,
+       Erwin's teal (a stand-in, not chosen yet), Staff dark green,
+       Facilities orange.
+   NYC and Chicago were swapped at Paola's ask. "By row" keeps Loyda's
+   three-row colours for anybody who prefers them. */
+const STAT={
+  pending: {label:'Pending',hue:'var(--st-pend)',tint:'var(--st-pend-t)',deep:'var(--st-pend-d)',solid:'var(--st-pend)'},
+  approved:{label:'Approved',hue:'var(--st-ok)',tint:'var(--st-ok-t)',deep:'var(--st-ok-d)',solid:'var(--st-ok)'}
 };
-function strategicKey(e){
+const W=(label,v)=>({label,hue:'var(--'+v+')',solid:'var(--'+v+')',tint:'var(--fill)',deep:'var(--text)'});
+const WHERE={
+  la:W('Los Angeles','c-la'), nyc:W('New York City','c-nyc'), chicago:W('Chicago','c-chi'),
+  london:W('London','c-lon'), mexico:W('Mexico','c-mex'), ecuador:W('Ecuador','c-ecu'),
+  online:W('Mosaic Online','c-online'), other:W('Other places','c-online'),
+  erwin:W("Erwin's calendar",'c-erwin'), staff:W('Staff','c-staff'), fac:W('Facilities','c-fac')
+};
+const CAMPUS_KEYS=['la','nyc','chicago','london','mexico','ecuador','online'];
+const STRAT=WHERE;   // the name the rest of the page and the tests use
+function isPendingE(e){return !!e.pending||(e.type==='facility'&&e.status==='waiting');}
+/* Where an entry is: its calendar if that is not the shared one, else its campus. */
+function whereKey(e){
   const lane=laneOf(e);
   if(lane==='erwin'||lane==='staff'||lane==='fac')return lane;
-  if(lane!=='mosaic')return null;
   const c=campusOf(e);
-  if(c==='New York City')return 'nyc';
-  if(c&&c!=='Los Angeles'&&c!=='Mosaic Online')return 'global';
-  return 'la';
+  return !c||c==='Los Angeles'?'la':c==='New York City'?'nyc':c==='Chicago'?'chicago':c==='London'?'london':
+    c==='Mexico'?'mexico':c==='Ecuador'?'ecuador':c==='Mosaic Online'?'online':'other';
 }
+const strategicKey=e=>laneOf(e)?whereKey(e):null;
+const WHERE_LABEL=Object.fromEntries(Object.keys(WHERE).map(k=>[k,WHERE[k].label]));
 /* Hue follows the row, not the item's type: the three categories are what the
    calendar is now about, so they are what the colour has to mean — unless the
    strategic colours are on, which follow the decision and the campus. */
 function palOf(e){
-  if(S.colorBy==='strategic'){const k=strategicKey(e);if(k)return STRAT[k];}
+  if(S.colorBy==='strategic'&&laneOf(e))return STAT[isPendingE(e)?'pending':'approved'];
   return SOURCES[laneOf(e)]||TYPES[e.type]||TYPES.event;
 }
 /* WHICH CAMPUS AN OUTLOOK ENTRY IS FOR. The shared calendar has no campus
@@ -2267,7 +2313,8 @@ function partDots(e){
   // Each dot in the colour the key gives that part, so a dot never means
   // something the key does not say.
   return '<span class="evdots">'+seen.map(src=>{
-    const part=e.parts.find(x=>laneOf(x)===src), t=palOf(part);
+    const part=e.parts.find(x=>laneOf(x)===src);
+    const t=S.colorBy==='strategic'?WHERE[whereKey(part)]:palOf(part);
     return '<i style="background:'+t.hue+'" title="'+esc(t.label||SOURCES[src].label)+'"></i>';}).join('')+'</span>';
 }
 /* What a merged card knows that no single part does: the room booking's
@@ -2387,6 +2434,11 @@ function linkify(v){
   return out+esc(raw.slice(last));
 }
 function statusStyle(e){
+  if(S.colorBy==='strategic'&&laneOf(e)){
+    const p=isPendingE(e), st=STAT[p?'pending':'approved'];
+    return 'background:'+st.tint+';color:'+st.deep+';border-left:4px solid '+WHERE[whereKey(e)].hue+
+      (p?';outline:1.5px dashed '+st.hue+';outline-offset:-1.5px':'');
+  }
   const t=palOf(e);
   if(e.status==='done')      return 'background:'+(t.solid||t.hue)+';color:#fff';
   if(e.status==='scheduled') return 'background:'+t.tint+';color:'+t.deep;
@@ -2960,17 +3012,9 @@ const CAL_NOTE_OF={
    three when the strategic colours are on. */
 function calSwatch(k){
   if(S.colorBy!=='strategic')return SOURCES[k].hue;
-  if(k==='mosaic')return 'conic-gradient(var(--comms) 0 34%,var(--gathering) 0 67%,var(--session) 0)';
+  if(k==='mosaic')return 'conic-gradient(var(--c-la) 0 25%,var(--c-nyc) 0 50%,var(--c-chi) 0 75%,var(--c-mex) 0)';
   return (STRAT[k]||SOURCES[k]).hue;
 }
-/* Which area a church entry belongs to, for the key and the Where filter. */
-function whereKey(e){
-  const c=campusOf(e);
-  if(c==='New York City')return 'nyc';
-  if(c&&c!=='Los Angeles'&&c!=='Mosaic Online')return 'global';
-  return 'la';
-}
-const WHERE_LABEL={la:'LA & church-wide',nyc:'New York City',global:'Other campuses & overseas'};
 function filterCount(){
   return (S.state!=='all'?1:0)+(S.filters.size<Object.keys(SOURCES).length?1:0)+(S.campus?1:0)+((S.hideWhere&&S.hideWhere.size)?1:0);
 }
@@ -2992,13 +3036,13 @@ function filterPanel(){
       Object.keys(SOURCES).map(k=>'<button class="fo fo2'+(S.filters.has(k)?' on':'')+'" data-fopt="cal:'+k+'">'+sw(calSwatch(k))+
         '<span><b class="fot">'+esc(SOURCES[k].label)+(k==='erwin'&&ERWIN_STATE==='loading'?' · loading…':'')+'</b><small>'+esc(CAL_NOTE_OF[k]||'')+'</small></span>'+
         (S.filters.has(k)?'<b>✓</b>':'')+'</button>').join(''))+
-    row('where','Where',(S.hideWhere&&S.hideWhere.size)?Object.keys(WHERE_LABEL).filter(k=>!S.hideWhere.has(k)).map(k=>esc(WHERE_LABEL[k])).join(', ')||'None':'<span class="fall">All</span>',
-      Object.keys(WHERE_LABEL).map(k=>{const on=!(S.hideWhere&&S.hideWhere.has(k));
-        return '<button class="fo'+(on?' on':'')+'" data-fopt="where:'+k+'">'+sw(STRAT[k].hue)+'<span>'+esc(WHERE_LABEL[k])+'</span>'+(on?'<b>✓</b>':'')+'</button>';}).join(''))+
+    row('where','Campus',(S.hideWhere&&S.hideWhere.size)?CAMPUS_KEYS.filter(k=>!S.hideWhere.has(k)).map(k=>esc(WHERE_LABEL[k])).join(', ')||'None':'<span class="fall">All</span>',
+      CAMPUS_KEYS.map(k=>{const on=!(S.hideWhere&&S.hideWhere.has(k));
+        return '<button class="fo'+(on?' on':'')+'" data-fopt="where:'+k+'">'+sw(WHERE[k].hue)+'<span>'+esc(WHERE[k].label+(k==='la'?' & church-wide':''))+'</span>'+(on?'<b>✓</b>':'')+'</button>';}).join(''))+
     (camps.length?row('campus','Campus',S.campus?esc(S.campus):'<span class="fall">All</span>',
       opt('campus:','All campuses',!S.campus)+camps.map(c=>opt('campus:'+c,esc(c),S.campus===c)).join('')):'')+
     row('colors','Colours',S.colorBy==='strategic'?'Strategic':'By row',
-      opt('colors:strategic','Strategic — colour is where it is or whose calendar; dashed is proposed',S.colorBy==='strategic')+
+      opt('colors:strategic','Strategic — the colour is the status, the stripe is where',S.colorBy==='strategic')+
       opt('colors:source','By row — Mosaic Calendar, Staff, Facilities',S.colorBy==='source')+legendKey())+
     (filterCount()?'<button class="fclearall" data-fx="all">Clear filters</button>':'')+
     '<button class="fdone" data-fpanel="close">Done</button></div>';
@@ -3072,12 +3116,14 @@ function filterBar(){return '';}
 function legendKey(){
   const sq=c=>'<i style="background:'+c+'"></i>';
   if(S.colorBy==='strategic'){
-    return '<div class="legend lkey">'+
-      ['la','nyc','global'].map(k=>legendItem('where',k,STRAT[k].label,sq(STRAT[k].solid))).join('')+
-      (SOURCES.erwin?legendItem('cal','erwin',"Erwin's calendar",sq(STRAT.erwin.solid)):'')+
-      legendItem('cal','staff','Staff',sq(STRAT.staff.solid))+
-      legendItem('cal','fac','Facilities',sq(STRAT.fac.solid))+
-      '<span class="lshape">'+legendItem('status','approved','Approved','')+legendItem('status','pending','Proposed?','')+'</span></div>';
+    return '<div class="legend lkey"><span class="lgrp">Status</span>'+
+      legendItem('status','pending','Pending',sq(STAT.pending.solid))+
+      legendItem('status','approved','Approved',sq(STAT.approved.solid))+
+      '<span class="lgrp">Where</span>'+
+      CAMPUS_KEYS.map(k=>legendItem('where',k,WHERE[k].label,sq(WHERE[k].solid))).join('')+
+      (SOURCES.erwin?legendItem('cal','erwin',"Erwin's calendar",sq(WHERE.erwin.solid)):'')+
+      legendItem('cal','staff','Staff',sq(WHERE.staff.solid))+
+      legendItem('cal','fac','Facilities',sq(WHERE.fac.solid))+'</div>';
   }
   return '<div class="legend lkey">'+
     ['mosaic','staff','fac'].concat(SOURCES.erwin?['erwin']:[]).map(k=>legendItem('cal',k,SOURCES[k].label,sq(SOURCES[k].solid))).join('')+
@@ -3132,12 +3178,15 @@ function barsFor(ws){
    "when is it" — and the room or Online follows. A proposed date's dot is an
    open ring, the way the grid draws it dashed. */
 function clRow(e){
-  const t=palOf(e);
+  const t=palOf(e), strat=S.colorBy==='strategic'&&laneOf(e);
   const meta=[e.timeOfDay,placeOf(e.detail)].filter(Boolean).join(' · ');
+  // Strategic: the dot is the status; where it is leads the second line.
+  const where=strat?'<span class="wchip"><i style="background:'+WHERE[whereKey(e)].hue+'"></i>'+esc(WHERE[whereKey(e)].label)+'</span>':'';
   return '<button class="cl-ev" data-ev="'+e.id+'">'+
-    '<span class="cl-dot'+(e.pending?' pend':'')+'" style="'+(e.pending?'border-color:'+t.hue:'background:'+t.hue)+'"></span>'+
+    (strat?'<span class="cl-dot" style="background:'+t.hue+'"></span>'
+          :'<span class="cl-dot'+(e.pending?' pend':'')+'" style="'+(e.pending?'border-color:'+t.hue:'background:'+t.hue)+'"></span>')+
     '<span class="cl-txt"><span class="cl-name">'+esc(e.title)+'</span>'+
-    (meta?'<span class="cl-meta">'+esc(meta)+'</span>':'')+'</span>'+
+    ((meta||where)?'<span class="cl-meta">'+where+(where&&meta?' · ':'')+esc(meta)+'</span>':'')+'</span>'+
     partDots(e)+
     '<span class="tag" style="background:'+t.tint+';color:'+t.deep+'">'+t.label+'</span>'+
     '</button>';
@@ -3224,6 +3273,8 @@ function monthDots(m){
     h+='<button class="md-cell'+(k===S.pickDay?' on':'')+(same(d,TODAY)?' today':'')+'" data-pickday="'+k+'" aria-label="'+esc(pretty(d))+', '+evs.length+' on the calendar">'+
       '<span class="md-num">'+d.getDate()+'</span><span class="md-dots">'+
       evs.slice(0,3).map(e=>{const t=palOf(e);
+        // Strategic: a dot is the status, mustard or green, nothing else.
+        if(S.colorBy==='strategic'&&laneOf(e))return '<i style="background:'+t.hue+'"></i>';
         return '<i'+(e.pending?' class="pend" style="border-color:'+t.hue+'"':' style="background:'+t.hue+'"')+'></i>';}).join('')+
       (evs.length>3?'<b>+</b>':'')+'</span></button>';
   }
@@ -4948,21 +4999,27 @@ function pendingBox(card){
     (can?'<button class="btn-approve" data-approve="'+p.id+'">Approve</button>':'')+
     '<div class="nf-note" id="approveNote"></div></div>';
 }
-/* "Add to Erwin's calendar", for the group, on a Mosaic Calendar event that is
-   not on his yet. */
-function erwinBox(card){
+/* WHERE IT LIVES, AND + TO ADD IT TO ANOTHER (Paola, 1 Dec: "say where it
+   lives and have a + button to add another calendar there"). The calendars it
+   is on, by name; for the strategic group a + offers the ones it is not on —
+   the Mosaic Calendar or Erwin's, either way round. Adding makes a copy; nobody
+   is emailed. Approving a proposed date (the box above) updates every copy. */
+function livesOnBox(card){
   const parts=card.parts||[card];
-  if(!(CAL_RIGHTS.see_erwin&&CAL_RIGHTS.can_edit))return '';
-  if(parts.some(x=>x.cal==='erwin'))return '';
-  const src=parts.find(x=>x.cal==='mosaic'&&x.graphId);
-  if(!src)return '';
-  return '<div class="erwinbox"><span>Not on Erwin\'s calendar.</span>'+
-    '<button class="btn-ghost" data-toerwin="'+src.id+'">Add to Erwin\'s calendar</button>'+
+  const names=calendarsOf(card).split(' · ').filter(Boolean);
+  const can=CAL_RIGHTS.see_erwin&&CAL_RIGHTS.can_edit;
+  const m=parts.find(x=>x.cal==='mosaic'&&x.graphId), e=parts.find(x=>x.cal==='erwin'&&x.graphId&&!x.private);
+  const targets=[];
+  if(can&&m&&!parts.some(x=>x.cal==='erwin'))targets.push([m.id,'erwin',"Erwin's calendar"]);
+  if(can&&e&&!parts.some(x=>x.cal==='mosaic'))targets.push([e.id,'mosaic','Mosaic Calendar']);
+  if(!names.length&&!targets.length)return '';
+  return '<div class="liveson"><span class="lo-k">Lives on</span>'+
+    names.map(n=>'<span class="lo-chip">'+esc(n)+'</span>').join('')+
+    (targets.length?'<span class="lo-add"><button class="lo-plus" data-addcalopen="1" aria-label="Add to another calendar" aria-expanded="false">+</button>'+
+      '<span class="lo-menu" hidden>'+targets.map(([id,to,label])=>'<button class="fo" data-addcal="'+esc(id)+'|'+to+'">Add to '+esc(label)+'</button>').join('')+'</span></span>':'')+
     '<div class="nf-note" id="erwinNote"></div></div>';
 }
-/* What an entry's status is called, in one place. "Sent" is a comms word —
-   it was on calendar entries because they borrowed the comms labels (Hannita,
-   30 Nov: "what does sent mean?"). */
+const erwinBox=livesOnBox;
 function statusLabel(e){
   if(e.type==='comms')return STATUS_LABEL[e.status]||'';
   if(e.boardStatus)return e.boardStatus;
@@ -5015,8 +5072,10 @@ function pageEvent(){
   const avg6=vals.length?Math.round(vals.reduce((a,b)=>a+b,0)/vals.length):0;
   const mx=Math.max.apply(null,vals.concat([1]));
 
+  const wh=S.colorBy==='strategic'&&laneOf(e)?WHERE[whereKey(e)]:null;
   let h='<div style="margin-bottom:6px">'+
       '<span class="tag" style="background:'+t.tint+';color:'+t.deep+'">'+t.label+'</span>'+
+      (wh?'<span class="tag wtag"><i style="background:'+wh.hue+'"></i>'+esc(wh.label)+'</span>':'')+
       (e.phase?'<span class="tag" style="background:var(--milestone-t);color:var(--milestone-d)">'+esc(e.phase)+'</span>':'')+
       // The board says "On track"; STATUS_LABEL speaks comms ("Sent"), which
       // read as nonsense on a gathering that has simply happened.
@@ -5032,7 +5091,7 @@ function pageEvent(){
       // The detail line often already names the campus — a booking's does —
       // and "Los Angeles · 8:00 AM · Los Angeles" reads like a mistake.
       (facts.campus&&placeOf(e.detail).indexOf(facts.campus)<0?' · '+esc(facts.campus):'')+'</div>'+
-    pendingBox(card)+erwinBox(card)+
+    pendingBox(card)+livesOnBox(card)+
     '<div class="ecard"><div>';
 
   if(e.desc||e.type==='event')
@@ -5048,7 +5107,6 @@ function pageEvent(){
               ['Repeats',e.recur==='weekly'?'Every week':null],
               ['Where',e.type!=='event'?placeOf(e.detail):null],
               ['Join',meetLink(card)||null],
-              ['Calendars',calendarsOf(card)||null],
               ['Categories',(e.categories||[]).length?e.categories.join(', '):null],
               ['Repeats',e.recurring&&e.recur!=='weekly'?'Part of a series in Outlook':null],
               // The room's detail is only worth repeating when it is not
@@ -5193,6 +5251,7 @@ function hoverCardHTML(e){
   }
   if(f.phase)rows.push(['Phase',esc(f.phase)]);
   if(f.campus)rows.push(['Campus',esc(f.campus)]);
+  else if(S.colorBy==='strategic'&&laneOf(e))rows.push(['Where',esc(WHERE[whereKey(e)].label)]);
   if(f.owner)rows.push(['Owner',esc(f.owner)]);
   return '<div class="hc-t">'+esc(e.title)+'</div>'+
     '<div class="hc-tags"><span class="hc-pill" style="background:'+t.tint+';color:'+t.deep+'">'+
@@ -5397,25 +5456,24 @@ async function approveEvent(id,btn){
 /* PUT IT ON ERWIN'S CALENDAR (Hannita, 30 Nov: Alisah keeps needing Erwin to
    have the Mosaic Calendar's events on his own). A copy, not an invitation:
    nobody is emailed. Only for the group that sees his calendar. */
-async function copyToErwin(id,btn){
-  const card=cardOf(id); if(!card)return;
-  const src=(card.parts||[card]).find(p=>p.cal==='mosaic'&&p.graphId);
-  if(!src)return;
+async function copyTo(partId,to,btn){
+  const src=EVENTS.find(x=>x.id===partId); if(!src||!src.graphId)return;
   const note=document.getElementById('erwinNote');
   const was=btn.textContent; btn.disabled=true; btn.textContent='Adding…';
   try{
-    const r=await calInvoke({action:'copy_to_erwin',id:src.graphId});
+    const r=await calInvoke({action:'copy',from:src.cal,to,id:src.graphId});
     const hm=t=>{if(!t)return '';const [h,m]=t.split(':').map(Number);return ((h%12)||12)+(m?':'+String(m).padStart(2,'0'):'')+(h<12?'am':'pm');};
     const ev=calEvent(r.event,hm); ev.date=src.date; EVENTS.push(ev); EVENTS.sort((a,b)=>D(a.date)-D(b.date));
     if(S.cardOpen){document.getElementById('cardBody').innerHTML=pageEvent();loadNotes();}
     const n2=document.getElementById('erwinNote');
-    if(n2){n2.textContent='Added to Erwin\'s calendar.';n2.style.color='var(--session-d)';}
+    if(n2){n2.textContent='Added to '+(to==='erwin'?"Erwin's calendar":'the Mosaic Calendar')+'.';n2.style.color='var(--st-ok-d)';}
     if(S.section==='calendar')render();
   }catch(err){
     btn.disabled=false; btn.textContent=was;
     if(note){note.textContent="Couldn't add it — "+String(err.message||err).slice(0,300);note.style.color='var(--red-d)';}
   }
 }
+const copyToErwin=(id,btn)=>copyTo(id,'erwin',btn);
 /* NOTES, KEPT AS A LOG (Hannita, 30 Nov). One key per event: Outlook's own id
    with the date (a series shares the id), else the board's id, else the card's.
    Read and written with the person's own session; the database decides who
@@ -5803,7 +5861,7 @@ document.addEventListener('click',e=>{
   /* Both sides of the merge added to this list — [data-mp] is the Metrics rail,
      [data-newmenu]/[data-newthing] the New menu. Every one of them has to be
      here or its buttons are simply dead. */
-  const t=e.target.closest('[data-go],[data-view],[data-nav],[data-filter],[data-ev],[data-day],[data-task],[data-new],[data-pick],[data-everyone],[data-tl],[data-back],[data-logout],[data-preview],[data-previewexit],[data-previewgo],[data-pickertoggle],[data-pickerrole],[data-profile],[data-fb],[data-newuser],[data-gp],[data-fp],[data-mp],[data-user],[data-pinv],[data-pinvsend],[data-pinvdel],[data-adtab],[data-theme],[data-newcampus],[data-editcampus],[data-addloc],[data-deactivateloc],[data-addtime],[data-rmtime],[data-toggleinactivecampus],[data-toggleusers],[data-newmenu],[data-newthing],[data-cardlist],[data-cardback],[data-closeout],[data-state],[data-colorby],[data-approve],[data-calsave],[data-pickday],[data-erwinretry],[data-toerwin],[data-addnote],[data-period],[data-fpanel],[data-frow],[data-fopt],[data-fx],[data-mtoggle],[data-legend]');
+  const t=e.target.closest('[data-go],[data-view],[data-nav],[data-filter],[data-ev],[data-day],[data-task],[data-new],[data-pick],[data-everyone],[data-tl],[data-back],[data-logout],[data-preview],[data-previewexit],[data-previewgo],[data-pickertoggle],[data-pickerrole],[data-profile],[data-fb],[data-newuser],[data-gp],[data-fp],[data-mp],[data-user],[data-pinv],[data-pinvsend],[data-pinvdel],[data-adtab],[data-theme],[data-newcampus],[data-editcampus],[data-addloc],[data-deactivateloc],[data-addtime],[data-rmtime],[data-toggleinactivecampus],[data-toggleusers],[data-newmenu],[data-newthing],[data-cardlist],[data-cardback],[data-closeout],[data-state],[data-colorby],[data-approve],[data-calsave],[data-pickday],[data-erwinretry],[data-toerwin],[data-addnote],[data-period],[data-fpanel],[data-frow],[data-fopt],[data-fx],[data-mtoggle],[data-legend],[data-addcal],[data-addcalopen]');
   if(!t) return;
   /* The New menu on Home. It has to come before data-new below, and be its own
      attribute: data-new is the Calendars drawer, and one of these buttons
@@ -5955,6 +6013,8 @@ document.addEventListener('click',e=>{
   if(t.dataset.approve){ approveEvent(t.dataset.approve,t); return; }
   if(t.dataset.calsave){ saveNewEvent(t); return; }
   if(t.dataset.toerwin){ copyToErwin(t.dataset.toerwin,t); return; }
+  if(t.dataset.addcalopen){ const m=t.parentNode.querySelector('.lo-menu'); if(m){m.hidden=!m.hidden; t.setAttribute('aria-expanded',String(!m.hidden));} return; }
+  if(t.dataset.addcal){ const [id,to]=t.dataset.addcal.split('|'); copyTo(id,to,t); return; }
   if(t.dataset.addnote){ addNote(t); return; }
   if(t.dataset.legend){ toggleLegend(t.dataset.legend); render(); return; }
   if(t.dataset.mtoggle){ const k=t.dataset.mtoggle; S.mOpen=S.mOpen||{}; S.mOpen[k]=!(t.getAttribute('aria-expanded')==='true'); const y=window.scrollY; render(); window.scrollTo(0,y); return; }
