@@ -4,3 +4,5 @@ tests/portal.html
 tests/*.png
 /portal-calendar.png
 /portal-facilities.png
+# Python bytecode from scripts/
+__pycache__/
