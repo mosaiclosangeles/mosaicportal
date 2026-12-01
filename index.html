@@ -1226,6 +1226,212 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
   .pa-card{overflow-x:auto}
   .pa-table{min-width:600px}
   .rp-table{min-width:600px}
+
+}
+@media (max-width:640px){
+  /* ====================== THE CALENDAR ON A PHONE ======================
+     Scoped to 640px to match isPhone() and the 34px control floor. At 760 it
+     styled a band where the page still draws the desktop grid, and shrank the
+     Filter button to 31px there — under the repo's own rule, in a width no
+     test visits. */
+     Hannita, 1 Dec: "the calendar is still only visible about half way
+     through", "see how space is used so wisely in the google calendar".
+
+     It was: the portal bar, then "Calendar", then Month/List, then the time
+     range, then two large approval cards, then a month heading — about 800px
+     of furniture before the first date. Google's is one 64px bar and then the
+     calendar. So everything above the content collapses to a single row, the
+     counts become one line rather than two cards, the colour key moves below
+     the fold, and New becomes a floating button instead of a header item. */
+  .calhead{gap:8px;margin-bottom:10px}
+  /* The top bar already says Calendar; saying it again costs 40px. */
+  .calhead .calttl h1{display:none}
+  .calhead .calttl{flex:1 1 100%;order:2;min-width:0}
+  .calctl{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;width:100%;order:1}
+  /* The range is the title on a phone, the way "December ▾" is Google's. */
+  .calctl .calnav{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:2px}
+  .calctl .calnav .tf{flex:1 1 auto;min-width:0}
+  .calctl .calnav .tf select{font-size:16px;font-weight:700;padding-right:18px;width:100%}
+  .calctl .seg{order:3;flex:0 0 auto}
+  /* Still a thumb target: the suite holds these to 34px and shrinking them to
+     fit the row is how a button becomes decoration. */
+  .calctl .seg button{padding:9px 12px;font-size:13px}
+  /* Filter keeps its count but drops its word — the icon carries it. */
+  .calctl .fbtn{padding:7px 9px}
+  .calctl .fbtn svg{margin:0}
+  .calctl .fbtn{font-size:0}
+  .calctl .fbtn b{font-size:11px}
+  /* New floats, so it costs no vertical space and stays reachable one-handed. */
+  /* BELOW THE CARD, NOT OVER IT. The scrim is 40 and the card 41, so a
+     floating button at 45 sat on top of the bottom sheet, covered its content
+     and stayed clickable behind it. Codex, 1 Dec. */
+  .calnew{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:39;
+    width:56px;height:56px;border-radius:50%;padding:0;justify-content:center;
+    box-shadow:0 6px 20px rgba(0,0,0,.28)}
+  .calnew span{display:none}
+  .calnew svg{width:22px;height:22px}
+  /* Two cards at 120px became one line at 34px. The number people open this
+     for stays first; it just stops being furniture. */
+  .q-tiles{display:flex;gap:8px;margin:0 0 10px}
+  .q-tile{flex:1 1 0;flex-direction:row;align-items:baseline;justify-content:center;
+    gap:6px;padding:7px 10px;min-height:0}
+  .q-tile span{font-size:12px}
+  .q-tile b{font-size:15px}
+  /* The key is reference, not navigation: it belongs after the calendar, in
+     one sideways row rather than a block that pushes the dates down. */
+  .legend-wrap{margin-top:14px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .legend-wrap .legend{flex-wrap:nowrap;white-space:nowrap}
+
+  /* AN AGENDA ROW IS A BLOCK, NOT A DOT. A dot says a day is busy; the name
+     says what it is, which is the whole reason to look. Approved is solid and
+     proposed is outlined, so the decision is readable without the colour —
+     the same "colour is where, shape is decided" rule the desktop uses. */
+  /* A BLOCK HAS TO BE READABLE, WHICH DECIDES HOW IT IS FILLED.
+     The first cut filled every row with its own hue and wrote white on top.
+     That is fine for a deep blue and illegible for a light one: Staff
+     (--c-staff lime) measured 1.88:1 and Erwin's 2.93:1, so every staff
+     meeting, birthday and PTO row was unreadable on the view a phone now
+     opens on. Nothing in the palette promises a dark hue, so nothing may
+     assume one.
+     CLAUDE.md already says the rule — "status is the fill, where is the
+     stripe" (Paola, 1 Dec). The fill is therefore only ever the two status
+     colours, whose contrast is ours to control, and where an event is shows
+     as a 4px stripe. Dark mode gets the same treatment from the same tokens. */
+  .callist .cl-ev{background:var(--fill);border-radius:4px;padding:9px 11px;gap:8px;
+    align-items:flex-start;border:1px solid var(--hairline);
+    border-left:4px solid var(--hue)}
+  .callist .cl-ev .cl-dot,.callist .cl-ev .tag{display:none}
+  .callist .cl-ev .cl-name{color:var(--text);font-weight:600;font-size:13.5px;white-space:normal}
+  .callist .cl-ev .cl-meta{color:var(--text2);font-size:12px}
+  /* Proposed keeps its dashed outline, so the decision reads without colour. */
+  .callist .cl-ev.pend{background:transparent;border-style:dashed;border-left-style:solid}
+  .callist .cl-day{gap:10px}
+  .callist .cl-when{min-width:38px}
+}
+
+/* ===== Executive Roadmap: the year across, categories down ===== */
+/* The roadmap's own line, under the Calendar's controls. */
+.rm-bar{display:flex;align-items:center;justify-content:space-between;gap:14px;
+  flex-wrap:wrap;margin:0 0 10px}
+.rm-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rm-tag.hol{background:#202020}
+/* IT HAS TO SCROLL (Hannita, 1 Dec: "also i need to be able to scroll"). The
+   grid is its own scrolling area in both directions — the days stay on screen
+   going down, the category names stay on screen going across — so a dense
+   month is read by moving around it rather than by the page growing past the
+   bottom of the screen. */
+.rm-wrap{max-height:calc(100vh - 250px);overflow:auto;overscroll-behavior:contain}
+.rm-days,.rm-corner{position:sticky;top:0;z-index:4}
+.rm-corner{z-index:6}
+.rm-mtabs{display:flex;gap:6px;overflow-x:auto;margin:0 0 14px;padding-bottom:2px}
+.rm-mtab{flex:0 0 auto;padding:8px 16px;border:1px solid var(--hairline);background:var(--surface);
+  border-radius:var(--r-btn);font-size:13px;font-weight:600;color:var(--text);cursor:pointer}
+.rm-mtab.on{background:#202020;color:#fff;border-color:#202020}
+/* The category column stays put while the dates scroll — the brief's
+   "category names remain frozen on the left". */
+.rm-wrap{overflow-x:auto;border:1px solid var(--hairline);border-radius:var(--r-card);background:var(--surface)}
+.rm-grid{display:grid;grid-template-columns:190px minmax(0,1fr);min-width:860px}
+.rm-corner{position:sticky;left:0;z-index:3;background:#202020;color:#fff;font-weight:700;
+  font-size:12px;letter-spacing:.04em;text-transform:uppercase;padding:13px 14px;display:flex;align-items:center}
+.rm-days{display:grid}
+.rm-d{padding:7px 4px;text-align:center;border-left:1px solid var(--hairline);background:var(--fill)}
+.rm-d.sun{background:#202020;color:#fff}
+.rm-d.today .rm-num{outline:2px solid var(--gathering);border-radius:50%}
+.rm-dow{display:block;font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;opacity:.75}
+.rm-num{display:block;font-size:13px;font-weight:700;line-height:1.5}
+/* THE LEFT SIDE IS COLOUR-CODED (Hannita, 1 Dec). The category's own colour,
+   as a solid edge and a dot, over a light wash of itself — so a row is
+   recognisable at a glance and its name is still readable. Not the hue as a
+   flat background: white on this green is 2.1:1, which is the same unreadable
+   row the review caught on the calendar legend a day earlier. */
+/* FILLED, not a wash (Hannita, 1 Dec: "can the color be filled? like not a
+   lighter color to the right?"). The ink is chosen per row from the colour's
+   own brightness — white on Mosaic LA's green is 2.1:1 and unreadable, so a
+   light category gets near-black text and a dark one gets white. */
+.rm-rowname{position:sticky;left:0;z-index:2;color:var(--rowink);padding:12px 14px;
+  background:var(--rowhue);
+  border-left:6px solid var(--rowtrue,var(--rowhue));
+  font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
+  border-top:1px solid var(--hairline);display:flex;align-items:center;gap:8px;cursor:pointer;min-height:64px}
+.rm-rowname>i{display:none}
+.rm-rowname:hover{filter:brightness(1.07)}
+.rm-rowname.on{box-shadow:inset 0 0 0 3px var(--rowink)}
+.rm-rowbody{border-top:1px solid var(--hairline);padding:5px 0;display:flex;flex-direction:column;gap:4px;min-height:64px}
+.rm-lane{display:grid;grid-template-columns:var(--cols);min-height:26px}
+/* A block says what it is. Hovering gives the whole title when the bar is too
+   narrow to print it, so nothing is truncated into uselessness. */
+.rm-ev{background:var(--c);color:#fff;border:0;border-radius:4px;margin:0 2px;padding:5px 8px;
+  font-family:var(--sans);font-size:12.5px;font-weight:600;text-align:left;cursor:pointer;
+  white-space:nowrap;min-height:26px;position:relative;overflow:visible}
+/* A WIDE BAR CARRIES ITS OWN LABEL; A NARROW ONE CANNOT. Three days of
+   January is 90px and no title fits in it, so a short entry draws as a chip
+   of its real dates and prints its name BESIDE itself, in body text — white
+   words spilling onto a white page is how the first version read as clipped.
+   Near the right edge the name goes to the left instead, because there is no
+   page left to spill onto. */
+.rm-ev>span{position:absolute;left:8px;top:5px;pointer-events:none;
+  max-width:calc(100% - 16px);overflow:hidden;text-overflow:ellipsis}
+/* A short entry is a chip of its real dates; its name sits in the free space
+   beside it and is clipped by that space, never painted over the next one. */
+.rm-ev.chip{min-width:0}
+.rm-lab{display:block;align-self:center;min-width:0;padding:0 8px 0 7px;
+  font-family:var(--sans);font-size:12.5px;font-weight:600;color:var(--text);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
+.rm-rowbody{overflow:hidden}
+.rm-ev:hover{filter:brightness(1.08)}
+/* touch-action:none only once a drag has actually started — leaving it on
+   every bar stopped a pinch-zoom from working anywhere near one. */
+.rm-ev.can-drag{cursor:grab}
+.rm-wrap.dragging,.rm-wrap.dragging *{touch-action:none}
+.rm-ev.can-drag.dragging{cursor:grabbing;opacity:.85;z-index:5}
+.rm-ev.saving{opacity:.6}
+/* what the drag is about to do, said in words rather than left to the eye */
+/* THE DRAG HINT IS THE ONLY THING ANYBODY READS WHILE DRAGGING, so it must not
+   live inside the thing that scrolls. It sat at top:-24px inside .rm-wrap,
+   which is overflow:auto — start-side overflow is CLIPPED, so the message was
+   never on screen at all and the test, which asserts textContent, could not
+   tell. Fixed to the viewport it cannot be clipped, and it stays readable
+   wherever the grid is scrolled to. pointer-events:none so it never eats the
+   drag it is describing. */
+.rm-hint{position:fixed;left:50%;transform:translateX(-50%);bottom:22px;z-index:60;
+  padding:7px 14px;border-radius:999px;background:var(--surface);border:1px solid var(--hairline);
+  box-shadow:0 6px 20px rgba(0,0,0,.18);font-size:13px;font-weight:600;color:var(--text);
+  pointer-events:none;max-width:90vw}
+.rm-wrap{position:relative}
+.caltoast{position:fixed;left:50%;transform:translateX(-50%);bottom:26px;z-index:90;
+  background:#202020;color:#fff;padding:11px 16px;border-radius:var(--r-btn);font-size:13.5px;
+  font-weight:600;max-width:min(560px,92vw);box-shadow:0 6px 24px rgba(0,0,0,.25)}
+.caltoast.bad{background:var(--danger,#EF4444)}
+/* Proposed reads as proposed without relying on colour alone. */
+:root{--pend-o:#FF9500}
+.rm-ev.pend{background:transparent;color:var(--text);border:1.5px dashed var(--pend-o)}
+/* PENDING IS A TAG, NOT A COLOUR (Hannita, 1 Dec: "they need pending tags").
+   Everything in 2027 is proposed, so a "Pending" swatch beside eleven real
+   categories said nothing and took a colour the categories needed. The tag
+   rides on the bar itself and reads the same whatever row it is in. */
+/* THE TAG IS ORANGE, THE BAR IS ITS CATEGORY (Hannita, 1 Dec: "mark these in
+   orange for now", an hour after "we don't need a pending category any more").
+   Both hold: the colour on the BAR still answers "what is this", and orange
+   answers "is this settled" wherever it appears — tag, outline, the key. One
+   colour, one question, and it is not competing with the eleven. */
+.rm-tag{display:inline-block;margin-right:6px;padding:0 5px;border-radius:3px;
+  background:var(--pend-o);color:#fff;font-size:10px;font-weight:800;letter-spacing:.04em;
+  vertical-align:1px;line-height:15px}
+.rm-ev.pend{border-color:var(--pend-o)}
+.rm-seg{display:inline-flex;border:1px solid var(--hairline);border-radius:var(--r-btn);overflow:hidden}
+.rm-seg button{padding:8px 13px;border:0;background:var(--surface);font-family:var(--sans);
+  font-size:12.5px;font-weight:600;color:var(--text);cursor:pointer;min-height:36px}
+.rm-seg button+button{border-left:1px solid var(--hairline)}
+.rm-seg button.on{background:#202020;color:#fff}
+.rm-key{display:flex;flex-wrap:wrap;gap:14px;margin-top:14px;font-size:12px;color:var(--text2)}
+.rm-kitem{display:inline-flex;align-items:center;gap:6px;cursor:pointer;
+  padding:3px 6px;border-radius:5px}
+.rm-kitem:hover{background:var(--fill)}
+.rm-kitem i{width:11px;height:11px;border-radius:3px;display:inline-block}
+@media (max-width:640px){
+  .rm-mtab{padding:9px 14px}
+  .rm-grid{grid-template-columns:120px minmax(0,1fr);min-width:680px}
+  .rm-rowname{padding:10px;font-size:10.5px}
 }
 </style>
 </head>
@@ -1857,7 +2063,7 @@ async function loadCalendar(){
     if(CAL_RIGHTS.see_erwin)(cache.erwin||[]).forEach(e=>EVENTS.push(calEvent(e,hm0)));
     EVENTS.sort((a,b)=>D(a.date)-D(b.date));
     CAL_ON=true; CAL_STALE=true;
-    if(BOOTED&&S.section==='calendar')render();
+    if(BOOTED&&onCalPage())render();
   }
   try{
     const {data:r}=await sb.rpc('portal_calendar_rights');
@@ -1892,7 +2098,7 @@ async function loadCalendar(){
   }catch(_){/* the calendar is extra context; the board still stands on its own */}
   if(CAL_RIGHTS.see_erwin){
     // Not awaited: the shared calendar draws now, and Erwin's lands after.
-    loadErwin(iso(from),iso(to),ask,hm).then(()=>{if(BOOTED&&S.section==='calendar')render();});
+    loadErwin(iso(from),iso(to),ask,hm).then(()=>{if(BOOTED&&onCalPage())render();});
   }
 }
 let ERWIN_STATE='', ERWIN_ERR='', ERWIN_RANGE=null;   // state: '' | loading | ok | failed
@@ -2085,6 +2291,12 @@ const SECTIONS = [
   {id:'comms',label:'Communication',icon:'mail',h:'var(--amber)',t:'var(--amber-t)',url:'https://comms.mosaic.org'},
   {id:'planning',label:'Planning',icon:'board',h:'var(--milestone)',t:'var(--milestone-t)',url:'https://pm.mosaic.org'},
   {id:'facilities',label:'Facilities',icon:'door',h:'var(--red)',t:'var(--red-t)',url:'https://facilities.mosaic.org'},
+  /* NOT ITS OWN SECTION (Hannita, 1 Dec: "the roadmap should not be a
+     separate thing... should be here, as a section like Road Map | Month |
+     List"). It is a third VIEW of the Calendar, over exactly the same events.
+     It stays in SECTIONS, with inMenu, only so the per-person permission and
+     its Admin → Users checkbox keep working — the rail does not draw it. */
+  {id:'roadmap',label:'Roadmap',icon:'board',restricted:true,inMenu:true,h:'var(--indigo)',t:'var(--indigo-t)'},
   {group:'MEASURE'},
   {id:'numbers',label:'Metrics',icon:'chart',h:'var(--session)',t:'var(--session-t)',url:'https://metrics.mosaic.org'},
   {id:'goals',label:'Goals',icon:'target',beta:true,restricted:true,h:'var(--magenta)',t:'var(--magenta-t)',url:'https://goals.mosaic.org'},
@@ -2131,6 +2343,7 @@ const S = {
   eventId:'g0823',
   from:'calendar',
   goalsPath:'/',
+  rmYear:2027, rmMonth:0, rmStaff:false, rmRow:'', rmZoom:1,
   newMenu:false,       // the New menu on Home, open or not
   navBook:null,        // per section: a form to open, and the event to fill it with
   facPath:'requests',   // which Facilities page the sub-menu has selected
@@ -2239,6 +2452,12 @@ function goalsNavItems(){
    The card keeps the LEAD part's id, so every existing path — the drawer, the
    deep links into Planning and Comms — works untouched. The rest hang off
    .parts. */
+/* THE CALENDAR AND THE ROADMAP ARE TWO VIEWS OF ONE SET OF EVENTS, so a write
+   that redraws one has to redraw the other. Approving from the roadmap's card
+   used to redraw only the Calendar: the card said Approved and the bar behind
+   it stayed proposed until somebody navigated away — the new view contradicting
+   the state Outlook had just confirmed. Codex, 1 Dec. */
+const onCalPage=()=>S.section==='calendar'||S.section==='roadmap';
 const SOURCE_RANK=['event','other','away','erwin','facility','comms'];
 function normTitle(t){
   return String(t||'')
@@ -2918,7 +3137,41 @@ function feedbackDrawer(kind){
    your own access. Hannita, 10 Sep: "my main campus … whenever I'm reporting
    something, creating a new event, creating a facility request." */
 let CAMPUSES=[];
+/* WHERE A LOAD LANDS. A LINK ALWAYS BEATS THE PREFERENCE: /calendar is a
+   request for the calendar whatever somebody picked, and only a bare "/" —
+   opening the portal rather than following a link — honours their choice.
+
+   The first version asked "did the path resolve to a section?" first, and
+   PATH_SECTION["/"] is "home", which everybody is allowed — so the bare-"/"
+   branch was unreachable and the preference did nothing at all. The order has
+   to be the other way round: decide whether this is a link FIRST. Codex, 1 Dec.
+
+   It is a function so a test can drive it with a path, rather than only by
+   booting the whole app, which is how the dead branch survived its own test. */
+function bootLanding(pathname){
+  const path=String(pathname||'/').replace(/\/+$/,"")||"/";
+  if(path!=="/"){
+    const want=PATH_SECTION[path];
+    if(want&&allowedSections().includes(want))S.section=want;
+    return;
+  }
+  const land=defaultSection();     // re-checked against allowedSections() there
+  if(land&&land!=='home'){
+    S.section=land;
+    // put the address bar right, so the URL matches the page and a reload or a
+    // shared link comes back to the same place
+    try{history.replaceState({},'',SECTION_PATH[land]||'/');}catch(_){}
+  }
+}
 function homeCampusId(){ return ME.home_campus_id||ME.campus_id||null; }
+/* A PREFERENCE, NEVER A PERMISSION. The chosen section is only honoured while
+   allowedSections() still grants it, so taking a section away from somebody
+   who had chosen it lands them on Home rather than on a page they may no
+   longer see. Home is the fallback for everybody, as it was before. */
+function defaultSection(){
+  const want=ME.default_section;
+  return (want&&allowedSections().includes(want))?want:'home';
+}
 function homeCampusName(){
   const c=CAMPUSES.find(x=>x.id===homeCampusId());
   return c?c.name:'';
@@ -3133,14 +3386,608 @@ function toggleLegend(v){
   const want=k==='pending'?'pending':'approved';
   S.state=S.state===want?'all':want;
 }
+/* ======================= THE EXECUTIVE ROADMAP =======================
+   Erwin's brief, via Hannita 1 Dec: the year on one horizontal timeline,
+   category rows down the side, "less of a calendar, more of a roadmap".
+
+   IT READS THE SAME EVENTS THE CALENDAR DOES. Item 08 of the brief is one
+   source of truth, so this is a second VIEW of calendar@mosaic.org, never a
+   second table. Approve a date on the Calendar and it changes here, because
+   there is only one of it.
+
+   WHICH ROW AN EVENT LANDS IN is derived, not stored — checked against the
+   real calendar for Jan-Feb 2027 rather than guessed: "Arena Call Business
+   Focus" -> Arena, "MSC Brazil show" -> MSC, "NYC?" -> New York, "Eric Johnson
+   -Guest speaker" -> LA Speakers, and the rest of the church-wide entries ->
+   Mosaic. Nothing new has to be typed anywhere for this to work.
+
+   AND MOST OF THE CALENDAR IS NOT ROADMAP. Of 31 entries in those six weeks,
+   about 18 were birthdays, PTO, office-closed days and the weekly Team
+   Huddle. Carlos's mock-up carries none of that, rightly — an executive
+   roadmap that opens on five birthdays is not one. So the staff row is off
+   unless asked for, and the count of what is hidden is shown rather than the
+   rows quietly disappearing. */
+/* THE CATEGORIES ARE HANNITA'S, 1 Dec, verbatim and in her order. Two of them
+   are not read off the calendar at all: FOCUS is the year's theme and DATES is
+   the fixed run of the year, and both are filled by putting an entry on
+   calendar@mosaic.org with that word in its title — there is no second list to
+   keep. MOSAIC LA deliberately takes the rhythms with it ("this would include
+   Mosaic + Rhythm"), so 21 Days of Prayer sits with the Sundays it belongs to
+   rather than in a lane of its own. CAMPUSES is every campus that is not LA or
+   NYC, which have their own rows. */
+const RM_ROWS=[
+  ['focus',    'Focus',        '#111111'],
+  ['dates',    'Dates',        '#6B7280'],
+  ['speakers', 'LA Speakers',  '#888888'],
+  ['la',       'Mosaic LA',    '#20C76A'],
+  ['nyc',      'Mosaic NYC',   '#2675F5'],
+  ['global',   'Mosaic Global','#14B8A6'],
+  ['msc',      'Mosaic MSC',   '#8B5CF6'],
+  ['campuses', 'Campuses',     '#0EA5E9'],
+  ['arena',    'Arena',        '#EF4444'],
+  ['erm',      'ERM Travel',   '#EC4899'],
+  ['other',    'Other',        '#F59E0B']   // the city: marathons, parades, road closures
+];
+const RM_SHORT=MON.map(m=>m.slice(0,3));
+/* What each row is FOR, shown on hover (Hannita, 1 Dec: "when i hover i want
+   to see a description of what it means"). */
+const RM_WHAT={
+  focus:'The theme for the month. Name an entry "Focus: Culture" on the Mosaic Calendar and it lands here.',
+  dates:'The fixed shape of the year — the dates everything else is planned around.',
+  speakers:'Who is speaking at the LA gatherings.',
+  la:'Mosaic LA: the Sundays, the gatherings, and the rhythms that run alongside them.',
+  nyc:'Mosaic New York: its gatherings and its own work.',
+  global:'Church-wide work, not tied to one campus.',
+  msc:'MSC: releases, shows and tours.',
+  campuses:'Every campus other than LA and New York — Chicago, London, Mexico, Ecuador.',
+  arena:'The Arena calls and anything else under the Arena.',
+  erm:'Erwin\u2019s own travel and the trips around it.',
+  other:'What the city is doing — marathons, parades, road closures — plus anything that fits nowhere else.'
+};
+/* Black or white, whichever can actually be read on this colour. Rec. 709
+   luminance, the same test the calendar legend failed at 2.1:1. */
+const _lin=c=>{c/=255;return c<=.03928?c/12.92:Math.pow((c+.055)/1.055,2.4);};
+const _lum=rgb=>.2126*_lin(rgb[0])+.7152*_lin(rgb[1])+.0722*_lin(rgb[2]);
+const _rgb=hex=>{const h=String(hex||'').replace('#','');
+  return h.length===6?[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)):null;};
+const _hex=r=>'#'+r.map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join('');
+const _ratio=(a,b)=>{const x=_lum(a),y=_lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
+/* THE FILL AND ITS INK ARE CHOSEN TOGETHER. A solid category colour with white
+   on it is 2.1:1 for Mosaic LA's green and 2.5:1 for Global's teal — the same
+   unreadable row the review caught on the calendar legend. So: take the better
+   of black and white, and where even that cannot reach 4.5:1, DARKEN the fill
+   a step at a time until it does. The row stays recognisably its colour and
+   its name can be read on it, which is the whole point of filling it. */
+function rowFill(hex){
+  let rgb=_rgb(hex); if(!rgb)return {bg:hex||'#202020',ink:'#ffffff'};
+  const W=[255,255,255], B=[17,17,17];
+  for(let i=0;i<14;i++){
+    const rw=_ratio(rgb,W), rb=_ratio(rgb,B);
+    if(Math.max(rw,rb)>=4.5)return {bg:_hex(rgb),ink:rw>=rb?'#ffffff':'#111111'};
+    rgb=rgb.map(v=>v*0.86);          // a step darker, toward white text
+  }
+  return {bg:_hex(rgb),ink:'#ffffff'};
+}
+const RM_HUE=Object.fromEntries(RM_ROWS.map(r=>[r[0],r[2]]));
+/* Staff business: real, and not what this view is for. */
+const RM_STAFF=/\b(pto|ooo|out of office|office closed|offices closed|holiday|b'?day|birthday|huddle|staff meeting|payroll|strike day|1:1)\b/i;
+/* OTHERS IS WHAT THE CITY IS DOING (Hannita, 1 Dec: "in the Others row we want
+   to include things that are happening in the calendar like NYC marathons or
+   LA marathons and events"). Not Mosaic's work — the weekend the roads shut,
+   the Sunday half the city is somewhere else. It is checked BEFORE the
+   multi-day rule, because a marathon weekend is a city event and not one of
+   Mosaic's rhythms, and it is never staff noise.
+   Add one to calendar@mosaic.org and it lands here; there is no second list. */
+/* DATES is the fixed run of the year — the things everything else is planned
+   around. They are named on the calendar, not stored here. */
+const RM_DATES=/\b(key dates?|important dates?|program year|semester|quarter|q[1-4] \d{4}|launch week|season)\b/i;
+/* CAMPUSES is every campus that is not LA or NYC, which have their own rows. */
+const RM_CAMPUS=/\b(chicago|london|mexico|m\u00e9xico|ecuador|quito|guayaquil|polanco|condesa|roma)\b/i;
+/* A US HOLIDAY IS NOT MOSAIC'S WORK, and it is not staff noise either
+   (Hannita, 1 Dec, on MLK Day: "obviously this is a Holiday so it should have
+   US Holiday Tag and Other Tag"). It belongs in Other, where the rest of what
+   the world is doing that week already sits, and it carries a tag saying so —
+   a closed office changes what can be planned around it. */
+const RM_HOLIDAY=/\b(mlk|martin luther king|president'?s? day|memorial day|juneteenth|independence day|july 4|4th of july|labor day|veterans day|thanksgiving|christmas|new year'?s)\b/i;
+const RM_CITY=/\b(marathon|parade|grammys?|oscars?|emmys?|super ?bowl|world series|olympics?|world cup|all[- ]star|pride|election|inauguration|city ?wide|street closure|road closure|festival|convention|comic[- ]?con|coachella|new year'?s eve|nye)\b/i;
+function rmRow(e){
+  const t=rawT(e);
+  // FOCUS is the month's theme, written as "Focus: Culture" — not any title
+  // with the word in it, which swallowed "Arena Call: Business Focus" whole.
+  if(/^\s*focus\s*[:\u2014-]/i.test(t))return 'focus';
+  if(RM_HOLIDAY.test(t)||RM_CITY.test(t))return 'other';                       // the city wins over a campus name
+  if(/\bmsc\b/i.test(t))return 'msc';
+  if(laneOf(e)==='erwin'||/\b(erm|erwin)\b/i.test(t))return 'erm';
+  if(/\barena\b/i.test(t))return 'arena';
+  const w=whereKey(e);
+  if(w==='nyc'||/\b(nyc|new york)\b/i.test(t))return 'nyc';
+  if(/\bspeaker\b/i.test(t))return 'speakers';
+  // Every campus that is not LA or NYC — they have their own rows.
+  if(RM_CAMPUS.test(t)||(w&&w!=='la'&&w!=='online'&&w!=='staff'&&w!=='fac'&&w!=='erwin'))return 'campuses';
+  if(/\bglobal\b/i.test(t)||w==='global')return 'global';
+  if(RM_DATES.test(t))return 'dates';
+  if(laneOf(e)==='fac'||laneOf(e)==='staff')return 'other';
+  // Mosaic LA takes the rhythms with it, by Hannita's own bracket.
+  return 'la';
+}
+const rawT=e=>String((e&&e.title)||'');
+/* A NAMED ROW IS NEVER NOISE. The Calendar's own INTERNAL pattern counts
+   "arena call" as staff business — right there, where the question is whether
+   a thing belongs on the staff lane — and it hid every Arena call from the
+   Arena row, which is the one row they exist for. So INTERNAL stays as it is
+   and the roadmap asks its own question: anything that lands in a named
+   category row (Arena, ERM, MSC, New York, Speakers, Rhythms) is roadmap
+   work whatever lane it came in on. Only Mosaic and Others can be noise. */
+const RM_NAMED=new Set(['focus','dates','arena','erm','msc','nyc','global','campuses','speakers']);
+const rmIsHoliday=e=>RM_HOLIDAY.test(rawT(e));
+const rmIsStaff=e=>!RM_HOLIDAY.test(rawT(e))&&!RM_CITY.test(rawT(e))&&(RM_STAFF.test(rawT(e))||(laneOf(e)==='staff'&&!RM_NAMED.has(rmRow(e))));
+/* MERGE FIRST, THEN FILTER — the same order the calendar learned the hard way,
+   and for the same reason. An event invited onto Erwin's calendar from the
+   shared one is TWO rows in EVENTS carrying one iCalUId; deduping on the exact
+   id kept both, so the roadmap drew one event as two bars — and the Erwin copy
+   led its own bar into the ERM row, so the pair did not even sit together.
+   mergeCards() is the Calendar's own answer to this; the roadmap asks it too
+   rather than keeping a second, worse one. Codex, 1 Dec. */
+/* THE FILTER PANEL IS RIGHT THERE, so it has to mean something here. The
+   roadmap took only the month and the status and ignored calendars, campus and
+   where — so turning every calendar off left every bar on screen while the
+   chips said they were filtered. Same `shown()` the Month and List views use,
+   and merge FIRST so a card is judged on all of its parts. Codex, 1 Dec. */
+function rmCards(){
+  return mergeCards(EVENTS.filter(e=>e.date&&laneOf(e)))
+         .filter(c=>(c.parts||[c]).some(shown));
+}
+const rmInMonth=(c,first,last)=>D(c.dateEnd||c.date)>=first&&D(c.date)<=last;
+/* ====================== DRAGGING A BAR (Hannita, 1 Dec) ======================
+   "i want to be able to click and drag". A bar is grabbed in the middle to
+   MOVE it and at either end to make it LONGER or SHORTER, and it writes the
+   new dates to Outlook — the same calendar the Calendar section edits, so a
+   drag here and an Approve there are changes to one event.
+
+   FOUR THINGS IT DELIBERATELY WILL NOT DO:
+   - It never changes a row. A row is derived from the title, so dragging a
+     bar upward would have to rename the event to make it stick. Vertical
+     movement is ignored rather than half-working.
+   - It never changes the title, the "?", the categories, the room or the
+     notes. Dragging a proposed date keeps it proposed.
+   - It never moves a repeating event; the function refuses those, because
+     moving the series moves every date and splitting it is not undoable.
+   - It never says it worked before Outlook confirms. The bar shows where it
+     is going while the write is in flight, and goes BACK if the write fails —
+     a tick over a failed save is how somebody loses a date and finds out from
+     whoever turned up on the wrong day.
+
+   Pointer events, not HTML5 drag, so the same code works under a finger.
+   A drag of less than one whole day is a click, and opens the card. */
+const RMDRAG={on:null,mode:null,x0:0,a0:0,b0:0,shift:0,cw:44,moved:false};
+/* One number scales the day columns. 1 is "the month fits the screen"; above
+   it the grid is wider than the wrap and scrolls, which is how a dense month
+   becomes readable. A trackpad pinch arrives as a wheel event with ctrlKey. */
+function rmZoomBy(f){
+  const w=document.querySelector('.rm-wrap');
+  const keep=w?{l:w.scrollLeft,t:w.scrollTop,cw:w.clientWidth}:null;
+  const was=S.rmZoom||1;
+  S.rmZoom=f==null?1:Math.min(4,Math.max(0.6,was*f));
+  render();
+  const w2=document.querySelector('.rm-wrap');
+  if(w2&&keep){ // keep the middle of the view where it was
+    const r=S.rmZoom/was;
+    w2.scrollLeft=Math.max(0,(keep.l+keep.cw/2)*r-keep.cw/2);
+    w2.scrollTop=keep.t;
+  }
+}
+document.addEventListener('wheel',e=>{
+  if(!e.ctrlKey)return;                       // a trackpad pinch, not a scroll
+  const w=e.target.closest&&e.target.closest('.rm-wrap');
+  if(!w)return;
+  e.preventDefault();
+  rmZoomBy(e.deltaY<0?1.08:0.93);
+},{passive:false});
+function rmColW(){
+  const d=document.querySelector('.rm-d');
+  return d?Math.max(12,d.getBoundingClientRect().width):44;
+}
+/* WHICH DAY IS UNDER THE POINTER, as a DATE. Sundays are 1.7fr and every other
+   day 1fr, so dividing a drag's whole travel by one column width lands on the
+   wrong day the moment it crosses a Sunday. And the roadmap now draws one grid
+   per month in the period, so a column's position in the page is not its day
+   of the month either — every day cell carries its own date and the drag reads
+   that. Which also means a drag CAN cross a month boundary whenever the period
+   covers both months, because the next month's columns are right there.
+   Codex, 1 Dec. */
+function rmGrids(){ return [...document.querySelectorAll('.rm-grid')]; }
+function rmDayCells(grid){
+  return [...(grid||document).querySelectorAll('.rm-d[data-d]')];
+}
+/* WHICH MONTH THE POINTER IS IN IS THE GRID'S QUESTION, NOT THE HEADER ROW'S.
+   A period draws one grid per month, and each grid carries ONE row of day
+   headers at its top. Picking the header row nearest in Y therefore picked the
+   NEXT month's header for everything below the midpoint between them — about
+   row 6 of 11 — so a drag in the Arena or ERM row of January resolved its date
+   off February's columns. February packs 28 columns into January's width, so
+   the same pixel travel is a different number of days: Jan 5 → Jan 8 wrote
+   Jan 7, and a purely VERTICAL drift across that midpoint shifted the date by
+   ~28 days while the rule is that vertical movement changes nothing.
+   So resolve the grid first, by its own box, and read the day from that. */
+function rmGridAt(y){
+  const gs=rmGrids();
+  if(!gs.length)return null;
+  if(y==null)return gs[0];
+  let best=gs[0],bestDy=Infinity;
+  gs.forEach(g=>{
+    const r=g.getBoundingClientRect();
+    const dy=(y<r.top?r.top-y:y>r.bottom?y-r.bottom:0);
+    if(dy<bestDy){bestDy=dy;best=g;}
+  });
+  return best;
+}
+function rmDayAt(x,y){
+  const g=rmGridAt(y);
+  const ds=rmDayCells(g);
+  if(!ds.length)return null;
+  for(const el of ds){
+    const r=el.getBoundingClientRect();
+    if(x>=r.left&&x<r.right)return el.dataset.d;
+  }
+  const f=ds[0].getBoundingClientRect();
+  return x<f.left?ds[0].dataset.d:ds[ds.length-1].dataset.d;
+}
+/* Whether the pointer has run off the end of the PERIOD — the only place a
+   drag still cannot go, because there are no more columns to land on. Running
+   off the side of one month is not that: with several grids on screen, the
+   month under the pointer decides, and only its own period edge is an edge. */
+function rmPastEdge(x,y){
+  const gs=rmGrids();
+  if(!gs.length)return false;
+  const g=rmGridAt(y);
+  const ds=rmDayCells(g);
+  if(!ds.length)return false;
+  const a=ds[0].getBoundingClientRect(), b=ds[ds.length-1].getBoundingClientRect();
+  if(x<a.left)return g===gs[0];
+  if(x>=b.right)return g===gs[gs.length-1];
+  return false;
+}
+/* Where a given date sits, so the bar can follow the pointer exactly rather
+   than by a multiple of a width that is not the same for every column. */
+function rmDayLeft(iso){
+  const el=document.querySelector('.rm-d[data-d="'+iso+'"]');
+  return el?el.getBoundingClientRect().left:null;
+}
+/* ONE WRITABLE COPY IS ENOUGH TO DRAG (Hannita, 1 Dec: she needs it "on
+   basically everything for Mosaic LA calendar for 2027").
+   Requiring every copy to be writable was the safer rule and it took dragging
+   away from most of the real board, because a card routinely merges the
+   planning board's own entry — which this cannot write — with Outlook's copy.
+   So the drag is offered, every Outlook copy moves, and the message SAYS the
+   board still holds the old date rather than letting the two quietly differ.
+   Codex raised the split; this answers it by naming it instead of hiding it. */
+/* A MOVE IN FLIGHT LOCKS ITS CARD. render() replaces the bar the moment the
+   writes go out, and the replacement was draggable again — so a second drag
+   could overlap the first, and whichever response landed last decided the
+   date, rollback and read-back overwriting each other. The lock is kept on the
+   EVENT ids, not on the button, because the button does not survive the
+   redraw. Codex, 1 Dec. */
+const RM_SAVING=new Set();
+const rmSaving=e=>(e?(e.parts||[e]):[]).some(x=>RM_SAVING.has(x.id));
+function rmCanDrag(e){
+  if(!CAL_RIGHTS.can_edit||!e||rmSaving(e))return false;
+  return (e.parts||[e]).some(x=>x.graphId&&!x.recurring&&!x.private);
+}
+/* The copies this cannot write: the planning board's own entry, a private one
+   on Erwin's calendar, an occurrence of a series. */
+const rmStuck=e=>(e.parts||[e]).filter(x=>!(x.graphId&&!x.recurring&&!x.private));
+function rmDragStart(ev,btn){
+  /* THE CARD, NOT THE ROW. data-ev carries the merged card's id, and a card
+     is what the bar draws — looking the id up in EVENTS returns only the lead
+     copy, with no `parts`, so a drag wrote one of an event's two copies and
+     left the other behind. */
+  const id=btn.dataset.ev, e=rmCards().find(x=>x.id===id)||EVENTS.find(x=>x.id===id);
+  if(!rmCanDrag(e))return;
+  const r=btn.getBoundingClientRect(), edge=Math.min(14,r.width/3);
+  RMDRAG.on=e; RMDRAG.btn=btn; RMDRAG.x0=ev.clientX; RMDRAG.moved=false; RMDRAG.shift=0;
+  RMDRAG.cw=rmColW();
+  RMDRAG.mode = (ev.clientX-r.left)<edge ? 'start' : (r.right-ev.clientX)<edge ? 'end' : 'move';
+  RMDRAG.a0=D(e.date).getDate(); RMDRAG.b0=D(e.dateEnd||e.date).getDate();
+  RMDRAG.d0=rmDayAt(ev.clientX,ev.clientY);   // the DATE the drag began over
+  RMDRAG.w0=r.width;               // the bar's width before anything moved
+  btn.setPointerCapture&&btn.setPointerCapture(ev.pointerId);
+  ev.preventDefault();
+}
+function rmDragMove(ev){
+  if(!RMDRAG.on)return;
+  // whole days, counted between two real dates on screen
+  const now=rmDayAt(ev.clientX,ev.clientY);
+  RMDRAG.atEdge=rmPastEdge(ev.clientX,ev.clientY);
+  const n=(now&&RMDRAG.d0)?Math.round((D(now)-D(RMDRAG.d0))/86400000)
+          :Math.round((ev.clientX-RMDRAG.x0)/RMDRAG.cw);   // only if the grid is gone
+  if(RMDRAG.atEdge!==RMDRAG.wasEdge){RMDRAG.wasEdge=RMDRAG.atEdge;rmDragHint();}
+  if(n!==RMDRAG.shift){
+    RMDRAG.shift=n;
+    if(n!==0)RMDRAG.moved=true;
+    const b=RMDRAG.btn;
+    b.classList.toggle('dragging',true);
+    const wrap=b.closest('.rm-wrap'); if(wrap)wrap.classList.add('dragging');
+    // follow the pointer by the real distance between those two columns
+    const l0=rmDayLeft(RMDRAG.d0), l1=RMDRAG.d0?rmDayLeft(key(addDays(D(RMDRAG.d0),n))):null;
+    const px=(l0!=null&&l1!=null)?(l1-l0):n*RMDRAG.cw;
+    RMDRAG.px=px;
+    b.style.transform = RMDRAG.mode==='move' ? 'translateX('+px+'px)' : '';
+    if(RMDRAG.mode!=='move'){
+      /* A RESIZE HAS TO LOOK LIKE THE DATES IT WILL SAVE. The first version
+         re-read the bar's CURRENT width every move, so dragging the right
+         edge painted nothing at all and dragging the left edge slid a bar of
+         unchanged length — the preview and the saved duration disagreed, and
+         the preview is the only thing anybody looks at. It is measured from
+         the width the bar had BEFORE the drag (`w0`) plus the days moved, and
+         never shrinks below one column. Codex, 1 Dec. */
+      const grow=RMDRAG.mode==='end'?px:-px;
+      b.style.width=Math.max(RMDRAG.cw*0.6,RMDRAG.w0+grow)+'px';
+      b.style.transform=RMDRAG.mode==='start'?'translateX('+px+'px)':'';
+      b.style.marginRight='';
+    }
+    rmDragHint();
+  }
+}
+function rmDragHint(){
+  const h=document.getElementById('rmHint'); if(!h)return;
+  const t=rmDragDates();
+  if(!t){h.style.display='none';return;}
+  // At an edge the pointer has run past the last column and the day stopped
+  // changing: say why, rather than letting the bar look stuck.
+  const stuck=RMDRAG.atEdge&&RMDRAG.mode==='move';
+  h.textContent = stuck ? 'That is as far as this period goes — widen the time range to move it further'
+    : RMDRAG.shift===0 ? ''
+    : (RMDRAG.mode==='move'?'Move to ':'Change to ')+fmtRange(t.date,t.end);
+  h.style.display=(stuck||RMDRAG.shift!==0)?'':'none';
+}
+function fmtRange(a,b){
+  const f=d=>D(d).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+  return a===b?f(a):f(a)+' – '+f(b);
+}
+/* The new dates, worked out from whole-day steps rather than from where the
+   bar happens to have been painted. A resize can never cross its other end. */
+function rmDragDates(st){
+  st=st||RMDRAG;
+  const e=st.on, n=st.shift, mode=st.mode;
+  if(!e)return null;
+  let a=D(e.date), b=D(e.dateEnd||e.date);
+  if(mode==='move'){ a=addDays(a,n); b=addDays(b,n); }
+  else if(mode==='start'){ a=addDays(a,n); if(a>b)a=new Date(b); }
+  else { b=addDays(b,n); if(b<a)b=new Date(a); }
+  return {date:key(a),end:key(b)};
+}
+function rmDragCancel(){
+  if(!RMDRAG.on)return;
+  const btn=RMDRAG.btn;
+  RMDRAG.on=null; RMDRAG.suppress=true;   // no drop, and no click either
+  if(btn){btn.classList.remove('dragging');
+    const w2=btn.closest('.rm-wrap'); if(w2)w2.classList.remove('dragging');
+    btn.style.transform='';btn.style.width='';btn.style.marginRight='';}
+  const h=document.getElementById('rmHint'); if(h){h.textContent='';h.style.display='none';}
+  render();                               // put the bar back where it was
+}
+async function rmDragEnd(ev){
+  if(!RMDRAG.on)return;
+  // A SNAPSHOT, because the live state is cleared on the next line — clearing
+  // it first is what stops a second pointerup starting a second write, and
+  // reading the dates off it afterwards is what broke the first version.
+  const st={on:RMDRAG.on,mode:RMDRAG.mode,shift:RMDRAG.shift};
+  const d=RMDRAG.on, btn=RMDRAG.btn, moved=RMDRAG.moved;
+  RMDRAG.on=null;
+  const h=document.getElementById('rmHint'); if(h){h.textContent='';h.style.display='none';}
+  if(!d||!btn)return;
+  btn.classList.remove('dragging');
+  const w1=btn.closest('.rm-wrap'); if(w1)w1.classList.remove('dragging');
+  btn.style.transform='';btn.style.width='';btn.style.marginRight='';
+  if(!moved)return;                       // a drag that moved nothing is a click: let it through
+  RMDRAG.suppress=true;                   // it DID move, so the click that follows is not one
+  const want=rmDragDates(st), was={date:d.date,end:d.dateEnd};
+  if(!want)return;
+  if(want.date===was.date&&want.end===(was.end||was.date))return;
+  /* MOVE EVERY COPY, the way Approve already changes both. A card is one
+     event; the shared calendar's copy and the invitation on Erwin's calendar
+     are two rows carrying one iCalUId. Moving only the bar's lead left his
+     copy on the old date — and the two then no longer shared a date, so the
+     next draw split one event into two bars sitting days apart. Each copy is
+     its own Outlook event, so each needs its own write.
+     Optimistic only on screen, and only until the server answers. */
+  const parts=(d.parts||[d]).filter(x=>x.graphId&&!x.recurring&&!x.private);
+  if(!parts.length){ calToast("Didn't move — that entry can't be changed from here.",true); return; }
+  const before=new Map(parts.map(x=>[x,{date:x.date,end:x.dateEnd}]));
+  parts.forEach(x=>{x.date=want.date;x.dateEnd=want.end;RM_SAVING.add(x.id);});
+  btn.classList.add('saving'); render();
+  /* EACH RESULT STAYS WITH ITS OWN COPY. Every copy was moved on screen before
+     the writes went out, so a copy Outlook refused has to be put back
+     individually — restoring none of them left the refused one showing a date
+     Outlook does not hold, merged with the one that saved, and nothing on
+     screen said so. Codex, 1 Dec. */
+  const failed=[];
+  await Promise.all(parts.map(x=>
+    calInvoke({action:'move',id:x.graphId,cal:x.type==='erwin'?'erwin':'mosaic',
+      date:want.date,end:want.end})
+      .then(r=>{ if(r.event){x.date=r.event.date;x.dateEnd=r.event.end||r.event.date;} })
+      .catch(err=>{
+        const b=before.get(x); x.date=b.date; x.dateEnd=b.end;
+        failed.push({part:x,why:err.message||'Outlook refused the change.'});
+      })));
+  parts.forEach(x=>RM_SAVING.delete(x.id));   // every write has answered
+  if(failed.length===parts.length){
+    calToast("Didn't move — "+failed[0].why,true);
+  }else if(failed.length){
+    // One copy moved and another did not, and they are now on different dates.
+    // Say exactly that rather than letting one event quietly become two.
+    calToast('Moved to '+fmtRange(want.date,want.end)+', but '+
+      (failed[0].part.type==='erwin'?"Erwin's copy":'one copy')+
+      ' is still on '+fmtRange(before.get(failed[0].part).date,before.get(failed[0].part).end||before.get(failed[0].part).date)+
+      ' — '+failed[0].why,true);
+  }else{
+    // A copy this cannot write stays where it is, and saying so is the whole
+    // point: two dates for one event is only a problem nobody can see.
+    const stuck=rmStuck(d);
+    calToast('Moved to '+fmtRange(want.date,want.end)+' — saved to Outlook.'+
+      (stuck.length?' The planning board still has it on '+fmtRange(was.date,was.end||was.date)+
+        ' — move it there too.':''), stuck.length?true:false);
+  }
+  render();
+}
+function calToast(msg,bad){
+  let t=document.getElementById('calToast');
+  if(!t){t=document.createElement('div');t.id='calToast';document.body.appendChild(t);}
+  t.className='caltoast'+(bad?' bad':'');t.textContent=msg;t.style.display='';
+  clearTimeout(calToast._t); calToast._t=setTimeout(()=>{t.style.display='none';},bad?7000:3500);
+}
+document.addEventListener('pointerdown',e=>{
+  /* A drag that moved sets `suppress` so the click after it is ignored. A
+     drag with the mouse often produces NO click at all, so the flag would
+     still be set when the next real click arrived and would swallow it —
+     every press clears it, whatever is being pressed. */
+  RMDRAG.suppress=false;
+  const btn=e.target.closest&&e.target.closest('.rm-ev');
+  if(btn&&e.button===0)rmDragStart(e,btn);
+});
+document.addEventListener('pointermove',rmDragMove);
+document.addEventListener('pointerup',rmDragEnd);
+/* A CANCELLED DRAG IS NOT A DROP. The browser takes a pointer away for its
+   own reasons — an OS edge gesture, palm rejection, another pointer arriving —
+   and the person never let go of anything. Sending that to Outlook writes a
+   date nobody chose, on a phone, where cancellation is commonplace. Codex,
+   1 Dec. */
+document.addEventListener('pointercancel',rmDragCancel);
+/* ONE MONTH'S GRID. The roadmap draws one of these per month in the period,
+   because the Calendar's range is routinely a quarter — its own default is
+   Q1 2027 — and showing only the month the range STARTS in dropped February
+   and March while the control still said "Q1 2027". A view that silently
+   leaves two thirds of the period out is worse than one that scrolls.
+   Codex, 1 Dec. */
+function rmMonthGrid(y,mi,cards,opts){
+  const first=new Date(y,mi,1), last=new Date(y,mi+1,0), days=last.getDate();
+  const z=(opts&&opts.zoom)||1;
+  const cols=[];
+  for(let d=1;d<=days;d++)cols.push(new Date(y,mi,d).getDay()===0?
+    'minmax('+Math.round(44*z)+'px,1.7fr)':'minmax('+Math.round(26*z)+'px,1fr)');
+  const colStr=cols.join(' ');
+  const head=[];
+  for(let d=1;d<=days;d++){
+    const dt=new Date(y,mi,d), sun=dt.getDay()===0;
+    head.push('<div class="rm-d'+(sun?' sun':'')+(same(dt,TODAY)?' today':'')+'" data-d="'+key(dt)+'">'+
+      '<span class="rm-dow">'+DOW[dt.getDay()]+'</span><span class="rm-num">'+d+'</span></div>');
+  }
+  const evs=cards.filter(c=>rmInMonth(c,first,last));
+  const rows=RM_ROWS.map(([key,label,hue])=>{
+    const mine=evs.filter(e=>rmRow(e)===key);
+    // Overlapping entries stack rather than cover each other.
+    const lanes=[];
+    mine.forEach(e=>{
+      const a=Math.max(1,D(e.date)<first?1:D(e.date).getDate());
+      const b=Math.min(days,D(e.dateEnd||e.date)>last?days:D(e.dateEnd||e.date).getDate());
+      let li=lanes.findIndex(L=>L.every(x=>x.b<a||x.a>b));
+      if(li<0){lanes.push([]);li=lanes.length-1;}
+      lanes[li].push({e,a,b});
+    });
+    /* A LABEL MAY ONLY USE EMPTY SPACE (Hannita, 1 Dec: "nothing should have
+       overlapping text"). A short entry is a chip of its real dates and its
+       name is its own grid cell, spanning exactly the free columns before the
+       next entry in its lane — so two labels cannot overlap. Where there is no
+       gap there is no label, and the name is on the hover, the aria-label and
+       the card. Spilling them produced "aMCKtDaying" at January's density. */
+    const body=lanes.map(L=>{
+      L.sort((x,y)=>x.a-y.a);
+      return '<div class="rm-lane" style="grid-template-columns:'+colStr+'">'+L.map(({e,a,b},i)=>{
+        const next=i+1<L.length?L[i+1].a:days+1;
+        const gap=next-(b+1);
+        const wide=(b-a+1)>=4;
+        const pend=isPendingE(e);
+        const hol=rmIsHoliday(e);
+        const t=rawT(e)||'(no title)';
+        const grab=rmCanDrag(e)?' can-drag':'';
+        const busy=rmSaving(e)?' saving':'';
+        const tip=esc(t)+(hol?' — US holiday':'')+(pend?' — still pending':'')+
+          (busy?' · saving…':grab?' · drag to move, drag an end to change its length':'');
+        const tag=(hol?'<b class="rm-tag hol">US HOLIDAY</b>':'')+(pend?'<b class="rm-tag">PENDING</b>':'');
+        const bar='<button class="rm-ev'+(pend?' pend':'')+(wide?'':' chip')+grab+busy+'" data-ev="'+esc(e.id)+'" title="'+tip+'" aria-label="'+esc(t)+'"'+
+          ' style="--c:'+hue+';grid-column:'+a+' / '+(b+1)+'">'+(wide?'<span>'+tag+esc(t)+'</span>':'')+'</button>';
+        const lab=(!wide&&gap>0)
+          ? '<span class="rm-lab" style="grid-column:'+(b+1)+' / '+next+'" title="'+tip+'">'+tag+esc(t)+'</span>'
+          : '';
+        return bar+lab;
+      }).join('')+'</div>';
+    }).join('')||'<div class="rm-lane"></div>';
+    return '<div class="rm-rowname'+(S.rmRow===key?' on':'')+'" data-rmrow="'+key+'" style="--rowhue:'+rowFill(hue).bg+';--rowink:'+rowFill(hue).ink+';--rowtrue:'+hue+'" title="'+esc(RM_WHAT[key]||'')+'">'+
+             esc(label)+'</div>'+
+           '<div class="rm-rowbody">'+body+'</div>';
+  }).join('');
+  return '<div class="rm-grid" style="--cols:'+colStr+'">'+
+      '<div class="rm-corner">'+esc(MON[mi])+' '+y+'</div>'+
+      '<div class="rm-days" style="grid-template-columns:'+colStr+'">'+head.join('')+'</div>'+
+      rows+'</div>';
+}
+function roadmapBody(){
+  const r=curRange(), from=D(r.from), to=D(r.to);
+  const inRow=c=>!S.rmRow||rmRow(c)===S.rmRow;
+  // Status comes from the Calendar's own Filter panel, not a second control.
+  const inState=c=>S.state==='all'||(S.state==='pending'?isPendingE(c):!isPendingE(c));
+  const inRange=c=>D(c.dateEnd||c.date)>=from&&D(c.date)<=to;
+  const span=rmCards().filter(inRange);
+  const hid=S.rmStaff?0:span.filter(c=>rmIsStaff(c)&&inRow(c)&&inState(c)).length;
+  const shownNow=span.filter(c=>(S.rmStaff||!rmIsStaff(c))&&inRow(c));
+  const evs=shownNow.filter(inState);
+  const pendCount=shownNow.filter(isPendingE).length;
+  /* ZOOM (Hannita, 1 Dec: "i need to be able to zoom in with my fingers on a
+     trackpad or on the phone"). One number scales the day columns; past 1 the
+     month is wider than the screen and the grid scrolls, which is the point. A
+     trackpad pinch arrives as a wheel event with ctrlKey, and a phone pinch is
+     the browser's own, which is why no bar carries touch-action until a drag
+     has actually begun. */
+  const z=S.rmZoom||1;
+  // every month the period touches, in order
+  const grids=[];
+  for(let y=from.getFullYear(),m=from.getMonth();
+      y<to.getFullYear()||(y===to.getFullYear()&&m<=to.getMonth());){
+    grids.push(rmMonthGrid(y,m,evs,{zoom:z}));
+    if(++m>11){m=0;y++;}
+    if(grids.length>24)break;                 // a range nobody meant
+  }
+  const key=RM_ROWS.map(([k,label,hue])=>'<span class="rm-kitem" data-rmrow="'+k+'" title="'+esc(RM_WHAT[k]||'')+'"><i style="background:'+hue+'"></i>'+esc(label)+'</span>').join('')+
+    '<span class="rm-kitem" style="margin-left:4px" title="The date is not settled: it carries a ? on the Mosaic Calendar and nobody has approved it yet.">'+
+    '<b class="rm-tag">PENDING</b>not settled yet</span>';
+  return '<div class="rm-bar">'+
+      '<div class="sub">'+esc(periodLabel())+' · '+evs.length+
+      (S.state==='pending'?' still pending':S.state==='approved'?' approved':' on the roadmap')+
+      (S.state==='all'&&pendCount?' · '+pendCount+' still pending':'')+
+      (hid?' · '+hid+' staff '+(hid===1?'entry':'entries')+' hidden':'')+'</div>'+
+      '<div class="rm-tools">'+
+        '<span class="rm-seg"><button data-rmzoom="out" title="Zoom out">−</button>'+
+        '<button data-rmzoom="reset" title="Fit the month">'+Math.round(z*100)+'%</button>'+
+        '<button data-rmzoom="in" title="Zoom in">+</button></span>'+
+        '<button class="btn-ghost" data-rmzoom="staff">'+(S.rmStaff?'Hide staff':'Show staff')+'</button>'+
+        (S.rmRow?'<button class="btn-ghost" data-rmrow="">All rows</button>':'')+
+      '</div></div>'+
+    '<div class="rm-wrap"><div class="rm-hint" id="rmHint" style="display:none"></div>'+
+      grids.join('')+'</div>'+
+    '<div class="rm-key">'+key+'</div>'+
+    (evs.length?'':'<div class="empty">Nothing on the roadmap for '+esc(periodLabel())+
+      '. The strategic year lives on calendar@mosaic.org — a date added there shows up here.</div>');
+}
+
 function pageCalendar(){
   const fc=filterCount();
-  if(S.view!=='list')S.view='month';
+  /* A PHONE OPENS ON THE AGENDA, a desktop on the month (Hannita, 1 Dec:
+     "like look the google calendar app", "I can see the calendar from the
+     top"). Seven columns at 390px can only hold dots, so the month grid on a
+     phone says how many things are on a day and nothing about what they are;
+     the agenda says what they are. Only until somebody picks a view
+     themselves — S.viewPicked — after which their choice stands. */
+  if(!S.viewPicked)S.view=isPhone()?'list':'month';
+  const canRoad=allowedSections().includes('roadmap');
+  if(S.view==='roadmap'&&!canRoad)S.view='month';
+  if(S.view!=='list'&&S.view!=='roadmap')S.view='month';
   const head='<div class="page-head calhead"><div class="calttl"><h1>Calendar</h1>'+
     (CAL_STALE?'<div class="sub"><span class="stale">Updating…</span></div>':'')+'</div><div class="calctl">'+
     /* How you see it: Month and List (Hannita, 10 Sep). Which dates: the time
        range below, its own control (Paola, 1 Dec). */
-    '<span class="seg"><button data-view="month" class="'+(S.view==='month'?'on':'')+'">Month</button>'+
+    '<span class="seg">'+
+    (canRoad?'<button data-view="roadmap" class="'+(S.view==='roadmap'?'on':'')+'">Roadmap</button>':'')+
+    '<button data-view="month" class="'+(S.view==='month'?'on':'')+'">Month</button>'+
     '<button data-view="list" class="'+(S.view==='list'?'on':'')+'">List</button></span>'+
     '<span class="calnav"><button class="btn-ghost" data-nav="-1" aria-label="Earlier">'+ic('left','width:15px;height:15px')+'</button>'+
     '<label class="tf"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>'+
@@ -3159,6 +4006,10 @@ function pageCalendar(){
     (fc?'<div class="calchips">'+filterChips()+'<button class="fclearall" data-fx="all">Clear</button></div>':'');
   const note=(CAL_NOTE?'<div class="banner">'+ic('info')+'<div>'+esc(CAL_NOTE)+'</div></div>':'')+
     (ERWIN_STATE==='failed'?'<div class="banner">'+ic('info')+'<div>'+esc(ERWIN_ERR)+' <button class="linkbtn" data-erwinretry="1">Try again</button></div></div>':'');
+  if(S.view==='roadmap'){
+    // the address is wantPath()'s job — see render()
+    return head+(DATA_ERR?'<div class="banner">'+ic('info')+'<div>'+esc(DATA_ERR)+'</div></div>':'')+note+roadmapBody();
+  }
   const body=approvalTiles()+(S.view==='list'?listView():monthView());
   return head+(DATA_ERR?'<div class="banner">'+ic('info')+'<div>'+esc(DATA_ERR)+'</div></div>':'')+note+body+legend();
 }
@@ -3233,7 +4084,10 @@ function clRow(e){
   const meta=[e.timeOfDay,placeOf(e.detail)].filter(Boolean).join(' · ');
   // Strategic: the dot is the status; where it is leads the second line.
   const where=strat?'<span class="wchip"><i style="background:'+WHERE[whereKey(e)].hue+'"></i>'+esc(WHERE[whereKey(e)].label)+'</span>':'';
-  return '<button class="cl-ev" data-ev="'+e.id+'">'+
+  return '<button class="cl-ev'+(isPendingE(e)?' pend':'')+'" data-ev="'+e.id+'"'+
+    // The row's own colour, so a phone can draw the whole row as a block the
+    // way Google's agenda does, instead of a dot the size of a full stop.
+    ' style="--hue:'+t.hue+'">'+
     (strat?'<span class="cl-dot" style="background:'+t.hue+'"></span>'
           :'<span class="cl-dot'+(isPendingE(e)?' pend':'')+'" style="'+(isPendingE(e)?'border-color:'+t.hue:'background:'+t.hue)+'"></span>')+
     '<span class="cl-txt"><span class="cl-name">'+esc(e.title)+'</span>'+
@@ -5770,7 +6624,7 @@ async function approveEvent(id,btn){
     if(S.cardOpen){document.getElementById('cardBody').innerHTML=pageEvent();loadNotes();}
     const n2=document.getElementById('approveNote')||note;
     if(n2){n2.textContent=msg;n2.style.color='var(--session-d)';}
-    if(S.section==='calendar')render();
+    if(onCalPage())render();
   }catch(err){
     btn.disabled=false; btn.textContent=was;
     const msg="Couldn't approve it — "+String(err.message||err).slice(0,300);
@@ -5791,7 +6645,7 @@ async function copyTo(partId,to,btn){
     if(S.cardOpen){document.getElementById('cardBody').innerHTML=pageEvent();loadNotes();}
     const n2=document.getElementById('erwinNote');
     if(n2){n2.textContent='Added to '+(to==='erwin'?"Erwin's calendar":'the Mosaic Calendar')+'.';n2.style.color='var(--st-ok-d)';}
-    if(S.section==='calendar')render();
+    if(onCalPage())render();
   }catch(err){
     btn.disabled=false; btn.textContent=was;
     if(note){note.textContent="Couldn't add it — "+String(err.message||err).slice(0,300);note.style.color='var(--red-d)';}
@@ -5850,7 +6704,7 @@ async function saveNewEvent(btn){
     btn.textContent='Added';
     say('Added to the Mosaic Calendar as “'+r.event.title+'”.');
     const d=D(r.event.date), p=periodOf(); if(d<p.from||d>p.to)S.range=monthRange(d);
-    if(S.section==='calendar')render();
+    if(onCalPage())render();
   }catch(err){
     btn.disabled=false; btn.textContent=was;
     say("Couldn't add it — "+String(err.message||err).slice(0,300),true);
@@ -5858,11 +6712,26 @@ async function saveNewEvent(btn){
 }
 
 /* ============================ render ============================ */
-const SECTION_PATH={home:'/',calendar:'/calendar',comms:'/comms',planning:'/pm',facilities:'/facilities',numbers:'/metrics',goals:'/goals',budgets:'/budgets',giving:'/giving',settings:'/settings',admin:'/admin'};
+const SECTION_PATH={home:'/',calendar:'/calendar',roadmap:'/roadmap',comms:'/comms',planning:'/pm',facilities:'/facilities',numbers:'/metrics',goals:'/goals',budgets:'/budgets',giving:'/giving',settings:'/settings',admin:'/admin'};
+/* The address this state should be at. The Roadmap is the one view with an
+   address of its own — /roadmap, so a link to it and the "Opens on" preference
+   both survive a reload — and every other Calendar view is /calendar. */
+function wantPath(){
+  if(S.section==='calendar'&&S.view==='roadmap')return '/roadmap';
+  return SECTION_PATH[S.section]||null;
+}
 function render(){
   renderNav();
-  if(SECTION_PATH[S.section]&&location.pathname!==SECTION_PATH[S.section]){
-    try{history.replaceState(null,'',SECTION_PATH[S.section]);}catch(e){}
+  // ONE DECISION ABOUT THE ADDRESS, IN ONE PLACE. The Roadmap is a VIEW of the
+  // Calendar with its own address, so render() used to rewrite /roadmap to
+  // /calendar and pageCalendar() to rewrite it straight back — two
+  // replaceState calls per render, undoing each other. A trackpad pinch is one
+  // render per wheel event, and Safari caps replaceState at about 100 per 30
+  // seconds; both calls were in try/catch, so the address would simply stop
+  // tracking the view with nothing to show for it. wantPath() decides once.
+  const want=wantPath();
+  if(want&&location.pathname!==want){
+    try{history.replaceState(null,'',want);}catch(e){}
   }
   const m=document.getElementById('main');
   // pageEmbed() shows its frame and returns nothing, so the host has to be put
@@ -5873,6 +6742,13 @@ function render(){
   m.classList.toggle('main-embedded',EMBEDDED.includes(S.section));
   m.innerHTML = S.section==='home'?pageHome()
     : S.section==='calendar'?pageCalendar()
+    /* /roadmap still works as a link: it opens the Calendar on its Roadmap
+       view rather than a section of its own. */
+    /* /roadmap IS the Roadmap view's address, and it stays that way. Rewriting
+       it to /calendar meant a reload came back on Month, so the link and the
+       "Opens on" preference both survived exactly until somebody refreshed.
+       Codex, 1 Dec. */
+    : S.section==='roadmap'?(S.section='calendar',S.view='roadmap',S.viewPicked=true,pageCalendar())
     : S.section==='comms'?pageEmbed('comms')
     : S.section==='planning'?pageEmbed('planning')
     : S.section==='numbers'?pageEmbed('numbers')
@@ -6193,11 +7069,25 @@ document.addEventListener('click',e=>{
   /* Both sides of the merge added to this list — [data-mp] is the Metrics rail,
      [data-newmenu]/[data-newthing] the New menu. Every one of them has to be
      here or its buttons are simply dead. */
-  const t=e.target.closest('[data-go],[data-view],[data-nav],[data-filter],[data-ev],[data-day],[data-task],[data-new],[data-pick],[data-everyone],[data-tl],[data-back],[data-logout],[data-preview],[data-previewexit],[data-previewgo],[data-pickertoggle],[data-pickerrole],[data-profile],[data-fb],[data-newuser],[data-gp],[data-fp],[data-mp],[data-user],[data-dir],[data-dirinvite],[data-pinv],[data-pinvsend],[data-pinvdel],[data-adtab],[data-theme],[data-newcampus],[data-editcampus],[data-addloc],[data-deactivateloc],[data-addtime],[data-rmtime],[data-toggleinactivecampus],[data-toggleusers],[data-newmenu],[data-newthing],[data-cardlist],[data-cardback],[data-closeout],[data-state],[data-colorby],[data-approve],[data-calsave],[data-pickday],[data-erwinretry],[data-toerwin],[data-addnote],[data-period],[data-fpanel],[data-frow],[data-fopt],[data-fx],[data-mtoggle],[data-legend],[data-addcal],[data-addcalopen]');
+  const t=e.target.closest('[data-go],[data-view],[data-nav],[data-filter],[data-ev],[data-day],[data-task],[data-new],[data-pick],[data-everyone],[data-tl],[data-back],[data-logout],[data-preview],[data-previewexit],[data-previewgo],[data-pickertoggle],[data-pickerrole],[data-profile],[data-fb],[data-newuser],[data-gp],[data-fp],[data-mp],[data-user],[data-dir],[data-dirinvite],[data-pinv],[data-pinvsend],[data-pinvdel],[data-adtab],[data-theme],[data-newcampus],[data-editcampus],[data-addloc],[data-deactivateloc],[data-addtime],[data-rmtime],[data-toggleinactivecampus],[data-toggleusers],[data-newmenu],[data-newthing],[data-rmmonth],[data-rmzoom],[data-rmrow],[data-cardlist],[data-cardback],[data-closeout],[data-state],[data-colorby],[data-approve],[data-calsave],[data-pickday],[data-erwinretry],[data-toerwin],[data-addnote],[data-period],[data-fpanel],[data-frow],[data-fopt],[data-fx],[data-mtoggle],[data-legend],[data-addcal],[data-addcalopen]');
   if(!t) return;
   /* The New menu on Home. It has to come before data-new below, and be its own
      attribute: data-new is the Calendars drawer, and one of these buttons
      carrying it would open that instead of starting anything. */
+  if(t.dataset.rmmonth!==undefined){ S.rmMonth=+t.dataset.rmmonth; render(); return; }
+  if(t.dataset.rmrow!==undefined){ S.rmRow=S.rmRow===t.dataset.rmrow?'':t.dataset.rmrow; render(); return; }
+  if(t.dataset.rmzoom){
+    const z=t.dataset.rmzoom;
+    if(z==='in'||z==='out'||z==='reset'){ rmZoomBy(z==='reset'?null:(z==='in'?1.25:0.8)); return; }
+    if(z==='staff')S.rmStaff=!S.rmStaff;
+    else if(z==='today'){S.rmYear=TODAY.getFullYear();S.rmMonth=TODAY.getMonth();}
+    else{ // a year is twelve months, so stepping past either end moves the year
+      let m=S.rmMonth+(z==='next'?1:-1), y=S.rmYear;
+      if(m>11){m=0;y++;} if(m<0){m=11;y--;}
+      S.rmMonth=m; S.rmYear=y;
+    }
+    render(); return;
+  }
   if(t.dataset.newmenu){ S.newMenu=!S.newMenu; render(); return; }
   if(t.dataset.newthing){
     const sec=t.dataset.newthing;
@@ -6381,6 +7271,8 @@ document.addEventListener('click',e=>{
     render(); return;
   }
   if(t.dataset.ev){
+    // a bar that was just dragged is not a bar that was just clicked
+    if(RMDRAG.suppress){RMDRAG.suppress=false;return;}
     /* ONE CARD, WHATEVER IT IS. This used to branch: a planning item opened a
        full page, everything else opened a narrow side drawer with a different
        renderer behind it. So the shape of the card told you which system the
@@ -6761,6 +7653,14 @@ async function profilePage(){
           CAMPUSES.filter(c=>c.active||c.id===homeCampusId())
             .map(c=>'<option value="'+esc(c.id)+'"'+(c.id===homeCampusId()?' selected':'')+'>'+esc(c.name)+'</option>').join('')+
           '</select></span></div>'+
+        /* WHERE THE PORTAL OPENS, theirs to set (Hannita, 1 Dec). It is only a
+           starting page: it is offered from allowedSections(), checked again
+           at boot, and a deep link always wins over it. */
+        '<div class="kv" style="border-bottom:0"><span>Opens on</span><span>'+
+          '<select id="pfLands" class="pa-in" style="width:190px;padding:6px 9px;font-size:13px">'+
+          allowedSections().map(id=>SECTIONS.find(x=>x.id===id)).filter(Boolean)
+            .map(sec=>'<option value="'+esc(sec.id)+'"'+(sec.id===defaultSection()?' selected':'')+'>'+esc(sec.label)+'</option>').join('')+
+          '</select></span></div>'+
         '<button class="btn-primary" id="pfSaveName" style="margin-top:14px">Save changes</button>'+
         '<p style="font-size:12.5px;color:var(--text2);margin:14px 0 0;line-height:1.5">Role and campus are set by an administrator. Your home campus is yours — it fills in the campus when you submit attendance, add something to the board, or ask for a room.</p>'+
       '</div>'+
@@ -6824,12 +7724,16 @@ async function profilePage(){
     const {data:{user}}=await sb.auth.getUser();
     const homeSel=document.getElementById('pfHome');
     const home=homeSel?(homeSel.value||null):undefined;
+    const landSel=document.getElementById('pfLands');
+    const land=landSel?(landSel.value||null):undefined;
     const patch={display_name:v};
     if(home!==undefined)patch.home_campus_id=home;
+    if(land!==undefined)patch.default_section=land;
     const {error}=await sb.from('profiles').update(patch).eq('id',user.id);
     if(error){n.textContent="Couldn't save — "+(error.message||'try again.');return;}
     ME.name=v;
     if(home!==undefined)ME.home_campus_id=home;
+    if(land!==undefined)ME.default_section=land;
     /* The directory's primary campus IS this choice. The database trigger
        copies it too; writing it here as well means the card below is right
        the moment this returns, not after a reload. Only that one field. */
@@ -6905,14 +7809,14 @@ document.addEventListener("change",async e=>{
   if(cs){const r=await paSaveCampus(cs.dataset.id,cs.value);if(S.section==="admin"||S.section==="admin-user")render();if(typeof r==="string")paNote(r);return;}
 });
 let BOOTED=false;
-const PATH_SECTION={"/":"home","/home":"home","/calendar":"calendar","/comms":"comms","/pm":"planning","/planning":"planning","/facilities":"facilities","/numbers":"numbers","/metrics":"numbers","/goals":"goals","/budgets":"budgets","/giving":"giving","/settings":"settings","/admin":"admin"};
+const PATH_SECTION={"/":"home","/home":"home","/calendar":"calendar","/roadmap":"roadmap","/comms":"comms","/pm":"planning","/planning":"planning","/facilities":"facilities","/numbers":"numbers","/metrics":"numbers","/goals":"goals","/budgets":"budgets","/giving":"giving","/settings":"settings","/admin":"admin"};
 async function enterPortal(){
   const {data:{user}}=await sb.auth.getUser();
   if(!user)return;
   try{const {data:s}=await sb.auth.getSession();primeSharedSession(s&&s.session);}catch(e){}
   ME.email=user.email; ME.id=user.id;
-  const {data:prof}=await sb.from("profiles").select("role,display_name,full_name,campus_id,avatar_url,app_access,campus_ids,home_campus_id").eq("id",user.id).single();
-  if(prof){ME.role=prof.role;ME.name=prof.display_name||prof.full_name;ME.campus_id=prof.campus_id;ME.avatar_url=prof.avatar_url;ME.app_access=prof.app_access;ME.campus_ids=prof.campus_ids;ME.home_campus_id=prof.home_campus_id;}
+  const {data:prof}=await sb.from("profiles").select("role,display_name,full_name,campus_id,avatar_url,app_access,campus_ids,home_campus_id,default_section").eq("id",user.id).single();
+  if(prof){ME.role=prof.role;ME.name=prof.display_name||prof.full_name;ME.campus_id=prof.campus_id;ME.avatar_url=prof.avatar_url;ME.app_access=prof.app_access;ME.campus_ids=prof.campus_ids;ME.home_campus_id=prof.home_campus_id;ME.default_section=prof.default_section;}
   /* The campus list, for everyone rather than only admins: the home campus is
      shown in the account menu and picked on the Profile page, and both of
      those are for every person, not just the ones who can open Admin. */
@@ -6933,8 +7837,7 @@ async function enterPortal(){
     }catch(_){/* no campus name, no default — All campuses is a fine start */}
   }
   loadTheme();
-  const want=PATH_SECTION[location.pathname.replace(/\/+$/,"")||"/"];
-  if(want&&allowedSections().includes(want))S.section=want;
+  bootLanding(location.pathname);
   const who=document.getElementById("who"),av=document.querySelector(".rail-foot .avatar");
   if(who)who.textContent=ME.name;
   if(av)av.innerHTML=avatarHtml(ME.avatar_url,ME.name);

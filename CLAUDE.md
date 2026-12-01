@@ -382,6 +382,187 @@ Carlos. It is the portal's own calendar with more on it, not a new one
     unticked, the session lives in sessionStorage only.
 - `tests/strategic-calendar.mjs` covers all of it with made-up events.
 
+## The Executive Roadmap (Erwin's brief via Hannita, 1 Dec 2026)
+
+The year on one horizontal timeline, category rows down the side — "less of a
+calendar, more of a roadmap". It is a second VIEW of calendar@mosaic.org, never
+a second table: item 08 of the brief is one source of truth, so approving a
+date on the Calendar changes it here because there is only one of it.
+
+- **It is a VIEW of the Calendar, not a section** (Hannita, 1 Dec: "the roadmap
+  should not be a separate thing... should be here, as a section like Road Map
+  | Month | List"). `roadmap` stays in `SECTIONS` with `inMenu` ONLY so the
+  per-person permission and its Admin → Users checkbox keep working; the rail
+  does not draw it, `S.view==='roadmap'` draws it, and `/roadmap` redirects to
+  the Calendar on that view. The month it shows is the Calendar's own period —
+  there is one idea of "which dates", not two, so it has no month tabs.
+- **Nobody's role grants it.** `roadmap` carries `restricted:true` and no role
+  preset lists it, so the view is offered only where an admin ticks it for that
+  person (`app_access.roadmap===true`). `PERM_SECTIONS` generates that checkbox
+  from `SECTIONS`, so nothing had to be added by hand.
+- **A LABEL MAY ONLY USE EMPTY SPACE** (Hannita, 1 Dec: "this is so messy",
+  "nothing should have overlapping text"). A short entry is a chip of its real
+  dates and its name is a SEPARATE grid cell spanning exactly the free columns
+  before the next entry in its lane — so two labels cannot overlap, and where
+  there is no gap there is no label and the name is on the hover, the
+  `aria-label` and the card. Spilling labels over each other at January's real
+  density produced "aMCKtDaying".
+- **The row name is FILLED, and the fill and its ink are chosen together.**
+  `rowFill()` takes the better of black and white and, where even that cannot
+  reach 4.5:1, darkens the fill until it does; the left edge keeps the true
+  category colour so the row and the key still match. Seven of the eleven
+  failed 4.5:1 as a flat fill with white on them.
+- **It draws EVERY month in the Calendar's period, one grid each.** The
+  Calendar's own default is a quarter, and showing only the month the range
+  starts in dropped February and March while the control still said "Q1 2027".
+  A view that silently leaves two thirds of the period out is worse than one
+  that scrolls. Codex, 1 Dec.
+- **The Filter panel applies here too.** `rmCards()` filters by the same
+  `shown()` the Month and List views use, merging first so a card is judged on
+  all of its parts — otherwise turning every calendar off left every bar on
+  screen while the chips said they were filtered.
+- **Every day cell carries its own date** (`data-d`), and the drag reads that
+  rather than counting columns. A column's position in the page is not its day
+  of the month once there is more than one grid — and it means a drag CAN cross
+  into another month, by dragging down into that month's grid, whenever the
+  period covers both.
+- 🐛 **Which month the pointer is in is the GRID's question, not the header
+  row's.** Each month grid carries one row of day headers at its top, so
+  picking the header row nearest in Y picked the NEXT month's headers for
+  everything below the midpoint between them — about row 6 of 11. February
+  packs 28 columns into January's width, so the same pixel travel is a
+  different number of days: a purely horizontal drag of LA Marathon (the last
+  row) from Jan 10 to Jan 22 wrote Jan 21, and a purely VERTICAL drift across
+  that midpoint shifted the date by ~28 days while the rule is that vertical
+  movement changes nothing. `rmGridAt()` resolves the grid by its own box
+  first. The same mistake made the side of February read as the end of the
+  quarter; only the first grid's left edge and the last grid's right edge are
+  the period's edges.
+- 🐛 **The drag hint has to live outside the thing that scrolls.** It sat at
+  `top:-24px` inside `.rm-wrap`, which is `overflow:auto` — start-side overflow
+  is clipped, so the only message anybody reads while dragging was never on
+  screen, and the test could not tell because it asserted `textContent`. It is
+  a `position:fixed` pill now, `pointer-events:none`, and the test asserts its
+  box is in the viewport.
+- **One decision about the address, in `wantPath()`.** The Roadmap is a view
+  with an address of its own, so `render()` rewrote `/roadmap` to `/calendar`
+  and `pageCalendar()` rewrote it straight back — two `replaceState` calls per
+  render undoing each other. A trackpad pinch is one render per wheel event and
+  Safari caps `replaceState` at about 100 per 30 seconds, so the address would
+  silently stop tracking the view.
+- **A move in flight locks its card.** `render()` replaces the bar the moment
+  the writes go out, and the replacement was draggable again, so two drags
+  could overlap and whichever response landed last decided the date. `RM_SAVING`
+  holds the EVENT ids, because the button does not survive the redraw.
+- **`/roadmap` is the Roadmap view's own address.** Rewriting it to `/calendar`
+  meant a reload came back on Month, so the link and the "Opens on" preference
+  both survived exactly until somebody refreshed.
+- **It scrolls and it zooms.** The grid is its own scrolling area with the days
+  sticky at the top and the category names sticky at the left. `S.rmZoom`
+  scales the day columns; a trackpad pinch arrives as a ctrl+wheel event, and
+  no bar carries `touch-action` until a drag has actually begun, so a phone
+  pinch is still the browser's own.
+- **A US holiday is Other, with its own tag**, and is never hidden as staff
+  noise — a closed office changes what can be planned around it.
+- **The categories are Hannita's eleven** (1 Dec), verbatim and in her order:
+  Focus · Dates · LA Speakers · Mosaic LA · Mosaic NYC · Mosaic Global ·
+  Mosaic MSC · Campuses · Arena · ERM Travel · Other. **Mosaic LA takes the
+  rhythms with it** — her own bracket, "this would include Mosaic + Rhythm" —
+  so 21 Days of Prayer sits with the Sundays it serves. **Campuses** is every
+  campus that is not LA or NYC, which have rows of their own.
+- **Which row an entry lands in is derived, not stored** (`rmRow()`), and was
+  checked against the real Jan–Mar 2027 calendar rather than guessed. Order
+  matters and is not arbitrary: Focus, then the city, then ERM/Arena/MSC, then
+  NYC, then speakers, then the other campuses. 🐛 `\bfocus\b` swallowed "Arena
+  Call: Business Focus"; Focus is the month's THEME, written "Focus: Culture",
+  so it anchors to the start of the title.
+- **Focus and Dates are not read off anything in particular.** They are filled
+  by putting an entry on calendar@mosaic.org named that way. There is no second
+  list, which is the whole point of item 08.
+- 🐛 **A named row is never staff noise.** `INTERNAL` — the Calendar's own
+  staff-lane test — contains `arena call`, which is right where the question is
+  whether something belongs on the staff lane, and wrong here: it hid every
+  Arena call from the one row they exist for. `INTERNAL` is unchanged and
+  `rmIsStaff()` asks its own question instead, via `RM_NAMED`. Anything landing
+  in Arena, ERM, MSC, New York, Speakers or Rhythms is roadmap work whatever
+  lane it arrived on; only Mosaic and Others can be noise.
+- **Most of the calendar is not roadmap.** Of 31 entries in those six weeks,
+  about 18 were birthdays, PTO, office-closed days and the weekly Team Huddle.
+  So `RM_STAFF` is off by default and the number hidden is PRINTED — rows that
+  quietly disappear read as "this is everything".
+- **A month must fit the screen.** Columns are `fr`, not pixels. The first
+  version used `48px` with Sundays at `120px`, which ran January off the right
+  edge at 1500px — the same complaint Hannita had made about the phone calendar
+  an hour earlier.
+- **A wide bar carries its own label; a narrow one cannot.** Three days is
+  ~90px and no title fits, so a short entry draws as a chip of its real dates
+  and prints its name BESIDE itself in body text (`.rm-ev.narrow`), flipping
+  left near the right edge. The first version spilled white text onto a white
+  page, which reads exactly like a clipped label.
+- `tests/roadmap.mjs` covers all of it with made-up events.
+
+- **Dragging a bar moves it in Outlook** (`action:"move"` on `calendar-events`).
+  Dates only: the title, the "?", the categories, the room and the notes are
+  untouched, so dragging a proposed date keeps it proposed. It never changes a
+  ROW — a row is derived from the title, so a vertical drag would have to
+  rename the event to stick, and half-working is worse than not offering it.
+  A timed event keeps its time: the whole entry shifts by whole days. A
+  repeating event is refused server-side, because moving the master moves every
+  date and splitting the series is not undoable. The bar shows where it is
+  going while the write is in flight and **goes back if the write fails** —
+  nothing says "saved" before Outlook confirms.
+  **A cancelled drag is not a drop** — `pointercancel` has its own handler and
+  writes nothing; the browser takes a pointer away for its own reasons (an OS
+  edge gesture, palm rejection, a second finger) and the person let go of
+  nothing. **A card that cannot be moved WHOLE is not draggable at all**: a
+  card can merge the planning board's entry with Outlook's copy and only the
+  Outlook half is writable from here, so moving it would leave the board's on
+  the old date and — since cards group by date — draw one event as two bars.
+  **A copy Outlook refuses goes back on its own**, because every copy is moved
+  on screen before the writes go out, and the message says which one is still
+  on the old date.
+  The flag that stops a drag also opening the card is cleared on every
+  `pointerdown`: a mouse drag often produces no click at all, so a flag left
+  set swallows the next real one.
+- **Others is what the CITY is doing** (Hannita, 1 Dec: "like NYC marathons or
+  LA marathons"). `RM_CITY` is checked FIRST, before the campus and rhythm
+  rules, so "NYC Marathon" is the city and not Mosaic's New York work, and a
+  marathon weekend is never filed as one of Mosaic's own rhythms. A city event
+  is never staff noise. Add one to calendar@mosaic.org and it lands here.
+- **Orange answers one question: is this settled?** (Hannita, 1 Dec, an hour
+  after taking the pending colour out: "mark these in orange for now".) Both
+  hold, because they answer different questions — the BAR's colour says what
+  something is, one of the eleven; orange says the date is not settled, and it
+  appears only as the "?" tag, the dashed outline and the key. It is not a
+  twelfth category and never colours a bar.
+- **An event naming MSC and ERM is MSC.** `rmRow` asks MSC before ERM, because
+  ERM Travel is for ERM's own trips and Hannita filed the Jan 31 Team Night /
+  Commissioning under MSC. Order in `rmRow` is a decision, not an accident.
+- **Pending is a TAG, not a category** (Hannita, 1 Dec: "we don't need a
+  pending category any more because everything for 2027 is pending. they need
+  pending tags basically and then i should be able to filter just what is
+  [still pending]"). A pending bar keeps its CATEGORY colour and carries a "?"
+  tag plus a dashed outline; the colour key is the eleven categories and
+  nothing else. A twelfth "Pending" swatch read as a category — and in a year
+  where everything is pending, as the only one that mattered. The
+  Everything / Still pending / Approved control reuses the Calendar's own
+  `S.state` rather than keeping a second idea of what pending means, so the two
+  views cannot disagree about one event. The subtitle says how many are still
+  pending without having to filter, and the colour key is clickable.
+- **The left side carries each row's colour** — a solid edge, a dot and a light
+  wash of the hue, never the hue as a flat background: white on that green is
+  2.1:1, the same unreadable row the review caught on the calendar legend a day
+  earlier. Rhythms was moved off Mosaic's exact green, because two rows sharing
+  a colour defeats the point of colour-coding them.
+
+**"Opens on" is a preference, never a permission.** `profiles.default_section`
+is its own column beside `home_campus_id` and for the same reason: `app_access`
+is an admin's record of what somebody may reach, so a preference written into
+it would let a person grant themselves a section by choosing where they land.
+`defaultSection()` checks the choice against `allowedSections()` every time and
+falls back to Home, so a section taken away cannot still be opened by having
+been chosen. A deep link always wins: only a bare `/` honours it.
+
 ## Somebody already decided this — ask before undoing it
 
 Several people work on these apps, through several separate Claude sessions
