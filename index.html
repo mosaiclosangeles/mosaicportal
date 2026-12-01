@@ -1421,7 +1421,21 @@ const WHERE={
 };
 const CAMPUS_KEYS=['la','nyc','chicago','london','mexico','ecuador','online'];
 const STRAT=WHERE;   // the name the rest of the page and the tests use
-function isPendingE(e){return !!e.pending||(e.type==='facility'&&e.status==='waiting');}
+/* Is this still waiting on a decision? Asked of a MERGED card, so it has to
+   read every part, not the one that happens to lead.
+
+   The planning board leads a merged card (SOURCE_RANK), and a proposed Outlook
+   date merges with the board's own entry for the same thing: normTitle strips
+   the "?" along with every other punctuation mark, so "Team Night?" and "Team
+   Night" land in the same group. Reading the lead alone therefore answered
+   "approved" for a date nobody had approved — the card drew indigo and solid
+   while still carrying its Approve button. On a calendar whose whole job is
+   telling a decided date from a proposed one, that is the worst way to be
+   wrong. Codex caught it on 30 Nov (P1). */
+function isPendingE(e){
+  const one=x=>!!x.pending||(x.type==='facility'&&x.status==='waiting');
+  return (e.parts||[e]).some(one);
+}
 /* Where an entry is: its calendar if that is not the shared one, else its campus. */
 function whereKey(e){
   const lane=laneOf(e);
@@ -3185,7 +3199,7 @@ function clRow(e){
   const where=strat?'<span class="wchip"><i style="background:'+WHERE[whereKey(e)].hue+'"></i>'+esc(WHERE[whereKey(e)].label)+'</span>':'';
   return '<button class="cl-ev" data-ev="'+e.id+'">'+
     (strat?'<span class="cl-dot" style="background:'+t.hue+'"></span>'
-          :'<span class="cl-dot'+(e.pending?' pend':'')+'" style="'+(e.pending?'border-color:'+t.hue:'background:'+t.hue)+'"></span>')+
+          :'<span class="cl-dot'+(isPendingE(e)?' pend':'')+'" style="'+(isPendingE(e)?'border-color:'+t.hue:'background:'+t.hue)+'"></span>')+
     '<span class="cl-txt"><span class="cl-name">'+esc(e.title)+'</span>'+
     ((meta||where)?'<span class="cl-meta">'+where+(where&&meta?' · ':'')+esc(meta)+'</span>':'')+'</span>'+
     partDots(e)+
@@ -3276,7 +3290,7 @@ function monthDots(m){
       evs.slice(0,3).map(e=>{const t=palOf(e);
         // Strategic: a dot is the status, mustard or green, nothing else.
         if(S.colorBy==='strategic'&&laneOf(e))return '<i style="background:'+t.hue+'"></i>';
-        return '<i'+(e.pending?' class="pend" style="border-color:'+t.hue+'"':' style="background:'+t.hue+'"')+'></i>';}).join('')+
+        return '<i'+(isPendingE(e)?' class="pend" style="border-color:'+t.hue+'"':' style="background:'+t.hue+'"')+'></i>';}).join('')+
       (evs.length>3?'<b>+</b>':'')+'</span></button>';
   }
   h+='</div></div>';

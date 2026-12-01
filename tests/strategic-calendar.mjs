@@ -350,6 +350,33 @@ await step('the list shows the time',async()=>{
   const t=await p.textContent('[data-ev="cal:h1"]');
   if(!t.includes('2pm'))throw new Error(t);
 });
+/* A proposed date keeps its proposed colour even when it merges with the
+   planning board's own entry for the same thing.
+
+   This is the trap: the board leads a merged card, and normTitle strips the
+   "?" along with every other punctuation mark, so "Team Night?" and "Team
+   Night" group together. Reading the lead's own pending flag answered
+   "approved" for a date nobody had approved — indigo and solid, with the
+   Approve button still sitting on it. On a calendar built to tell a decided
+   date from a proposed one, nothing is worse to get wrong. Codex, 30 Nov (P1). */
+await step('a proposal merged with a board entry still reads as proposed',async()=>{
+  const r=await p.evaluate(()=>{
+    const DATE='2027-02-10';
+    const pend={id:'cal:p1',date:DATE,title:'Team Night?',type:'other',cal:'mosaic',
+                pending:true,graphId:'g1',status:'waiting'};
+    const board={id:'pm:p1',date:DATE,title:'Team Night',type:'event',
+                 boardStatus:'On track',status:'scheduled'};
+    const was=S.colorBy; S.colorBy='strategic';
+    const card=mergeCards([pend,board])[0];
+    const out={lead:card.id, merged:(card.parts||[]).length,
+               pending:isPendingE(card), colour:palOf(card).label};
+    S.colorBy=was; return out;
+  });
+  if(r.merged!==2)throw new Error('they did not merge at all ('+r.merged+') — the trap needs them in one card');
+  if(r.lead!=='pm:p1')throw new Error('the board no longer leads; lead is '+r.lead);
+  if(!r.pending)throw new Error('a card carrying a proposal reported itself approved');
+  if(r.colour!=='Pending')throw new Error('it drew as '+r.colour+', not Pending');
+});
 await p.close();
 await b.close();
 if(errs.length){console.log(errs.join('\n'));bad++;}
