@@ -747,9 +747,15 @@ html.dark .btn-approve{background:#fff;color:#111}
 .legend-wrap{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:14px}
 .legend-wrap .legend{margin-top:0}
 .lshape{white-space:nowrap;display:inline-flex;gap:6px;align-items:center}
-.lpill{font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:4px;line-height:1.3}
-.lpill.solid{background:var(--text);color:var(--surface)}
-.lpill.dash{border:1.5px dashed var(--text2);color:var(--text)}
+.lgi{display:inline-flex;align-items:center;gap:6px;border:0;background:none;font:inherit;font-size:inherit;color:inherit;
+  padding:4px 6px;margin:-4px -2px;border-radius:6px;cursor:pointer}
+.lgi:hover{background:var(--fill)}
+.lgi.off{opacity:.45;text-decoration:line-through}
+.lgi i{display:inline-block;width:9px;height:9px;border-radius:2px}
+.lshape .lgi{font-size:10.5px;font-weight:600;padding:2px 7px;margin:0;border-radius:4px;line-height:1.3}
+.lshape .lgi[data-legend="status:approved"]{background:var(--text);color:var(--surface)}
+.lshape .lgi[data-legend="status:pending"]{border:1.5px dashed var(--text2);color:var(--text)}
+@media(max-width:640px){.lgi{padding:8px 6px;margin:-6px -2px}}
 .fpop .lkey{padding:6px 8px 4px;margin:0}
 @media(max-width:640px){
   /* Three short rows: the title and +; the views and Filter; the period
@@ -1445,6 +1451,8 @@ function campusOf(e){
 function shown(e){
   const src=laneOf(e);
   if(!src||!S.filters.has(src))return false;
+  // LA & church-wide / NYC / other campuses, switched off in the key or the panel.
+  if(S.hideWhere&&S.hideWhere.size&&src==='mosaic'&&S.hideWhere.has(whereKey(e)))return false;
   // All / Approved / Pending. Pending is the "?" in an Outlook title; anything
   // without one — the board, a booking, Erwin's own diary — counts as approved.
   if(S.state==='pending'&&!e.pending)return false;
@@ -1791,10 +1799,17 @@ async function loadCalendar(){
   }
 }
 let ERWIN_STATE='', ERWIN_ERR='', ERWIN_RANGE=null;   // state: '' | loading | ok | failed
-async function loadErwin(from,to,ask,hm){
+async function loadErwin(from,to,ask,hm,retried){
   ERWIN_STATE='loading'; ERWIN_ERR=''; ERWIN_RANGE={from,to,ask,hm};
   try{
     const {data,error}=await ask({start:from,end:to,only:'erwin',include:['erwin']},45000);
+    /* A phone sometimes never sends it at all ("Failed to send a request to
+       the Edge Function"; 1 Dec the server saw no attempt while the shared
+       calendar's arrived a second earlier). One quiet retry first. */
+    if(error&&!retried&&/send a request|fetch|network/i.test(String(error.message||error))){
+      await new Promise(r=>setTimeout(r,2000));
+      return loadErwin(from,to,ask,hm,true);
+    }
     if(error||!data||!data.ok)throw error||new Error((data&&data.error)||'no answer');
     if(data.erwin&&data.erwin.ok===false)throw new Error(data.erwin.reason||'refused');
     const mine=(data.events||[]).filter(e=>e.cal==='erwin');
@@ -2948,8 +2963,16 @@ function calSwatch(k){
   if(k==='mosaic')return 'conic-gradient(var(--comms) 0 34%,var(--gathering) 0 67%,var(--session) 0)';
   return (STRAT[k]||SOURCES[k]).hue;
 }
+/* Which area a church entry belongs to, for the key and the Where filter. */
+function whereKey(e){
+  const c=campusOf(e);
+  if(c==='New York City')return 'nyc';
+  if(c&&c!=='Los Angeles'&&c!=='Mosaic Online')return 'global';
+  return 'la';
+}
+const WHERE_LABEL={la:'LA & church-wide',nyc:'New York City',global:'Other campuses & overseas'};
 function filterCount(){
-  return (S.state!=='all'?1:0)+(S.filters.size<Object.keys(SOURCES).length?1:0)+(S.campus?1:0);
+  return (S.state!=='all'?1:0)+(S.filters.size<Object.keys(SOURCES).length?1:0)+(S.campus?1:0)+((S.hideWhere&&S.hideWhere.size)?1:0);
 }
 function filterPanel(){
   const row=(k,name,val,body)=>'<button class="frow'+(S.fopen===k?' open':'')+'" data-frow="'+k+'"><span class="fn">'+name+'</span>'+
@@ -2969,6 +2992,9 @@ function filterPanel(){
       Object.keys(SOURCES).map(k=>'<button class="fo fo2'+(S.filters.has(k)?' on':'')+'" data-fopt="cal:'+k+'">'+sw(calSwatch(k))+
         '<span><b class="fot">'+esc(SOURCES[k].label)+(k==='erwin'&&ERWIN_STATE==='loading'?' · loading…':'')+'</b><small>'+esc(CAL_NOTE_OF[k]||'')+'</small></span>'+
         (S.filters.has(k)?'<b>✓</b>':'')+'</button>').join(''))+
+    row('where','Where',(S.hideWhere&&S.hideWhere.size)?Object.keys(WHERE_LABEL).filter(k=>!S.hideWhere.has(k)).map(k=>esc(WHERE_LABEL[k])).join(', ')||'None':'<span class="fall">All</span>',
+      Object.keys(WHERE_LABEL).map(k=>{const on=!(S.hideWhere&&S.hideWhere.has(k));
+        return '<button class="fo'+(on?' on':'')+'" data-fopt="where:'+k+'">'+sw(STRAT[k].hue)+'<span>'+esc(WHERE_LABEL[k])+'</span>'+(on?'<b>✓</b>':'')+'</button>';}).join(''))+
     (camps.length?row('campus','Campus',S.campus?esc(S.campus):'<span class="fall">All</span>',
       opt('campus:','All campuses',!S.campus)+camps.map(c=>opt('campus:'+c,esc(c),S.campus===c)).join('')):'')+
     row('colors','Colours',S.colorBy==='strategic'?'Strategic':'By row',
@@ -2983,6 +3009,7 @@ function filterChips(){
   if(S.filters.size<Object.keys(SOURCES).length)
     c.push(['cal',Object.keys(SOURCES).filter(k=>S.filters.has(k)).map(k=>SOURCES[k].label).join(', ')||'No calendars']);
   if(S.campus)c.push(['campus',S.campus]);
+  if(S.hideWhere&&S.hideWhere.size)c.push(['where','Hiding '+[...S.hideWhere].map(k=>WHERE_LABEL[k]).join(', ')]);
   return c.map(([k,l])=>'<span class="fchipv">'+esc(l)+'<button data-fx="'+k+'" aria-label="Remove '+esc(l)+'">×</button></span>').join('');
 }
 function applyFilterOpt(v){
@@ -2991,6 +3018,25 @@ function applyFilterOpt(v){
   else if(k==='cal'){if(S.filters.has(x))S.filters.delete(x);else S.filters.add(x);}
   else if(k==='campus'){S.campus=x;S.campusTouched=true;}
   else if(k==='colors'){S.colorBy=x;S.colorTouched=true;}
+  else if(k==='where'){S.hideWhere=S.hideWhere||new Set();if(S.hideWhere.has(x))S.hideWhere.delete(x);else S.hideWhere.add(x);}
+}
+/* THE KEY IS ALSO A SWITCH (Paola, 1 Dec: "we need to be able to select what
+   we're looking at, can we make them clickable?"). Each entry turns its kind
+   of entry on and off, through the same settings the Filter panel uses — so
+   the two always agree: an area through Where, a calendar through Calendars,
+   Approved / Proposed through Status. Off reads struck through. */
+function legendItem(kind,k,label,swatch){
+  const on=kind==='where'?!(S.hideWhere&&S.hideWhere.has(k))
+          :kind==='cal'?S.filters.has(k)
+          :(S.state==='all'||(k==='pending'?S.state==='pending':S.state==='approved'));
+  return '<button class="lgi'+(on?'':' off')+'" data-legend="'+kind+':'+k+'" aria-pressed="'+on+'">'+swatch+esc(label)+'</button>';
+}
+function toggleLegend(v){
+  const [kind,k]=v.split(':');
+  if(kind==='where'||kind==='cal'){applyFilterOpt(kind+':'+k);return;}
+  // Status: tapping one shows only it; tapping it again shows both.
+  const want=k==='pending'?'pending':'approved';
+  S.state=S.state===want?'all':want;
 }
 function pageCalendar(){
   const fc=filterCount();
@@ -3024,15 +3070,18 @@ function pageCalendar(){
 function filterBar(){return '';}
 /* What each colour means, in the panel and under the calendar. */
 function legendKey(){
+  const sq=c=>'<i style="background:'+c+'"></i>';
   if(S.colorBy==='strategic'){
-    const keys=['la','nyc','global'].concat(SOURCES.erwin?['erwin']:[]).concat(['staff','fac']);
-    return '<div class="legend lkey">'+keys.map(k=>
-      '<span><i style="background:'+STRAT[k].solid+'"></i>'+STRAT[k].label+'</span>').join('')+
-      '<span class="lshape"><b class="lpill solid">Approved</b><b class="lpill dash">Proposed?</b></span></div>';
+    return '<div class="legend lkey">'+
+      ['la','nyc','global'].map(k=>legendItem('where',k,STRAT[k].label,sq(STRAT[k].solid))).join('')+
+      (SOURCES.erwin?legendItem('cal','erwin',"Erwin's calendar",sq(STRAT.erwin.solid)):'')+
+      legendItem('cal','staff','Staff',sq(STRAT.staff.solid))+
+      legendItem('cal','fac','Facilities',sq(STRAT.fac.solid))+
+      '<span class="lshape">'+legendItem('status','approved','Approved','')+legendItem('status','pending','Proposed?','')+'</span></div>';
   }
   return '<div class="legend lkey">'+
-    ['mosaic','staff','fac'].concat(SOURCES.erwin?['erwin']:[]).map(k=>'<span><i style="background:'+SOURCES[k].solid+'"></i>'+SOURCES[k].label+'</span>').join('')+
-    '<span><i style="background:transparent;border:1px dashed var(--text2)"></i>Waiting on someone</span></div>';
+    ['mosaic','staff','fac'].concat(SOURCES.erwin?['erwin']:[]).map(k=>legendItem('cal',k,SOURCES[k].label,sq(SOURCES[k].solid))).join('')+
+    '<span class="lshape">'+legendItem('status','approved','Approved','')+legendItem('status','pending','Waiting / proposed','')+'</span></div>';
 }
 function legend(){
   return '<div class="legend-wrap">'+legendKey()+'<span class="legend-toggle">Colours: <span class="seg">'+
@@ -5754,7 +5803,7 @@ document.addEventListener('click',e=>{
   /* Both sides of the merge added to this list — [data-mp] is the Metrics rail,
      [data-newmenu]/[data-newthing] the New menu. Every one of them has to be
      here or its buttons are simply dead. */
-  const t=e.target.closest('[data-go],[data-view],[data-nav],[data-filter],[data-ev],[data-day],[data-task],[data-new],[data-pick],[data-everyone],[data-tl],[data-back],[data-logout],[data-preview],[data-previewexit],[data-previewgo],[data-pickertoggle],[data-pickerrole],[data-profile],[data-fb],[data-newuser],[data-gp],[data-fp],[data-mp],[data-user],[data-pinv],[data-pinvsend],[data-pinvdel],[data-adtab],[data-theme],[data-newcampus],[data-editcampus],[data-addloc],[data-deactivateloc],[data-addtime],[data-rmtime],[data-toggleinactivecampus],[data-toggleusers],[data-newmenu],[data-newthing],[data-cardlist],[data-cardback],[data-closeout],[data-state],[data-colorby],[data-approve],[data-calsave],[data-pickday],[data-erwinretry],[data-toerwin],[data-addnote],[data-period],[data-fpanel],[data-frow],[data-fopt],[data-fx],[data-mtoggle]');
+  const t=e.target.closest('[data-go],[data-view],[data-nav],[data-filter],[data-ev],[data-day],[data-task],[data-new],[data-pick],[data-everyone],[data-tl],[data-back],[data-logout],[data-preview],[data-previewexit],[data-previewgo],[data-pickertoggle],[data-pickerrole],[data-profile],[data-fb],[data-newuser],[data-gp],[data-fp],[data-mp],[data-user],[data-pinv],[data-pinvsend],[data-pinvdel],[data-adtab],[data-theme],[data-newcampus],[data-editcampus],[data-addloc],[data-deactivateloc],[data-addtime],[data-rmtime],[data-toggleinactivecampus],[data-toggleusers],[data-newmenu],[data-newthing],[data-cardlist],[data-cardback],[data-closeout],[data-state],[data-colorby],[data-approve],[data-calsave],[data-pickday],[data-erwinretry],[data-toerwin],[data-addnote],[data-period],[data-fpanel],[data-frow],[data-fopt],[data-fx],[data-mtoggle],[data-legend]');
   if(!t) return;
   /* The New menu on Home. It has to come before data-new below, and be its own
      attribute: data-new is the Calendars drawer, and one of these buttons
@@ -5907,6 +5956,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.calsave){ saveNewEvent(t); return; }
   if(t.dataset.toerwin){ copyToErwin(t.dataset.toerwin,t); return; }
   if(t.dataset.addnote){ addNote(t); return; }
+  if(t.dataset.legend){ toggleLegend(t.dataset.legend); render(); return; }
   if(t.dataset.mtoggle){ const k=t.dataset.mtoggle; S.mOpen=S.mOpen||{}; S.mOpen[k]=!(t.getAttribute('aria-expanded')==='true'); const y=window.scrollY; render(); window.scrollTo(0,y); return; }
   if(t.dataset.erwinretry&&ERWIN_RANGE){ const R=ERWIN_RANGE; loadErwin(R.from,R.to,R.ask,R.hm).then(()=>render()); render(); return; }
   if(t.dataset.pickday){ S.pickDay=t.dataset.pickday; const y=window.scrollY; render(); window.scrollTo(0,y); return; }
@@ -5923,6 +5973,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.fx){
     const k=t.dataset.fx;
     if(k==='status'||k==='all')S.state='all';
+    if(k==='where'||k==='all')S.hideWhere=new Set();
     if(k==='cal'||k==='all')S.filters=new Set(Object.keys(SOURCES));
     if(k==='campus'||k==='all')S.campus='';
     render(); return;

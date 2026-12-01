@@ -177,6 +177,23 @@ await step('the approval cards follow the status: both for All, one for Pending 
   await p.evaluate(()=>{S.state='all';render();});
   await p.click('[data-view="month"]');
 });
+await step('the key is a switch: tapping NYC hides NYC, says so, and the panel agrees',async()=>{
+  await p.evaluate(()=>{S.colorBy='strategic';render();});
+  const nycShown=()=>p.evaluate(()=>EVENTS.filter(e=>e.id==='cal:p1').some(shown));
+  if(!(await nycShown()))throw new Error('NYC? should start shown');
+  await p.click('.legend [data-legend="where:nyc"]');
+  if(await nycShown())throw new Error('NYC is still shown');
+  if(await p.$eval('.legend [data-legend="where:nyc"]',b=>b.getAttribute('aria-pressed'))!=='false')throw new Error('key not marked off');
+  if(!/Hiding New York City/.test(await p.textContent('.calchips')))throw new Error('no chip');
+  await p.click('[data-fpanel]'); await p.click('[data-frow="where"]');
+  if(await p.$eval('[data-fopt="where:nyc"]',b=>b.classList.contains('on')))throw new Error('panel disagrees');
+  await p.evaluate(()=>{S.fpanel=false;render();});
+  await p.click('.legend [data-legend="where:nyc"]');
+  if(!(await nycShown()))throw new Error('NYC did not come back');
+  await p.click('.legend [data-legend="cal:staff"]');
+  if(await p.evaluate(()=>S.filters.has('staff')))throw new Error('Staff in the key did not switch the Calendars filter');
+  await p.click('.legend [data-legend="cal:staff"]');
+});
 await step('New adds to Outlook as proposed by default',async()=>{
   await p.click('[data-new]');
   await p.fill('#nfTitle','Test Leaders Dinner');
