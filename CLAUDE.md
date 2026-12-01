@@ -59,6 +59,14 @@ spends a token the first already spent, gets a 400 and drops its session —
 which is precisely how Facilities came to show a password box inside a portal
 the person had just signed into. The portal is the only client that refreshes.
 
+**The portal can itself be framed, by Goals** (Paola, 1 Dec). Goals' Admin
+Console → Users & permissions shows `portal.mosaic.org/admin?embed=goals`, so
+its admins manage people in the portal's own screen. Framed, the portal runs
+`autoRefreshToken:false` (`FRAMED`) — the app around it keeps the shared cookie
+fresh, and two refreshers spend each other's tokens. With `?embed=goals`
+(`IN_APP`, remembered for the tab) it hides the rail and phone bar and stays on
+Admin. Unframed, `?embed=` does nothing. `tests/in-app.mjs`.
+
 **The calendar has three sources, and they are not the item types.**
 `SOURCES` (Mosaic Calendar / Staff / Facilities) is a filter chip over one or
 more item types — Staff covers both `other` and `away`, and `comms` maps to no

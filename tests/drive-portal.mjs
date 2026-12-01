@@ -1010,6 +1010,15 @@ await step('Person, Status, Campus and Ministries sort A to Z, then Z to A (Paol
       if(!sorted(filled,dir))throw new Error(k+(dir>0?' A to Z: ':' Z to A: ')+vals);
     }
   }
+  const heads=await p.$$eval('.sd-table thead [data-sdsort]',bs=>bs.map(b=>b.dataset.sdsort+':'+b.querySelector('.sd-arrow').textContent));
+  for(const k of ['name','status','campus','ministries','email','role'])
+    if(!heads.some(h=>h.startsWith(k+':')&&h.slice(k.length+1)))throw new Error('no arrow on '+k+': '+heads);
+  const rolesOf=async()=>(await p.$$eval('.sd-table tbody tr[data-row]',trs=>trs.map(tr=>{const s=tr.children[5].querySelector('select');return s?s.options[s.selectedIndex].text:tr.children[5].innerText.trim();})));
+  await p.click('[data-sdsort="role"]'); let rl=(await rolesOf()).filter(v=>v!=='—');
+  if(!sorted(rl,1))throw new Error('Role A to Z: '+rl);
+  await p.click('[data-sdsort="email"]'); const em=await p.$$eval('.sd-table tbody tr[data-row] .sd-mail',xs=>xs.map(x=>x.textContent.toLowerCase()).filter(v=>v!=='—'));
+  if(!sorted(em,1))throw new Error('Email A to Z: '+em);
+  await p.click('[data-sdsort="ministries"]');await p.click('[data-sdsort="ministries"]');
   const aria=await p.$eval('[data-sdsort="ministries"]',b=>b.closest('th').getAttribute('aria-sort'));
   if(aria!=='descending')throw new Error('aria-sort reads '+aria);
   await p.evaluate(()=>{ADMIN.sort={key:'name',dir:1};render();});

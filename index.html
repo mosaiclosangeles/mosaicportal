@@ -159,7 +159,7 @@ html.dark .rail{background:var(--rail);border-right-color:var(--hairline)}
 html.dark .card,html.dark .pa-card,html.dark .rp-card,html.dark .drawer,html.dark .um-pop,html.dark .gate-card{background:var(--surface);border-color:var(--hairline);color:var(--text)}
 html.dark .pa-table th,html.dark .rp-table th,html.dark .rp-table tr.rp-sec td{background:#201f1e;color:var(--text2)}
 html.dark .pa-table td,html.dark .rp-table td{border-top-color:var(--separator)}
-html.dark .pa-bar input,html.dark .pa-bar select,html.dark .pa-in,html.dark .pa-table select,html.dark .gate-card input{background:#242422;border-color:var(--hairline);color:var(--text)}
+html.dark .pa-bar input,html.dark .pa-bar select,html.dark .pa-in,html.dark .pa-table select,html.dark .gate-card input{background-color:#242422;border-color:var(--hairline);color:var(--text)}
 html.dark .um-item,html.dark .um-name,html.dark .gate-card h1,html.dark .gate-brand .name{color:var(--text)}
 html.dark .um-item:hover{background:var(--fill)}
 html.dark .um-role{background:var(--fill);color:var(--text2)}
@@ -385,9 +385,15 @@ html.dark .pu-check:hover{background:var(--fill)}
 .sd-sort{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px;min-height:28px;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit}
 .sd-sort:hover,.sd-sort.on{color:var(--text)}
 .sd-sort:focus-visible{outline:2px solid var(--text);outline-offset:2px;border-radius:4px}
-.sd-arrow{font-size:12px;min-width:.8em}
+.sd-arrow{font-size:12px;min-width:.8em;opacity:.45}
+.sd-sort.on .sd-arrow{opacity:1}
 .pa-table td{padding:9px 16px;border-top:1px solid #f0f0f0}
 .pa-table select{padding:6px 9px;border:1px solid #e6e6e5;border-radius:7px;font-family:inherit;letter-spacing:inherit;font-size:12.5px;background:#fff;cursor:pointer}
+/* The browser's own arrow sat about 4px from the right edge, crowding the
+   border (Paola, 1 Dec). Our own chevron, 11px in, with room before it. */
+.pa-bar select,.pa-table select,select.pa-in,select.pu-yesno{-webkit-appearance:none;appearance:none;padding-right:32px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a8a8a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 11px center;background-size:10px 6px}
 .pa-name{border:none;background:none;cursor:pointer;padding:0;display:inline-flex;align-items:center;font-family:inherit;letter-spacing:inherit;font-size:14px;color:inherit;text-align:left}
 .pa-name .nm{font-weight:500;border-bottom:1px solid transparent}
 .pa-name:hover .nm{border-bottom-color:currentColor}
@@ -536,6 +542,10 @@ html.dark .subnav button:hover,html.dark .subnav button.on{color:var(--text);bac
 
 /* ---------- main ---------- */
 .main{flex:1;min-width:0;padding:24px 28px 60px}
+/* Inside Goals (IN_APP): the app around us is the navigation. */
+html.in-app .rail,html.in-app .mtop,html.in-app .scrim{display:none!important}
+html.in-app .main{padding:20px 22px 48px!important}
+html.in-app .drawer{top:0!important}
 .page-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:20px;position:relative}
 /* The New menu. Anchored to the button rather than centred on the screen: it is
    a short list of places to go, not a dialog to be dismissed. */
@@ -3803,7 +3813,7 @@ function pageAdmin(){
       ?'<div class="banner">'+ic('info')+'<div>The staff directory did not load'+(ADMIN.dirErr?' — '+esc(ADMIN.dirErr):'')+
         '. Showing portal accounts and saved invites only, so anyone who has neither is missing from this list.</div></div>':'')+
     '<div id="paNote" class="banner" style="display:none"></div>'+
-    '<div class="pa-card" style="overflow-x:auto"><table class="pa-table sd-table"><thead><tr>'+dirSortTh('name','Person')+dirSortTh('status','Status')+dirSortTh('campus','Campus')+dirSortTh('ministries','Ministries')+'<th>Email &amp; Slack</th><th>Role</th><th></th></tr></thead><tbody>'+
+    '<div class="pa-card" style="overflow-x:auto"><table class="pa-table sd-table"><thead><tr>'+dirSortTh('name','Person')+dirSortTh('status','Status')+dirSortTh('campus','Campus')+dirSortTh('ministries','Ministries')+dirSortTh('email','Email &amp; Slack')+dirSortTh('role','Role')+'<th></th></tr></thead><tbody>'+
     (rows.length?rows.map(dirRowHTML).join(''):'<tr><td colspan="7" style="color:var(--text2)">Nobody matches.</td></tr>')+
     '</tbody></table></div>'+
     (archived.length?
@@ -3860,8 +3870,9 @@ function dirRows(){
   const rank={signed_in:0,invite_sent:1,invite_saved:2,no_invite:3,not_in_directory:4,archived:5};
   return out.sort((a,b)=>String(a.name).localeCompare(String(b.name))||(rank[a.status]-rank[b.status]));
 }
-/* Sorting the list (Paola, 1 Dec): click Person, Status, Campus or Ministries
-   to sort A to Z, click it again for Z to A. Status sorts by the word on its
+/* Sorting the list (Paola, 1 Dec): click any heading (Person, Status, Campus,
+   Ministries, Email & Slack, Role) to sort A to Z; every one shows a faint ↕ so
+   it reads as clickable, click it again for Z to A. Status sorts by the word on its
    pill, Ministries by the person's ministries in A-Z order, so everybody in
    Kids sits together. Somebody with no campus or no ministries goes last
    either way round, and ties fall back to the name. Name A-Z is where it
@@ -3872,6 +3883,8 @@ function dirSortKey(r,key){
   if(key==='status')return (DIR_STATUS[r.status]||DIR_STATUS.no_invite).label;
   if(key==='campus')return d.campus||'';
   if(key==='ministries')return (d.ministries||[]).slice().sort((a,b)=>String(a).localeCompare(String(b))).join(', ');
+  if(key==='email')return String(d.email||(r.pend&&r.pend.email)||(r.prof&&String(r.prof.full_name||'').includes('@')?r.prof.full_name:'')||'').toLowerCase();
+  if(key==='role')return r.role?roleLabel(r.role):'';
   return String(r.name||'');
 }
 function dirSort(rows){
@@ -3885,9 +3898,9 @@ function dirSort(rows){
 }
 function dirSortTh(key,label){
   const s=ADMIN.sort||{key:'name',dir:1}, on=s.key===key;
-  const arrow=on?(s.dir===1?'↑':'↓'):'';
+  const arrow=on?(s.dir===1?'↑':'↓'):'↕';
   const next=on&&s.dir===1?'Z to A':'A to Z';
-  return '<th aria-sort="'+(on?(s.dir===1?'ascending':'descending'):'none')+'"><button type="button" class="sd-sort'+(on?' on':'')+'" data-sdsort="'+key+'" title="Sort by '+label.toLowerCase()+', '+next+'">'+
+  return '<th aria-sort="'+(on?(s.dir===1?'ascending':'descending'):'none')+'"><button type="button" class="sd-sort'+(on?' on':'')+'" data-sdsort="'+key+'" title="Sort by '+label.replace('&amp;','and').toLowerCase()+', '+next+'">'+
     label+'<span class="sd-arrow" aria-hidden="true">'+arrow+'</span></button></th>';
 }
 function dirFilter(rows){
@@ -5851,6 +5864,7 @@ async function saveNewEvent(btn){
 /* ============================ render ============================ */
 const SECTION_PATH={home:'/',calendar:'/calendar',comms:'/comms',planning:'/pm',facilities:'/facilities',numbers:'/metrics',goals:'/goals',budgets:'/budgets',giving:'/giving',settings:'/settings',admin:'/admin'};
 function render(){
+  if(IN_APP&&S.section!=='admin'&&S.section!=='admin-user')S.section='admin';
   renderNav();
   if(SECTION_PATH[S.section]&&location.pathname!==SECTION_PATH[S.section]){
     try{history.replaceState(null,'',SECTION_PATH[S.section]);}catch(e){}
@@ -6510,7 +6524,24 @@ const mosaicAuthStorage={
     try{localStorage.removeItem(key);}catch(e){}
   }
 };
-const sb=(typeof supabase!=="undefined")?supabase.createClient(SUPABASE_URL,SUPABASE_ANON,{auth:{storage:mosaicAuthStorage}}):null;
+/* The portal inside another app (Paola, 1 Dec): Goals shows Admin → Users in a
+   frame, so its admins manage people "in the format of the portal" and on the
+   same records. Two rules come with being framed:
+   - FRAMED: never refresh the session. Refresh tokens are single-use, and the
+     app that frames us already keeps the shared .mosaic.org cookie fresh — two
+     refreshers is how Facilities lost its session. We read what it writes.
+   - IN_APP ('goals', from ?embed=goals, remembered for the tab because the
+     router rewrites the address): no rail, no phone bar, Admin only. */
+const FRAMED=(()=>{try{return window.self!==window.top;}catch(e){return true;}})();
+const IN_APP=(()=>{
+  if(!FRAMED)return null;
+  let v=null;
+  try{v=new URLSearchParams(location.search).get('embed');
+    if(v==='goals')sessionStorage.setItem('portal-in-app',v);else v=sessionStorage.getItem('portal-in-app');}catch(e){}
+  return v==='goals'?v:null;
+})();
+if(IN_APP)document.documentElement.classList.add('in-app');
+const sb=(typeof supabase!=="undefined")?supabase.createClient(SUPABASE_URL,SUPABASE_ANON,{auth:{storage:mosaicAuthStorage,autoRefreshToken:!FRAMED}}):null;
 /* Supabase only writes to storage when the session changes, so anyone who
    signed in before the shared cookie existed still has their session in
    localStorage only — and the embedded apps, which read the cookie, would
