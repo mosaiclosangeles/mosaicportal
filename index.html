@@ -1507,6 +1507,15 @@ body.rm-full main,body.rm-full #main{padding:10px 14px}
 .rm-seg button.on{background:#202020;color:#fff}
 .rm-key{display:flex;flex-wrap:wrap;gap:14px;margin-top:14px;font-size:12px;color:var(--text2)}
 .rm-kitem.off{opacity:.4;text-decoration:line-through}
+/* THE NAME SHOWS AT ONCE ON HOVER (Hannita, 1 Dec: "when I hover over with a
+   mouse, it's not giving me the full view of like what the text is. I should
+   see that automatically"). The native title tooltip waits about a second and
+   then draws wherever the browser likes; on a row of clipped chips that reads
+   as nothing happening. This one appears on mouseover. */
+#rmTip{position:fixed;z-index:400;pointer-events:none;max-width:460px;
+  background:#202020;color:#fff;padding:7px 11px;border-radius:8px;
+  font-size:12.5px;font-weight:600;line-height:1.35;
+  box-shadow:0 6px 20px rgba(0,0,0,.28);white-space:pre-line}
 .rm-kitem{display:inline-flex;align-items:center;gap:6px;cursor:pointer;
   padding:3px 6px;border-radius:5px}
 .rm-kitem:hover{background:var(--fill)}
@@ -3734,7 +3743,10 @@ function rmCards(){
   // count them first. Dropping them here made the printed count always zero —
   // which is the one thing this whole mechanism must not do, because a row
   // that quietly disappears reads as "this is everything".
-  return base.concat(rmSpeakerCards(base));
+  // the speakers are worked out first, because doing so decides which records
+  // they absorb — those drop out of their own rows rather than drawing twice
+  const spk=rmSpeakerCards(base);
+  return base.filter(c=>!RM_FOLDED.has(c.id)).concat(spk);
 }
 /* LA SPEAKERS WAS EMPTY (Hannita, 1 Dec: "Speakers are not showing"), and the
    reason is that nothing on calendar@mosaic.org is NAMED after a speaker —
@@ -3773,8 +3785,21 @@ function speakerOf(p){
    on the same day. The row is synthesised entries only now; the entry it was
    read from keeps its own row, and the card says which calendars it is on. */
 const rmSpeakerSrc=new Set();
+/* A SPEAKER'S DAY IS ONE ENTRY, and it swallows every record about them
+   (Hannita, 1 Dec: "we have Eric Johnson... That should all be consolidated
+   into LA speakers"). One Sunday had him three times: the entry named
+   "Eric Johnson -Guest speaker" on the Mosaic calendar, the card synthesised
+   from its description, and "Eric Johnson speaking at Mosaic" on Erwin's.
+   They are one person speaking once. So the synthesised entry takes the NAME,
+   and every card on that date whose title carries that name is folded into
+   it as a part — which is also what makes the card able to say which
+   calendars it is on — and drops out of its own row.
+   It matches on the speaker's full name, never a first name: "Eric" would
+   swallow anything with an Eric in it. */
+const RM_FOLDED=new Set();
 function rmSpeakerCards(cards){
   const out=[], seen=new Set();
+  RM_FOLDED.clear(); rmSpeakerSrc.clear();
   cards.forEach(c=>{
     (c.parts||[c]).forEach(p=>{
       const who=speakerOf(p);
@@ -3783,11 +3808,22 @@ function rmSpeakerCards(cards){
       const k=p.date+'|'+who.toLowerCase();
       if(seen.has(k))return; seen.add(k);
       rmSpeakerSrc.add(c.id);                      // the entry this was read from
+      /* Every record of this person on this day, folded in. Two words at
+         least, so a one-word name cannot hoover up the day. */
+      const parts=[];
+      if(who.trim().split(/\s+/).length>1){
+        const rx=new RegExp('\\b'+who.trim().replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\s+/g,'\\s+')+'\\b','i');
+        cards.forEach(o=>{
+          if(o.date!==p.date||!rx.test(rawT(o)))return;
+          RM_FOLDED.add(o.id);
+          (o.parts||[o]).forEach(x=>parts.push(x));
+        });
+      }
       // 🐛 a speaker bar was INERT: a 'spk:' id is not in EVENTS, so
       // openCard() bailed on its first line and the click did nothing.
       // It opens the gathering it was read from — the record the name is on.
       out.push({id:'spk:'+k,evId:c.id,type:'speaker',rmSpeaker:true,title:who,
-        date:p.date,dateEnd:p.date,parts:null});
+        date:p.date,dateEnd:p.date,parts:parts.length?parts:null});
     });
   });
   return out;
@@ -3842,6 +3878,57 @@ document.addEventListener('fullscreenchange',()=>{
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&S.rmFull&&!document.fullscreenElement)rmFullScreen(false);
 });
+/* The zoom a gesture is building up, applied once a frame. */
+let _rmZoomRaf=0, _rmZoomKeep=null;
+function rmZoomNudge(f){
+  const w=document.querySelector('.rm-wrap');
+  if(w&&!_rmZoomKeep)_rmZoomKeep={l:w.scrollLeft,t:w.scrollTop,cw:w.clientWidth,was:S.rmZoom||1};
+  S.rmZoom=Math.min(4,Math.max(0.6,(S.rmZoom||1)*f));
+  if(_rmZoomRaf)return;
+  _rmZoomRaf=requestAnimationFrame(()=>{
+    _rmZoomRaf=0;
+    const keep=_rmZoomKeep; _rmZoomKeep=null;
+    render();
+    const w2=document.querySelector('.rm-wrap');
+    if(w2&&keep){                       // keep the middle of the view where it was
+      const r=S.rmZoom/keep.was;
+      w2.scrollLeft=Math.max(0,(keep.l+keep.cw/2)*r-keep.cw/2);
+      w2.scrollTop=keep.t;
+    }
+  });
+}
+/* The hover card. It reads the bar's own aria-label, which is the full name
+   whether or not the bar had room to print it, so there is one source for
+   what a thing is called. Tracks the pointer, never covers it, and never
+   leaves itself on screen: any scroll, any leave, any click takes it away. */
+let _rmTipEl=null;
+function rmTipHide(){ if(_rmTipEl){_rmTipEl.remove();_rmTipEl=null;} }
+function rmTipShow(el,x,y){
+  const t=el.getAttribute('aria-label')||el.getAttribute('title')||'';
+  if(!t)return;
+  if(!_rmTipEl){_rmTipEl=document.createElement('div');_rmTipEl.id='rmTip';document.body.appendChild(_rmTipEl);}
+  _rmTipEl.textContent=t;
+  const r=_rmTipEl.getBoundingClientRect();
+  // flip above / to the left near an edge, so it is never half off screen
+  let left=x+14, top=y+18;
+  if(left+r.width>innerWidth-8)left=Math.max(8,x-r.width-14);
+  if(top+r.height>innerHeight-8)top=Math.max(8,y-r.height-14);
+  _rmTipEl.style.left=left+'px'; _rmTipEl.style.top=top+'px';
+}
+document.addEventListener('mouseover',e=>{
+  const b=e.target.closest&&e.target.closest('.rm-ev,.rm-lab');
+  if(!b){rmTipHide();return;}
+  rmTipShow(b,e.clientX,e.clientY);
+});
+document.addEventListener('mousemove',e=>{
+  if(!_rmTipEl)return;
+  const b=e.target.closest&&e.target.closest('.rm-ev,.rm-lab');
+  if(!b){rmTipHide();return;}
+  rmTipShow(b,e.clientX,e.clientY);
+});
+document.addEventListener('scroll',rmTipHide,true);
+document.addEventListener('click',rmTipHide,true);
+document.addEventListener('pointerdown',rmTipHide,true);
 function rmZoomBy(f){
   // zoom keeps the middle of the view, read off the one scroller
   const w=document.querySelector('.rm-wrap');
@@ -3868,8 +3955,13 @@ document.addEventListener('wheel',e=>{
      dozens. deltaY carries how far the fingers moved, so the factor follows
      it — clamped per event so one violent gesture cannot jump the whole
      range. */
-  const f=Math.exp(-e.deltaY*0.02);
-  rmZoomBy(Math.min(1.6,Math.max(0.625,f)));
+  /* 🐛 A PINCH OUTRAN THE REDRAW. Every wheel event called rmZoomBy, which
+     re-rendered the whole roadmap — 161 entries — so the gesture produced far
+     more events than the page could draw and most of the pinch was lost: a
+     full two-finger spread moved 100% to 101%. The NUMBER moves on every
+     event now and the DRAWING is throttled to one frame, so the zoom follows
+     the fingers however fast they move. */
+  rmZoomNudge(Math.exp(-e.deltaY*0.035));
 },{passive:false});
 function rmColW(){
   const d=document.querySelector('.rm-d');
@@ -4239,7 +4331,15 @@ function rmRangeGrid(from,to,cards,opts){
       return '<div class="rm-lane" style="grid-template-columns:'+colStr+'">'+L.map(({e,a,b},i)=>{
         const next=i+1<L.length?L[i+1].a:n+1;
         const gap=next-(b+1);
-        const wide=(b-a+1)>=4;
+        /* INSIDE THE BAR WHENEVER IT FITS (Hannita, 1 Dec: "Why can't the
+           ERM be inside?"). It used to go by LENGTH IN DAYS — four or more —
+           which asks the wrong question: "ERM" fits in a single day's column
+           and "Campus Leads Meeting" does not fit in four. So measure the
+           name against the bar it would sit in, at the zoom actually on
+           screen. A holiday tag takes its own room first. */
+        const hol0=rmIsHoliday(e), t0=rmT(e)||'(no title)';
+        const need=t0.length*6.8+14+(hol0?72:0);
+        const wide=(b-a+1)*cw>=need;
         const hol=rmIsHoliday(e);
         const t=rmT(e)||'(no title)';
         const grab=rmCanDrag(e)?' can-drag':'';
@@ -4254,7 +4354,7 @@ function rmRangeGrid(from,to,cards,opts){
         const tip=esc(t)+(hol?' — US holiday':'')+
           (busy?'\nSaving…':grab?'\nDrag to move · drag an end to change its length':'');
         const tag=(hol?'<b class="rm-tag hol">US HOLIDAY</b>':'');
-        const bar='<button class="rm-ev'+(wide?'':' chip')+grab+busy+'" data-ev="'+esc(e.evId||e.id)+'" title="'+tip+'" aria-label="'+esc(t)+'"'+
+        const bar='<button class="rm-ev'+(wide?'':' chip')+grab+busy+'" data-ev="'+esc(e.evId||e.id)+'" aria-label="'+tip+'"'+
           ' style="--c:'+hue+';grid-column:'+a+' / '+(b+1)+'">'+(wide?'<span>'+tag+esc(t)+'</span>':'')+'</button>';
         /* The name beside a chip is a BUTTON, not a span (Hannita, 1 Dec:
            "if I click it on the phone, I want to be able to see the view of
@@ -4263,7 +4363,7 @@ function rmRangeGrid(from,to,cards,opts){
            where there is no hover to fall back on, tapping it has to open the
            card the same way tapping the chip does. */
         const lab=(!wide&&gap>0)
-          ? '<button class="rm-lab" data-ev="'+esc(e.evId||e.id)+'" style="grid-column:'+(b+1)+' / '+next+'" title="'+tip+'" aria-label="'+esc(t)+'">'+tag+esc(t)+'</button>'
+          ? '<button class="rm-lab" data-ev="'+esc(e.evId||e.id)+'" style="grid-column:'+(b+1)+' / '+next+'" aria-label="'+tip+'">'+tag+esc(t)+'</button>'
           : '';
         return bar+lab;
       }).join('')+'</div>';

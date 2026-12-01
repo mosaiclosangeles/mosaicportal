@@ -1057,11 +1057,14 @@ await step('a speaker is one entry, not one per record',async()=>{
     return {inRow:body?[...body.querySelectorAll('.rm-ev')]
               .map(x=>x.getAttribute('aria-label')||'')
               .filter(t=>/Dana Ruiz/i.test(t)):['no speakers row'],
-            // the entry it was read from keeps its own row rather than vanishing
+            // every record of that person that day is folded into the one
+            // entry, so the card can say which calendars carry it
             src:rmCards().filter(c=>/Dana Ruiz/i.test(c.title||''))
-              .map(c=>rmRow(c)).sort()};});
+              .map(c=>rmRow(c)).sort(),
+            parts:(rmCards().find(c=>/Dana Ruiz/i.test(c.title||''))||{}).parts||[]};});
   if(r.inRow.length!==1)throw new Error(r.inRow.length+' Dana Ruiz entries in LA Speakers: '+r.inRow.join(' | '));
-  if(r.src.join(',')!=='la,speakers')throw new Error('rows are '+r.src.join(',')+', expected la,speakers');
+  if(r.src.join(',')!=='speakers')throw new Error('rows are '+r.src.join(',')+', expected just speakers');
+  if(!r.parts.length)throw new Error('the entry carries no parts, so its card cannot say which calendars');
   await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>e.id!=='cal:ej');render();});
 });
 
