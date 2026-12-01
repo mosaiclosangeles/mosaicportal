@@ -473,6 +473,74 @@ await step('a drag across a Sunday lands on the day it was dropped on',async()=>
   if(c.date!=='2027-01-25')throw new Error('dropped on the 25th, wrote '+c.date+' (hint said "'+hint+'")');
 });
 
+console.log('--- self-review, Codex out of credits ---');
+// P1: with several month grids on screen, the date was read off whichever ROW
+// OF DAY HEADERS was nearest in Y — so everything below the midpoint between
+// January's header and February's (about row 6 of 11) resolved its date off
+// FEBRUARY's columns. February packs 28 columns into January's width, so the
+// same pixel travel is a different number of days. LA Marathon is the last row
+// of eleven, which is exactly where it bit.
+await step('a low row reads its date off its OWN month, not the next one',async()=>{
+  await p.evaluate(()=>{S.state='all';S.rmRow='';S.rmStaff=false;S.rmZoom=1;S.range=qRange(2027,1);render();});
+  calls.length=0;
+  const bar=await barOf('LA Marathon');            // the 'other' row, Jan 10
+  const target=await p.evaluate(()=>{
+    // the 22nd IN JANUARY'S OWN GRID, the first of the three
+    const g=document.querySelectorAll('.rm-grid')[0];
+    const d=g.querySelector('.rm-d[data-d="2027-01-22"]');
+    const r=d.getBoundingClientRect();return {x:r.left+r.width/2};});
+  await p.mouse.move(bar.x+bar.width/2,bar.y+bar.height/2);
+  await p.mouse.down();
+  // purely horizontal: the row it is in must not change the answer
+  await p.mouse.move(target.x,bar.y+bar.height/2,{steps:14});
+  await p.waitForTimeout(120);
+  const hint=await p.evaluate(()=>document.getElementById('rmHint').textContent);
+  await p.mouse.up(); await p.waitForTimeout(600);
+  const c=calls.filter(x=>x.action==='move').pop();
+  if(!c)throw new Error('nothing was written (hint read "'+hint+'")');
+  if(c.date!=='2027-01-22')throw new Error('dropped on 22 Jan, wrote '+c.date+' (hint said "'+hint+'")');
+  await p.evaluate(()=>{EVENTS.filter(e=>/LA Marathon/.test(e.title))
+      .forEach(e=>{e.date='2027-01-10';e.dateEnd='2027-01-10';});
+    S.range=monthRange(new Date(2027,0,1));render();});
+});
+// The hint is the only thing anybody reads while dragging, and it was inside
+// the scrolling grid at top:-24px — start-side overflow, clipped, never on
+// screen. Asserting textContent could not catch that, so assert the pixel.
+await step('the drag hint is actually on screen, not clipped by the grid',async()=>{
+  await p.evaluate(()=>{S.state='all';S.rmRow='';S.rmStaff=false;S.rmZoom=1;S.range=monthRange(new Date(2027,0,1));render();});
+  const bar=await barOf('Vision Sunday'), w=await colW();
+  await p.mouse.move(bar.x+bar.width/2,bar.y+bar.height/2);
+  await p.mouse.down();
+  await p.mouse.move(bar.x+bar.width/2+w*2,bar.y+bar.height/2,{steps:8});
+  await p.waitForTimeout(100);
+  const r=await p.evaluate(()=>{
+    const h=document.getElementById('rmHint');
+    const b=h.getBoundingClientRect();
+    const seen=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);
+    return {text:h.textContent,w:b.width,
+      inView:b.top>=0&&b.bottom<=innerHeight&&b.left>=0&&b.right<=innerWidth,
+      // pointer-events:none means the hit is whatever is UNDER it — what
+      // matters is that the hint's box is on screen and has been painted
+      painted:getComputedStyle(h).display!=='none'&&b.width>0,under:seen&&seen.tagName};
+  });
+  await p.mouse.up(); await p.waitForTimeout(400);
+  if(!/Move to/.test(r.text))throw new Error('the hint said "'+r.text+'"');
+  if(!r.painted)throw new Error('the hint has no box');
+  if(!r.inView)throw new Error('the hint is off screen: '+JSON.stringify(r));
+});
+// And the other half of the same mistake: running off the side of ONE month is
+// not running off the end of the period when the months either side are drawn.
+await step('the side of a middle month is not the end of the period',async()=>{
+  await p.evaluate(()=>{S.state='all';S.rmRow='';S.rmStaff=false;S.rmZoom=1;S.range=qRange(2027,1);render();});
+  const r=await p.evaluate(()=>{
+    const g=document.querySelectorAll('.rm-grid')[1];   // February
+    const b=g.getBoundingClientRect();
+    const d=g.querySelector('.rm-d[data-d="2027-02-01"]').getBoundingClientRect();
+    return {edge:rmPastEdge(d.left-30,b.top+b.height/2),day:rmDayAt(d.left-30,b.top+b.height/2)};});
+  if(r.edge)throw new Error('the side of February read as the end of the quarter');
+  if(r.day!=='2027-02-01')throw new Error('it clamped to '+r.day+' instead of 1 Feb');
+});
+
 console.log('--- Codex, third pass ---');
 // P1: pointercancel ran the same commit path as pointerup, so a drag the
 // browser took away — an OS gesture, palm rejection — wrote to Outlook.

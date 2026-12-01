@@ -1376,7 +1376,17 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
 .rm-ev.can-drag.dragging{cursor:grabbing;opacity:.85;z-index:5}
 .rm-ev.saving{opacity:.6}
 /* what the drag is about to do, said in words rather than left to the eye */
-.rm-hint{position:absolute;right:0;top:-24px;font-size:12px;font-weight:600;color:var(--text2)}
+/* THE DRAG HINT IS THE ONLY THING ANYBODY READS WHILE DRAGGING, so it must not
+   live inside the thing that scrolls. It sat at top:-24px inside .rm-wrap,
+   which is overflow:auto — start-side overflow is CLIPPED, so the message was
+   never on screen at all and the test, which asserts textContent, could not
+   tell. Fixed to the viewport it cannot be clipped, and it stays readable
+   wherever the grid is scrolled to. pointer-events:none so it never eats the
+   drag it is describing. */
+.rm-hint{position:fixed;left:50%;transform:translateX(-50%);bottom:22px;z-index:60;
+  padding:7px 14px;border-radius:999px;background:var(--surface);border:1px solid var(--hairline);
+  box-shadow:0 6px 20px rgba(0,0,0,.18);font-size:13px;font-weight:600;color:var(--text);
+  pointer-events:none;max-width:90vw}
 .rm-wrap{position:relative}
 .caltoast{position:fixed;left:50%;transform:translateX(-50%);bottom:26px;z-index:90;
   background:#202020;color:#fff;padding:11px 16px;border-radius:var(--r-btn);font-size:13.5px;
@@ -3575,33 +3585,57 @@ function rmColW(){
    that. Which also means a drag CAN cross a month boundary whenever the period
    covers both months, because the next month's columns are right there.
    Codex, 1 Dec. */
-function rmDayCells(){ return [...document.querySelectorAll('.rm-d[data-d]')]; }
-function rmDayAt(x,y){
-  const ds=rmDayCells();
-  if(!ds.length)return null;
-  // the row of days the pointer is nearest, then the column within it
-  let best=null,bestDy=Infinity;
-  ds.forEach(el=>{
-    const r=el.getBoundingClientRect();
-    const dy=(y==null)?0:(y<r.top?r.top-y:y>r.bottom?y-r.bottom:0);
-    if(dy<bestDy-0.5){bestDy=dy;best=[el];}
-    else if(Math.abs(dy-bestDy)<=0.5&&best)best.push(el);
+function rmGrids(){ return [...document.querySelectorAll('.rm-grid')]; }
+function rmDayCells(grid){
+  return [...(grid||document).querySelectorAll('.rm-d[data-d]')];
+}
+/* WHICH MONTH THE POINTER IS IN IS THE GRID'S QUESTION, NOT THE HEADER ROW'S.
+   A period draws one grid per month, and each grid carries ONE row of day
+   headers at its top. Picking the header row nearest in Y therefore picked the
+   NEXT month's header for everything below the midpoint between them — about
+   row 6 of 11 — so a drag in the Arena or ERM row of January resolved its date
+   off February's columns. February packs 28 columns into January's width, so
+   the same pixel travel is a different number of days: Jan 5 → Jan 8 wrote
+   Jan 7, and a purely VERTICAL drift across that midpoint shifted the date by
+   ~28 days while the rule is that vertical movement changes nothing.
+   So resolve the grid first, by its own box, and read the day from that. */
+function rmGridAt(y){
+  const gs=rmGrids();
+  if(!gs.length)return null;
+  if(y==null)return gs[0];
+  let best=gs[0],bestDy=Infinity;
+  gs.forEach(g=>{
+    const r=g.getBoundingClientRect();
+    const dy=(y<r.top?r.top-y:y>r.bottom?y-r.bottom:0);
+    if(dy<bestDy){bestDy=dy;best=g;}
   });
-  if(!best)return null;
-  for(const el of best){
+  return best;
+}
+function rmDayAt(x,y){
+  const g=rmGridAt(y);
+  const ds=rmDayCells(g);
+  if(!ds.length)return null;
+  for(const el of ds){
     const r=el.getBoundingClientRect();
     if(x>=r.left&&x<r.right)return el.dataset.d;
   }
-  const f=best[0].getBoundingClientRect();
-  return x<f.left?best[0].dataset.d:best[best.length-1].dataset.d;
+  const f=ds[0].getBoundingClientRect();
+  return x<f.left?ds[0].dataset.d:ds[ds.length-1].dataset.d;
 }
-/* Whether the pointer has run off the end of the period — the only place a
-   drag still cannot go, because there are no more columns to land on. */
+/* Whether the pointer has run off the end of the PERIOD — the only place a
+   drag still cannot go, because there are no more columns to land on. Running
+   off the side of one month is not that: with several grids on screen, the
+   month under the pointer decides, and only its own period edge is an edge. */
 function rmPastEdge(x,y){
-  const ds=rmDayCells();
+  const gs=rmGrids();
+  if(!gs.length)return false;
+  const g=rmGridAt(y);
+  const ds=rmDayCells(g);
   if(!ds.length)return false;
   const a=ds[0].getBoundingClientRect(), b=ds[ds.length-1].getBoundingClientRect();
-  return x<a.left||x>=b.right;
+  if(x<a.left)return g===gs[0];
+  if(x>=b.right)return g===gs[gs.length-1];
+  return false;
 }
 /* Where a given date sits, so the bar can follow the pointer exactly rather
    than by a multiple of a width that is not the same for every column. */
@@ -3963,11 +3997,9 @@ function pageCalendar(){
   const note=(CAL_NOTE?'<div class="banner">'+ic('info')+'<div>'+esc(CAL_NOTE)+'</div></div>':'')+
     (ERWIN_STATE==='failed'?'<div class="banner">'+ic('info')+'<div>'+esc(ERWIN_ERR)+' <button class="linkbtn" data-erwinretry="1">Try again</button></div></div>':'');
   if(S.view==='roadmap'){
-    // and the address says so, so a reload comes back to it
-    try{if(location.pathname!=='/roadmap')history.replaceState({},'','/roadmap');}catch(_){}
+    // the address is wantPath()'s job — see render()
     return head+(DATA_ERR?'<div class="banner">'+ic('info')+'<div>'+esc(DATA_ERR)+'</div></div>':'')+note+roadmapBody();
   }
-  try{if(location.pathname==='/roadmap')history.replaceState({},'','/calendar');}catch(_){}
   const body=approvalTiles()+(S.view==='list'?listView():monthView());
   return head+(DATA_ERR?'<div class="banner">'+ic('info')+'<div>'+esc(DATA_ERR)+'</div></div>':'')+note+body+legend();
 }
@@ -6638,10 +6670,25 @@ async function saveNewEvent(btn){
 
 /* ============================ render ============================ */
 const SECTION_PATH={home:'/',calendar:'/calendar',roadmap:'/roadmap',comms:'/comms',planning:'/pm',facilities:'/facilities',numbers:'/metrics',goals:'/goals',budgets:'/budgets',giving:'/giving',settings:'/settings',admin:'/admin'};
+/* The address this state should be at. The Roadmap is the one view with an
+   address of its own — /roadmap, so a link to it and the "Opens on" preference
+   both survive a reload — and every other Calendar view is /calendar. */
+function wantPath(){
+  if(S.section==='calendar'&&S.view==='roadmap')return '/roadmap';
+  return SECTION_PATH[S.section]||null;
+}
 function render(){
   renderNav();
-  if(SECTION_PATH[S.section]&&location.pathname!==SECTION_PATH[S.section]){
-    try{history.replaceState(null,'',SECTION_PATH[S.section]);}catch(e){}
+  // ONE DECISION ABOUT THE ADDRESS, IN ONE PLACE. The Roadmap is a VIEW of the
+  // Calendar with its own address, so render() used to rewrite /roadmap to
+  // /calendar and pageCalendar() to rewrite it straight back — two
+  // replaceState calls per render, undoing each other. A trackpad pinch is one
+  // render per wheel event, and Safari caps replaceState at about 100 per 30
+  // seconds; both calls were in try/catch, so the address would simply stop
+  // tracking the view with nothing to show for it. wantPath() decides once.
+  const want=wantPath();
+  if(want&&location.pathname!==want){
+    try{history.replaceState(null,'',want);}catch(e){}
   }
   const m=document.getElementById('main');
   // pageEmbed() shows its frame and returns nothing, so the host has to be put

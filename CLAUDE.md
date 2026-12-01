@@ -426,6 +426,30 @@ date on the Calendar changes it here because there is only one of it.
   of the month once there is more than one grid — and it means a drag CAN cross
   into another month, by dragging down into that month's grid, whenever the
   period covers both.
+- 🐛 **Which month the pointer is in is the GRID's question, not the header
+  row's.** Each month grid carries one row of day headers at its top, so
+  picking the header row nearest in Y picked the NEXT month's headers for
+  everything below the midpoint between them — about row 6 of 11. February
+  packs 28 columns into January's width, so the same pixel travel is a
+  different number of days: a purely horizontal drag of LA Marathon (the last
+  row) from Jan 10 to Jan 22 wrote Jan 21, and a purely VERTICAL drift across
+  that midpoint shifted the date by ~28 days while the rule is that vertical
+  movement changes nothing. `rmGridAt()` resolves the grid by its own box
+  first. The same mistake made the side of February read as the end of the
+  quarter; only the first grid's left edge and the last grid's right edge are
+  the period's edges.
+- 🐛 **The drag hint has to live outside the thing that scrolls.** It sat at
+  `top:-24px` inside `.rm-wrap`, which is `overflow:auto` — start-side overflow
+  is clipped, so the only message anybody reads while dragging was never on
+  screen, and the test could not tell because it asserted `textContent`. It is
+  a `position:fixed` pill now, `pointer-events:none`, and the test asserts its
+  box is in the viewport.
+- **One decision about the address, in `wantPath()`.** The Roadmap is a view
+  with an address of its own, so `render()` rewrote `/roadmap` to `/calendar`
+  and `pageCalendar()` rewrote it straight back — two `replaceState` calls per
+  render undoing each other. A trackpad pinch is one render per wheel event and
+  Safari caps `replaceState` at about 100 per 30 seconds, so the address would
+  silently stop tracking the view.
 - **A move in flight locks its card.** `render()` replaces the bar the moment
   the writes go out, and the replacement was draggable again, so two drags
   could overlap and whichever response landed last decided the date. `RM_SAVING`
