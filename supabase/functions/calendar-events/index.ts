@@ -154,7 +154,12 @@ function shape(e: any, cal: "mosaic" | "erwin") {
     notes: priv ? null : (e.bodyPreview || null),
     categories: priv ? [] : (e.categories || []),
     pending: !priv && isPending(e.subject || ""),
-    recurring: e.type === "occurrence",
+    // EVERY recurrence shape, not just a plain occurrence. A MODIFIED
+    // occurrence comes back as "exception" and a series itself as
+    // "seriesMaster"; both are refused by `move` below, so reporting them as
+    // not-repeating let the roadmap offer a drag that could only ever fail —
+    // an optimistic move followed by a rollback. Codex, 1 Dec.
+    recurring: e.type === "occurrence" || e.type === "exception" || e.type === "seriesMaster",
     private: priv,
     kind: classify(subject),
     link: priv ? null : (e.webLink || null),

@@ -389,10 +389,36 @@ calendar, more of a roadmap". It is a second VIEW of calendar@mosaic.org, never
 a second table: item 08 of the brief is one source of truth, so approving a
 date on the Calendar changes it here because there is only one of it.
 
+- **It is a VIEW of the Calendar, not a section** (Hannita, 1 Dec: "the roadmap
+  should not be a separate thing... should be here, as a section like Road Map
+  | Month | List"). `roadmap` stays in `SECTIONS` with `inMenu` ONLY so the
+  per-person permission and its Admin → Users checkbox keep working; the rail
+  does not draw it, `S.view==='roadmap'` draws it, and `/roadmap` redirects to
+  the Calendar on that view. The month it shows is the Calendar's own period —
+  there is one idea of "which dates", not two, so it has no month tabs.
 - **Nobody's role grants it.** `roadmap` carries `restricted:true` and no role
-  preset lists it, so it appears only where an admin ticks it for that person
-  in Admin → Users (`app_access.roadmap===true`). `PERM_SECTIONS` generates
-  that checkbox from `SECTIONS`, so nothing had to be added by hand.
+  preset lists it, so the view is offered only where an admin ticks it for that
+  person (`app_access.roadmap===true`). `PERM_SECTIONS` generates that checkbox
+  from `SECTIONS`, so nothing had to be added by hand.
+- **A LABEL MAY ONLY USE EMPTY SPACE** (Hannita, 1 Dec: "this is so messy",
+  "nothing should have overlapping text"). A short entry is a chip of its real
+  dates and its name is a SEPARATE grid cell spanning exactly the free columns
+  before the next entry in its lane — so two labels cannot overlap, and where
+  there is no gap there is no label and the name is on the hover, the
+  `aria-label` and the card. Spilling labels over each other at January's real
+  density produced "aMCKtDaying".
+- **The row name is FILLED, and the fill and its ink are chosen together.**
+  `rowFill()` takes the better of black and white and, where even that cannot
+  reach 4.5:1, darkens the fill until it does; the left edge keeps the true
+  category colour so the row and the key still match. Seven of the eleven
+  failed 4.5:1 as a flat fill with white on them.
+- **It scrolls and it zooms.** The grid is its own scrolling area with the days
+  sticky at the top and the category names sticky at the left. `S.rmZoom`
+  scales the day columns; a trackpad pinch arrives as a ctrl+wheel event, and
+  no bar carries `touch-action` until a drag has actually begun, so a phone
+  pinch is still the browser's own.
+- **A US holiday is Other, with its own tag**, and is never hidden as staff
+  noise — a closed office changes what can be planned around it.
 - **The categories are Hannita's eleven** (1 Dec), verbatim and in her order:
   Focus · Dates · LA Speakers · Mosaic LA · Mosaic NYC · Mosaic Global ·
   Mosaic MSC · Campuses · Arena · ERM Travel · Other. **Mosaic LA takes the
