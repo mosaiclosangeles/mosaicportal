@@ -1216,6 +1216,68 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
   .pa-card{overflow-x:auto}
   .pa-table{min-width:600px}
   .rp-table{min-width:600px}
+
+  /* ====================== THE CALENDAR ON A PHONE ======================
+     Hannita, 1 Dec: "the calendar is still only visible about half way
+     through", "see how space is used so wisely in the google calendar".
+
+     It was: the portal bar, then "Calendar", then Month/List, then the time
+     range, then two large approval cards, then a month heading — about 800px
+     of furniture before the first date. Google's is one 64px bar and then the
+     calendar. So everything above the content collapses to a single row, the
+     counts become one line rather than two cards, the colour key moves below
+     the fold, and New becomes a floating button instead of a header item. */
+  .calhead{gap:8px;margin-bottom:10px}
+  /* The top bar already says Calendar; saying it again costs 40px. */
+  .calhead .calttl h1{display:none}
+  .calhead .calttl{flex:0 0 auto;order:2}
+  .calctl{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;width:100%;order:1}
+  /* The range is the title on a phone, the way "December ▾" is Google's. */
+  .calctl .calnav{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:2px}
+  .calctl .calnav .tf{flex:1 1 auto;min-width:0}
+  .calctl .calnav .tf select{font-size:16px;font-weight:700;padding-right:18px;width:100%}
+  .calctl .seg{order:3;flex:0 0 auto}
+  /* Still a thumb target: the suite holds these to 34px and shrinking them to
+     fit the row is how a button becomes decoration. */
+  .calctl .seg button{padding:9px 12px;font-size:13px}
+  /* Filter keeps its count but drops its word — the icon carries it. */
+  .calctl .fbtn{padding:7px 9px}
+  .calctl .fbtn svg{margin:0}
+  .calctl .fbtn{font-size:0}
+  .calctl .fbtn b{font-size:11px}
+  /* New floats, so it costs no vertical space and stays reachable one-handed. */
+  .calnew{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:45;
+    width:56px;height:56px;border-radius:50%;padding:0;justify-content:center;
+    box-shadow:0 6px 20px rgba(0,0,0,.28)}
+  .calnew span{display:none}
+  .calnew svg{width:22px;height:22px}
+  /* Two cards at 120px became one line at 34px. The number people open this
+     for stays first; it just stops being furniture. */
+  .q-tiles{display:flex;gap:8px;margin:0 0 10px}
+  .q-tile{flex:1 1 0;flex-direction:row;align-items:baseline;justify-content:center;
+    gap:6px;padding:7px 10px;min-height:0}
+  .q-tile span{font-size:12px}
+  .q-tile b{font-size:15px}
+  /* The key is reference, not navigation: it belongs after the calendar, in
+     one sideways row rather than a block that pushes the dates down. */
+  .legend-wrap{margin-top:14px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .legend-wrap .legend{flex-wrap:nowrap;white-space:nowrap}
+
+  /* AN AGENDA ROW IS A BLOCK, NOT A DOT. A dot says a day is busy; the name
+     says what it is, which is the whole reason to look. Approved is solid and
+     proposed is outlined, so the decision is readable without the colour —
+     the same "colour is where, shape is decided" rule the desktop uses. */
+  .callist .cl-ev{background:var(--hue);border-radius:4px;padding:9px 11px;gap:8px;
+    align-items:flex-start;border:1.5px solid var(--hue)}
+  .callist .cl-ev .cl-dot,.callist .cl-ev .tag{display:none}
+  .callist .cl-ev .cl-name{color:#fff;font-weight:600;font-size:13.5px;white-space:normal}
+  .callist .cl-ev .cl-meta{color:rgba(255,255,255,.86);font-size:12px}
+  .callist .cl-ev .wchip i{box-shadow:0 0 0 1.5px rgba(255,255,255,.7)}
+  .callist .cl-ev.pend{background:transparent}
+  .callist .cl-ev.pend .cl-name{color:var(--text)}
+  .callist .cl-ev.pend .cl-meta{color:var(--text2)}
+  .callist .cl-day{gap:10px}
+  .callist .cl-when{min-width:38px}
 }
 </style>
 </head>
@@ -3125,6 +3187,13 @@ function toggleLegend(v){
 }
 function pageCalendar(){
   const fc=filterCount();
+  /* A PHONE OPENS ON THE AGENDA, a desktop on the month (Hannita, 1 Dec:
+     "like look the google calendar app", "I can see the calendar from the
+     top"). Seven columns at 390px can only hold dots, so the month grid on a
+     phone says how many things are on a day and nothing about what they are;
+     the agenda says what they are. Only until somebody picks a view
+     themselves — S.viewPicked — after which their choice stands. */
+  if(!S.viewPicked&&isPhone())S.view='list';
   if(S.view!=='list')S.view='month';
   const head='<div class="page-head calhead"><div class="calttl"><h1>Calendar</h1>'+
     (CAL_STALE?'<div class="sub"><span class="stale">Updating…</span></div>':'')+'</div><div class="calctl">'+
@@ -3223,7 +3292,10 @@ function clRow(e){
   const meta=[e.timeOfDay,placeOf(e.detail)].filter(Boolean).join(' · ');
   // Strategic: the dot is the status; where it is leads the second line.
   const where=strat?'<span class="wchip"><i style="background:'+WHERE[whereKey(e)].hue+'"></i>'+esc(WHERE[whereKey(e)].label)+'</span>':'';
-  return '<button class="cl-ev" data-ev="'+e.id+'">'+
+  return '<button class="cl-ev'+(isPendingE(e)?' pend':'')+'" data-ev="'+e.id+'"'+
+    // The row's own colour, so a phone can draw the whole row as a block the
+    // way Google's agenda does, instead of a dot the size of a full stop.
+    ' style="--hue:'+t.hue+';--tint:'+t.tint+';--deep:'+t.deep+'">'+
     (strat?'<span class="cl-dot" style="background:'+t.hue+'"></span>'
           :'<span class="cl-dot'+(isPendingE(e)?' pend':'')+'" style="'+(isPendingE(e)?'border-color:'+t.hue:'background:'+t.hue)+'"></span>')+
     '<span class="cl-txt"><span class="cl-name">'+esc(e.title)+'</span>'+

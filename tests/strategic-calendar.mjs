@@ -288,7 +288,18 @@ console.log('--- the last load is drawn at once ---');
 console.log('--- phone ---');
 for(const w of [390,375,320]){
   p=await open({w,h:w===320?640:844,mobile:true});
-  await p.evaluate(()=>render());
+  /* A phone now OPENS on the agenda (Hannita, 1 Dec: "I can see the calendar
+     from the top", "like look the google calendar app") — seven columns at
+     390px can only hold dots, and dots do not say what a day holds. The month
+     grid is still there and still has to work, so these checks pick it the way
+     a person does, with the Month button, instead of relying on the default. */
+  await p.evaluate(()=>{S.view='month';S.viewPicked=true;render();});
+  await step(w+'px: the phone opens on the agenda, not the grid',async()=>{
+    const q=await open({w,h:w===320?640:844,mobile:true});
+    const v=await q.evaluate(()=>S.view);
+    await q.close();
+    if(v!=='list')throw new Error('opened on '+v);
+  });
   await step(w+'px: month is a dot per entry, not cut-off names',async()=>{
     if(!(await p.$('.mdots')))throw new Error('no phone month');
     if(await p.$('#main .cell .ev'))throw new Error('the desktop grid is drawn');
