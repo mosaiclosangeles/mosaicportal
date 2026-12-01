@@ -1182,6 +1182,11 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
 .foot-links{display:flex;gap:20px;flex-wrap:wrap;margin-top:26px;padding-top:16px;
   border-top:1px solid var(--hairline);font-size:13px}
 .foot-links a{color:var(--gathering);text-decoration:none;display:inline-flex;align-items:center;gap:5px}
+/* Last in the row and pushed to the far right: it is the only action here that
+   changes what everybody else sees, so it sits apart from the ones that only
+   take you somewhere. */
+.foot-hide{margin-left:auto;color:var(--text2)}
+.foot-hide:hover{color:var(--text)}
 .foot-links svg{width:13px;height:13px}
 @media (max-width:860px){.ecard{grid-template-columns:1fr;gap:24px}}
 
@@ -1330,7 +1335,11 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
 /* The category column stays put while the dates scroll — the brief's
    "category names remain frozen on the left". */
 .rm-wrap{overflow-x:auto;border:1px solid var(--hairline);border-radius:var(--r-card);background:var(--surface)}
-.rm-grid{display:grid;grid-template-columns:190px minmax(0,1fr);min-width:860px}
+/* THE NAME COLUMN SIZES TO ITS OWN TEXT (Hannita, 1 Dec: "When I zoom in,
+   this gets blocked"). At a flat 190px, zooming the browser grew the text
+   inside a column that did not grow with it, so "Q1 2027" in the frozen corner
+   clipped mid-word and the corner read as covering the first days. */
+.rm-grid{display:grid;grid-template-columns:minmax(190px,max-content) minmax(0,1fr);min-width:860px}
 .rm-corner{position:sticky;left:0;z-index:3;background:#202020;color:#fff;font-weight:700;
   font-size:12px;letter-spacing:.04em;text-transform:uppercase;padding:13px 14px;display:flex;align-items:center}
 .rm-days{display:grid}
@@ -1394,10 +1403,22 @@ body.rm-full main,body.rm-full #main{padding:10px 14px}
 /* A short entry is a chip of its real dates; its name sits in the free space
    beside it and is clipped by that space, never painted over the next one. */
 .rm-ev.chip{min-width:0}
+/* 🐛 IT USED TO BE pointer-events:none, which is why a clipped name could be
+   neither hovered nor clicked — the one element whose text is cut off was the
+   one element the pointer could not reach. It is a button now: no fill, no
+   border, left-aligned, and it opens the same card the chip does. */
 .rm-lab{display:block;align-self:center;min-width:0;padding:0 8px 0 7px;
   font-family:var(--sans);font-size:12.5px;font-weight:600;color:var(--text);
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
-.rm-rowbody{overflow:hidden}
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  background:none;border:0;text-align:left;cursor:pointer}
+.rm-lab:hover{text-decoration:underline;text-underline-offset:3px}
+/* 🐛 NOT overflow:hidden. The day headers and the lanes are both nested grids
+   that overflow their cell — 90 columns at 30px+ is wider than the container —
+   but only the rows were clipped, so from the end of the first screenful
+   February and March had no bars and no gridlines while their headers ran on
+   above. The column is max-content now, so the cell is as wide as the lanes
+   and nothing has to escape it. */
+.rm-rowbody{min-width:0}
 .rm-ev:hover{filter:brightness(1.08)}
 /* touch-action:none only once a drag has actually started — leaving it on
    every bar stopped a pinch-zoom from working anywhere near one. */
@@ -1444,6 +1465,7 @@ body.rm-full main,body.rm-full #main{padding:10px 14px}
 .rm-seg button+button{border-left:1px solid var(--hairline)}
 .rm-seg button.on{background:#202020;color:#fff}
 .rm-key{display:flex;flex-wrap:wrap;gap:14px;margin-top:14px;font-size:12px;color:var(--text2)}
+.rm-kitem.off{opacity:.4;text-decoration:line-through}
 .rm-kitem{display:inline-flex;align-items:center;gap:6px;cursor:pointer;
   padding:3px 6px;border-radius:5px}
 .rm-kitem:hover{background:var(--fill)}
@@ -1775,7 +1797,7 @@ function shown(e){
   const src=laneOf(e);
   if(!src||!S.filters.has(src))return false;
   // LA & church-wide / NYC / other campuses, switched off in the key or the panel.
-  if(S.hideWhere&&S.hideWhere.size&&src==='mosaic'&&S.hideWhere.has(whereKey(e)))return false;
+  if(S.hideWhere&&S.hideWhere.size&&S.hideWhere.has(whereKey(e)))return false;
   // All / Approved / Pending. Pending is the "?" in an Outlook title; anything
   // without one — the board, a booking, Erwin's own diary — counts as approved.
   if(S.state==='pending'&&!e.pending)return false;
@@ -2364,7 +2386,7 @@ const S = {
   eventId:'g0823',
   from:'calendar',
   goalsPath:'/',
-  rmYear:2027, rmMonth:0, rmStaff:false, rmRow:'', rmZoom:1, rmShowHidden:false, rmFull:false,
+  rmYear:2027, rmMonth:0, rmRow:'', rmHideRows:new Set(), rmZoom:1, rmFull:false,
   newMenu:false,       // the New menu on Home, open or not
   navBook:null,        // per section: a form to open, and the event to fill it with
   facPath:'requests',   // which Facilities page the sub-menu has selected
@@ -3405,8 +3427,27 @@ function filterPanel(){
     row('where','Campus',(S.hideWhere&&S.hideWhere.size)?CAMPUS_KEYS.filter(k=>!S.hideWhere.has(k)).map(k=>esc(WHERE_LABEL[k])).join(', ')||'None':'<span class="fall">All</span>',
       CAMPUS_KEYS.map(k=>{const on=!(S.hideWhere&&S.hideWhere.has(k));
         return '<button class="fo'+(on?' on':'')+'" data-fopt="where:'+k+'">'+sw(WHERE[k].hue)+'<span>'+esc(WHERE[k].label+(k==='la'?' & church-wide':''))+'</span>'+(on?'<b>✓</b>':'')+'</button>';}).join(''))+
-    (camps.length?row('campus','Campus',S.campus?esc(S.campus):'<span class="fall">All</span>',
-      opt('campus:','All campuses',!S.campus)+camps.map(c=>opt('campus:'+c,esc(c),S.campus===c)).join('')):'')+
+    /* ONE Campus row, not two (Hannita, 1 Dec: "why are there two campus
+       categories in the filter? ... There should only be this main one with
+       all of them listed"). There were two because they came from two places:
+       the colour-coded WHERE of a calendar entry, and the planning board's own
+       campus field. Both were labelled Campus and sat one above the other.
+       The Where row is the one with every campus on it and a colour beside
+       each, so it is the one that stays — and it now narrows board items too
+       (see shown()), which is the only thing the second row did. */
+    /* THE ROADMAP GETS ITS OWN ROW IN THE FILTER (Hannita, 1 Dec: "when I'm
+       in the roadmap tab, can the filter be focused on like the categories...
+       All of them should be defaulted selected, but then if I want to unselect
+       some, I should have the option to do that"). It only appears on the
+       Roadmap, because the nine categories mean nothing in Month or List, and
+       everything is on until somebody switches it off. */
+    (S.view==='roadmap'?row('rmrow','Roadmap rows',
+      (S.rmHideRows&&S.rmHideRows.size)
+        ?RM_ROWS.filter(([k])=>!S.rmHideRows.has(k)).map(([,l])=>esc(l)).join(', ')||'None'
+        :'<span class="fall">All</span>',
+      RM_ROWS.map(([k,label,hue])=>{const on=!(S.rmHideRows&&S.rmHideRows.has(k));
+        return '<button class="fo'+(on?' on':'')+'" data-fopt="rmrow:'+k+'">'+sw(hue)+
+          '<span>'+esc(label)+'</span>'+(on?'<b>✓</b>':'')+'</button>';}).join('')):'')+
     row('colors','Colours',S.colorBy==='strategic'?'Strategic':'By row',
       opt('colors:strategic','Strategic — the colour is the status, the stripe is where',S.colorBy==='strategic')+
       opt('colors:source','By row — Mosaic Calendar, Staff, Facilities',S.colorBy==='source')+legendKey())+
@@ -3429,6 +3470,7 @@ function applyFilterOpt(v){
   else if(k==='campus'){S.campus=x;S.campusTouched=true;}
   else if(k==='colors'){S.colorBy=x;S.colorTouched=true;}
   else if(k==='where'){S.hideWhere=S.hideWhere||new Set();if(S.hideWhere.has(x))S.hideWhere.delete(x);else S.hideWhere.add(x);}
+  else if(k==='rmrow'){S.rmHideRows=S.rmHideRows||new Set();if(S.rmHideRows.has(x))S.rmHideRows.delete(x);else S.rmHideRows.add(x);}
 }
 /* THE KEY IS ALSO A SWITCH (Paola, 1 Dec: "we need to be able to select what
    we're looking at, can we make them clickable?"). Each entry turns its kind
@@ -3573,6 +3615,14 @@ function rmRow(e){
   return 'la';
 }
 const rawT=e=>String((e&&e.title)||'');
+/* THE ROADMAP DROPS THE "?" (Hannita, 1 Dec: "wherever there was a question
+   mark, we don't need the question mark on this roadmap view... when I click
+   on something, it should just have the pending tag in the box"). The "?" in
+   an Outlook title is how a proposed date is RECORDED — isPendingE still reads
+   it, Approve still removes it, the card still shows Pending — but on a view
+   where every date in 2027 is proposed it is punctuation on every bar. Only
+   what the roadmap DRAWS is stripped; the title itself is untouched. */
+const rmT=e=>rawT(e).replace(/\s*\?\s*$/,'').replace(/\?(\s*[\u2014-]\s*)/,'$1').trim()||rawT(e);
 /* A NAMED ROW IS NEVER NOISE. The Calendar's own INTERNAL pattern counts
    "arena call" as staff business — right there, where the question is whether
    a thing belongs on the staff lane — and it hid every Arena call from the
@@ -3616,11 +3666,29 @@ function rmCards(){
    appears here, which is the whole point of one source of truth. A gathering
    with nobody set adds nothing: an empty cell is the honest answer, and the
    board already flags it. */
+/* WHERE A SPEAKER ACTUALLY LIVES, and it is not only the board. The Q1 2027
+   dates Alisah loaded onto calendar@mosaic.org carry it in the DESCRIPTION —
+   "Sunday. Speaker: ERM. Source: Mosaic Q1 2027" — which is why LA Speakers
+   read empty while every Sunday had one confirmed (Hannita, 1 Dec: "Each
+   Sunday has an LA speaker confirmed. Why don't I see it on here?").
+   So both: the board's own speaker field, and "Speaker: <name>" in an event's
+   notes. Still derived, never stored — put it in either place and the name
+   appears here. */
+const SPK_RX=/\bspeakers?\s*[:\u2013\u2014-]\s*([^.;\n]{2,60})/i;
+function speakerOf(p){
+  const direct=(p.speaker||'').trim();
+  if(direct)return direct;
+  const m=SPK_RX.exec(String(p.desc||p.notes||''));
+  if(!m)return '';
+  // "Speaker: TBD" is nobody, and printing it would fill the row with TBDs
+  const who=m[1].replace(/["\u201c\u201d]/g,'').trim();
+  return /^(tbd|tba|n\/?a|none|open|\?+)$/i.test(who)?'':who;
+}
 function rmSpeakerCards(cards){
   const out=[], seen=new Set();
   cards.forEach(c=>{
     (c.parts||[c]).forEach(p=>{
-      const who=(p.speaker||'').trim();
+      const who=speakerOf(p);
       if(!who||!p.date)return;
       if((p.campus||'LA')!=='LA')return;           // LA Speakers is LA's row
       const k=p.date+'|'+who.toLowerCase();
@@ -4029,7 +4097,8 @@ function rmRangeGrid(from,to,cards,opts){
      calendar — the thing this view exists not to be — and made a bar's length
      say something other than how many days it runs. A Sunday is still marked,
      by its black header, not by being wider. */
-  const colStr='repeat('+n+',minmax('+Math.round(30*z)+'px,1fr))';
+  const cw=Math.round(30*z);
+  const colStr='repeat('+n+',minmax('+cw+'px,1fr))';
   // the month band: one cell per month, spanning that month's own days
   const band=[]; let i=0;
   while(i<n){
@@ -4048,7 +4117,7 @@ function rmRangeGrid(from,to,cards,opts){
   const evs=cards.filter(c=>rmInMonth(c,first,last));
   // a date's column, clamped into the period
   const colOf=(dt,dflt)=>{const v=idx.get(key(dt)); if(v)return v; return dt<first?1:(dt>last?n:dflt);};
-  const rows=RM_ROWS.map(([rkey,label,hue])=>{
+  const rows=RM_ROWS.filter(([k])=>!(S.rmHideRows&&S.rmHideRows.has(k))).map(([rkey,label,hue])=>{
     const mine=evs.filter(e=>rmRow(e)===rkey);
     // Overlapping entries stack rather than cover each other.
     const lanes=[];
@@ -4072,16 +4141,29 @@ function rmRangeGrid(from,to,cards,opts){
         const gap=next-(b+1);
         const wide=(b-a+1)>=4;
         const hol=rmIsHoliday(e);
-        const t=rawT(e)||'(no title)';
+        const t=rmT(e)||'(no title)';
         const grab=rmCanDrag(e)?' can-drag':'';
         const busy=rmSaving(e)?' saving':'';
+        /* THE TITLE IS WHAT A HOVER IS FOR (Hannita, 1 Dec: "If I hover over
+           something, I want to see the title of it if it's not visible").
+           It used to run the name and the drag hint together on one line, so
+           a long name plus "drag an end to change its length" was cut off
+           mid-sentence and the title — the only part that was actually
+           missing from the screen — went with it. Name first, on its own
+           line; the hint underneath, where it can be ignored. */
         const tip=esc(t)+(hol?' — US holiday':'')+
-          (busy?' · saving…':grab?' · drag to move, drag an end to change its length':'');
+          (busy?'\nSaving…':grab?'\nDrag to move · drag an end to change its length':'');
         const tag=(hol?'<b class="rm-tag hol">US HOLIDAY</b>':'');
         const bar='<button class="rm-ev'+(wide?'':' chip')+grab+busy+'" data-ev="'+esc(e.evId||e.id)+'" title="'+tip+'" aria-label="'+esc(t)+'"'+
           ' style="--c:'+hue+';grid-column:'+a+' / '+(b+1)+'">'+(wide?'<span>'+tag+esc(t)+'</span>':'')+'</button>';
+        /* The name beside a chip is a BUTTON, not a span (Hannita, 1 Dec:
+           "if I click it on the phone, I want to be able to see the view of
+           the name"). It is the half of a short entry that carries the name,
+           and when the gap is narrow the name is clipped — so on a phone,
+           where there is no hover to fall back on, tapping it has to open the
+           card the same way tapping the chip does. */
         const lab=(!wide&&gap>0)
-          ? '<span class="rm-lab" style="grid-column:'+(b+1)+' / '+next+'" title="'+tip+'">'+tag+esc(t)+'</span>'
+          ? '<button class="rm-lab" data-ev="'+esc(e.evId||e.id)+'" style="grid-column:'+(b+1)+' / '+next+'" title="'+tip+'" aria-label="'+esc(t)+'">'+tag+esc(t)+'</button>'
           : '';
         return bar+lab;
       }).join('')+'</div>';
@@ -4090,7 +4172,15 @@ function rmRangeGrid(from,to,cards,opts){
              esc(label)+'</div>'+
            '<div class="rm-rowbody">'+body+'</div>';
   }).join('');
-  return '<div class="rm-grid" style="--cols:'+colStr+';--days:'+n+'">'+
+  /* 🐛 THE GRID GROWS TO WHAT ITS OWN COLUMNS NEED. The day headers and the
+     lanes are both nested grids of n columns with a minimum width each; when
+     n × that minimum exceeded the container they overflowed their cell, and
+     only the ROWS were clipped — so past the first screenful February and
+     March had no bars and no gridlines while their headers ran on above.
+     Giving the grid that width as a min-width makes the cell itself that wide,
+     so 1fr resolves to it and nothing has to escape. Below it, 1fr still
+     shrinks to the screen, so a single month still fits without scrolling. */
+  return '<div class="rm-grid" style="--cols:'+colStr+';--days:'+n+';min-width:'+(190+n*cw)+'px">'+
       '<div class="rm-corner rm-corner-top"></div>'+
       '<div class="rm-months" style="grid-template-columns:'+colStr+'">'+band.join('')+'</div>'+
       '<div class="rm-corner">'+esc(periodLabel())+'</div>'+
@@ -4099,16 +4189,29 @@ function rmRangeGrid(from,to,cards,opts){
 }
 function roadmapBody(){
   const r=curRange(), from=D(r.from), to=D(r.to);
-  const inRow=c=>!S.rmRow||rmRow(c)===S.rmRow;
+  const inRow=c=>(!S.rmRow||rmRow(c)===S.rmRow)&&!(S.rmHideRows&&S.rmHideRows.has(rmRow(c)));
   // Status comes from the Calendar's own Filter panel, not a second control.
   const inState=c=>S.state==='all'||(S.state==='pending'?isPendingE(c):!isPendingE(c));
   const inRange=c=>D(c.dateEnd||c.date)>=from&&D(c.date)<=to;
   const span=rmCards().filter(inRange);
-  const hid=S.rmStaff?0:span.filter(c=>rmIsStaff(c)&&!rmIsHidden(c)&&inRow(c)&&inState(c)).length;
-  const shownNow=span.filter(c=>(S.rmStaff||!rmIsStaff(c))&&(S.rmShowHidden||!rmIsHidden(c))&&inRow(c));
+  /* STAFF BUSINESS IS NEVER ON THE ROADMAP (Hannita, 1 Dec: "the show staff,
+     I already told you we don't need that... If I want to see staff, that's
+     something that I can take off and on on the month view or the list view of
+     the whole calendar. But for the roadmap, it's not necessary").
+     So no toggle and no count. Birthdays, PTO, office closures and the weekly
+     huddle are simply not roadmap work, and the Calendar's own Month and List
+     still show every one of them. The earlier "print what is hidden" rule was
+     written for a toggle that no longer exists. */
+  const shownNow=span.filter(c=>!rmIsStaff(c)&&!rmIsHidden(c)&&inRow(c));
   const evs=shownNow.filter(inState);
-  // how many entries this person has taken off the roadmap, in this period
-  const hidden=S.rmShowHidden?0:span.filter(c=>rmIsHidden(c)&&inRow(c)&&inState(c)).length;
+  /* HIDDEN MEANS HIDDEN (Hannita, 1 Dec: "I don't need the show hidden...
+     it should just not be visible in the roadmap"). The first version printed
+     a count and offered to show them, on the general rule that rows which
+     quietly disappear read as "this is everything". That rule is for what the
+     PAGE decided to drop - staff business, which is still counted and still
+     has its Show staff. This is not that: somebody looked at an entry and said
+     take it off, so showing it anyway argues with them, and a count of what
+     they removed is a reminder nobody asked for. Unhiding is on the card. */
   // (hid counts staff business; hidden counts what somebody took off by name —
   // an entry that is both is counted once, as hidden-by-hand.)
   /* ZOOM (Hannita, 1 Dec: "i need to be able to zoom in with my fingers on a
@@ -4125,18 +4228,15 @@ function roadmapBody(){
      a mark on nothing — it was noise on all 104 of them. The Calendar's own
      Everything / Still pending / Approved filter is untouched and still works
      here, because that is a question somebody asks, not a label on the page. */
-  const key=RM_ROWS.map(([k,label,hue])=>'<span class="rm-kitem" data-rmrow="'+k+'" title="'+esc(RM_WHAT[k]||'')+'"><i style="background:'+hue+'"></i>'+esc(label)+'</span>').join('');
+  const key=RM_ROWS.map(([k,label,hue])=>'<span class="rm-kitem'+((S.rmHideRows&&S.rmHideRows.has(k))?' off':'')+'" data-rmrow="'+k+'" title="'+esc(RM_WHAT[k]||'')+'"><i style="background:'+hue+'"></i>'+esc(label)+'</span>').join('');
   return '<div class="rm-bar">'+
       '<div class="sub">'+esc(periodLabel())+' · '+evs.length+
       (S.state==='pending'?' still pending':S.state==='approved'?' approved':' on the roadmap')+
-      (hid?' · '+hid+' staff '+(hid===1?'entry':'entries')+' hidden':'')+
-      (hidden?' · '+hidden+' hidden from the roadmap':'')+'</div>'+
+'</div>'+
       '<div class="rm-tools">'+
         '<span class="rm-seg"><button data-rmzoom="out" title="Zoom out">−</button>'+
         '<button data-rmzoom="reset" title="Fit the period">'+Math.round(z*100)+'%</button>'+
         '<button data-rmzoom="in" title="Zoom in">+</button></span>'+
-        '<button class="btn-ghost" data-rmzoom="staff">'+(S.rmStaff?'Hide staff':'Show staff')+'</button>'+
-        (hidden||S.rmShowHidden?'<button class="btn-ghost" data-rmzoom="hidden">'+(S.rmShowHidden?'Hide them again':'Show hidden')+'</button>':'')+
         '<button class="btn-ghost" data-rmzoom="full">'+(S.rmFull?'Exit full screen':'Full screen')+'</button>'+
         (S.rmRow?'<button class="btn-ghost" data-rmrow="">All rows</button>':'')+
       '</div></div>'+
@@ -6387,13 +6487,13 @@ function rmHideBox(card){
   if(!allowedSections().includes('roadmap'))return '';
   const t=rawT(card); if(!t||!normTitle(t))return '';
   const on=rmIsHidden(card);
-  return '<div class="liveson"><span class="eyebrow">ROADMAP</span>'+
-    '<button class="linkbtn" data-rmhide="'+(on?'0':'1')+'" data-rmhideid="'+esc(card.id)+'">'+
-      (on?'Show on the roadmap':'Hide from the roadmap')+'</button>'+
-    '<span class="sub" style="margin-left:8px">'+
-      (on?'Hidden on the roadmap. It still shows in Month and List.'
-         :'Takes every “'+esc(t)+'” off the roadmap, for everyone. Nothing is deleted.')+
-    '</span></div>';
+  /* What it does still has to be READABLE before it is clicked — it changes
+     the roadmap for everyone — so the sentence moves to the title rather than
+     being dropped. */
+  const why=on?'It is hidden on the roadmap. It still shows in Month and List. This puts it back, for everyone.'
+             :'Takes every “'+t+'” off the roadmap, for everyone. Nothing is deleted — it stays on the calendar, in Month and in List.';
+  return '<button class="foot-hide linkbtn" title="'+esc(why)+'" data-rmhide="'+(on?'0':'1')+'" data-rmhideid="'+esc(card.id)+'">'+
+      (on?'Show on the roadmap':'Hide from the roadmap')+'</button>';
 }
 async function rmHideClick(btn){
   const card=(EVENTS||[]).find(x=>x.id===btn.dataset.rmhideid);
@@ -6478,7 +6578,7 @@ function pageEvent(){
       // The detail line often already names the campus — a booking's does —
       // and "Los Angeles · 8:00 AM · Los Angeles" reads like a mistake.
       (facts.campus&&placeOf(e.detail).indexOf(facts.campus)<0?' · '+esc(facts.campus):'')+'</div>'+
-    pendingBox(card)+livesOnBox(card)+rmHideBox(card)+
+    pendingBox(card)+livesOnBox(card)+
     '<div class="ecard"><div>';
 
   if(e.desc||e.type==='event')
@@ -6611,6 +6711,12 @@ function pageEvent(){
         esc(meetName((card.parts||[e]).map(meetLink).find(Boolean)))+'</a>':'')+
     ((card.parts||[e]).find(x=>x.link&&x.type!=='facility')
       ?'<a class="foot-out" target="_blank" rel="noopener" href="'+esc((card.parts||[e]).find(x=>x.link&&x.type!=='facility').link)+'">Open in Outlook</a>':'')+
+    /* HIDE SITS AT THE BOTTOM RIGHT (Hannita, 1 Dec: "Can the hide roadmap
+       button be to the bottom right of each thing?"). It was under the title,
+       where it read as a fact about the event rather than something to do with
+       it; down here it is one of the actions, and last, because it is the only
+       one that changes what everybody else sees. */
+    rmHideBox(card)+
     '</div>';
   return h;
 }
@@ -7297,9 +7403,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.rmzoom){
     const z=t.dataset.rmzoom;
     if(z==='in'||z==='out'||z==='reset'){ rmZoomBy(z==='reset'?null:(z==='in'?1.25:0.8)); return; }
-    if(z==='staff')S.rmStaff=!S.rmStaff;
-    else if(z==='hidden')S.rmShowHidden=!S.rmShowHidden;
-    else if(z==='full')rmFullScreen(!S.rmFull);
+    if(z==='full')rmFullScreen(!S.rmFull);
     else if(z==='today'){S.rmYear=TODAY.getFullYear();S.rmMonth=TODAY.getMonth();}
     else{ // a year is twelve months, so stepping past either end moves the year
       let m=S.rmMonth+(z==='next'?1:-1), y=S.rmYear;
@@ -7480,6 +7584,7 @@ document.addEventListener('click',e=>{
     if(k==='where'||k==='all')S.hideWhere=new Set();
     if(k==='cal'||k==='all')S.filters=new Set(Object.keys(SOURCES));
     if(k==='campus'||k==='all')S.campus='';
+    if(k==='rmrow'||k==='all')S.rmHideRows=new Set();
     render(); return;
   }
   if(t.dataset.nav!==undefined){ stepPeriod(Number(t.dataset.nav)); render(); return; }
