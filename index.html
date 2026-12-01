@@ -1252,7 +1252,10 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
   .calctl .fbtn{font-size:0}
   .calctl .fbtn b{font-size:11px}
   /* New floats, so it costs no vertical space and stays reachable one-handed. */
-  .calnew{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:45;
+  /* BELOW THE CARD, NOT OVER IT. The scrim is 40 and the card 41, so a
+     floating button at 45 sat on top of the bottom sheet, covered its content
+     and stayed clickable behind it. Codex, 1 Dec. */
+  .calnew{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:39;
     width:56px;height:56px;border-radius:50%;padding:0;justify-content:center;
     box-shadow:0 6px 20px rgba(0,0,0,.28)}
   .calnew span{display:none}
@@ -1357,15 +1360,21 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
   font-weight:600;max-width:min(560px,92vw);box-shadow:0 6px 24px rgba(0,0,0,.25)}
 .caltoast.bad{background:var(--danger,#EF4444)}
 /* Proposed reads as proposed without relying on colour alone. */
-.rm-ev.pend{background:transparent;color:var(--text);border:1.5px dashed var(--c)}
+:root{--pend-o:#FF9500}
+.rm-ev.pend{background:transparent;color:var(--text);border:1.5px dashed var(--pend-o)}
 /* PENDING IS A TAG, NOT A COLOUR (Hannita, 1 Dec: "they need pending tags").
    Everything in 2027 is proposed, so a "Pending" swatch beside eleven real
    categories said nothing and took a colour the categories needed. The tag
    rides on the bar itself and reads the same whatever row it is in. */
+/* THE TAG IS ORANGE, THE BAR IS ITS CATEGORY (Hannita, 1 Dec: "mark these in
+   orange for now", an hour after "we don't need a pending category any more").
+   Both hold: the colour on the BAR still answers "what is this", and orange
+   answers "is this settled" wherever it appears — tag, outline, the key. One
+   colour, one question, and it is not competing with the eleven. */
 .rm-tag{display:inline-block;margin-right:6px;padding:0 5px;border-radius:3px;
-  background:var(--c);color:#fff;font-size:10px;font-weight:800;letter-spacing:.04em;
+  background:var(--pend-o);color:#fff;font-size:10px;font-weight:800;letter-spacing:.04em;
   vertical-align:1px;line-height:15px}
-.rm-ev.narrow>span .rm-tag{background:var(--c)}
+.rm-ev.pend{border-color:var(--pend-o)}
 .rm-seg{display:inline-flex;border:1px solid var(--hairline);border-radius:var(--r-btn);overflow:hidden}
 .rm-seg button{padding:8px 13px;border:0;background:var(--surface);font-family:var(--sans);
   font-size:12.5px;font-weight:600;color:var(--text);cursor:pointer;min-height:36px}
@@ -3394,9 +3403,9 @@ function rmRow(e){
   // with the word in it, which swallowed "Arena Call: Business Focus" whole.
   if(/^\s*focus\s*[:\u2014-]/i.test(t))return 'focus';
   if(RM_CITY.test(t))return 'other';                       // the city wins over a campus name
+  if(/\bmsc\b/i.test(t))return 'msc';
   if(laneOf(e)==='erwin'||/\b(erm|erwin)\b/i.test(t))return 'erm';
   if(/\barena\b/i.test(t))return 'arena';
-  if(/\bmsc\b/i.test(t))return 'msc';
   const w=whereKey(e);
   if(w==='nyc'||/\b(nyc|new york)\b/i.test(t))return 'nyc';
   if(/\bspeaker\b/i.test(t))return 'speakers';
@@ -3453,6 +3462,27 @@ function rmColW(){
   const d=document.querySelector('.rm-d');
   return d?Math.max(12,d.getBoundingClientRect().width):44;
 }
+/* WHICH DAY IS UNDER THE POINTER. Sundays are 1.7fr and every other day 1fr,
+   so dividing a drag's whole travel by ONE column width lands on the wrong day
+   the moment the drag crosses a Sunday — and writes that wrong date to
+   Outlook. Codex, 1 Dec. The columns are on screen, so ask them.
+   Past either end it clamps, which is what dragging off the edge of a month
+   should do until the month itself follows. */
+function rmDayAt(x){
+  const ds=document.querySelectorAll('.rm-d');
+  if(!ds.length)return null;
+  for(let i=0;i<ds.length;i++){
+    const r=ds[i].getBoundingClientRect();
+    if(x>=r.left&&x<r.right)return i+1;
+  }
+  return x<ds[0].getBoundingClientRect().left?1:ds.length;
+}
+/* Where day d sits, so the bar can follow the pointer exactly rather than by
+   a multiple of a width that is not the same for every column. */
+function rmDayLeft(d){
+  const el=document.querySelectorAll('.rm-d')[d-1];
+  return el?el.getBoundingClientRect().left:null;
+}
 /* A card can be dragged when at least one of its copies can be written. */
 function rmCanDrag(e){
   if(!CAL_RIGHTS.can_edit||!e)return false;
@@ -3470,23 +3500,31 @@ function rmDragStart(ev,btn){
   RMDRAG.cw=rmColW();
   RMDRAG.mode = (ev.clientX-r.left)<edge ? 'start' : (r.right-ev.clientX)<edge ? 'end' : 'move';
   RMDRAG.a0=D(e.date).getDate(); RMDRAG.b0=D(e.dateEnd||e.date).getDate();
+  RMDRAG.d0=rmDayAt(ev.clientX);   // the day the drag began over
   btn.setPointerCapture&&btn.setPointerCapture(ev.pointerId);
   ev.preventDefault();
 }
 function rmDragMove(ev){
   if(!RMDRAG.on)return;
-  const n=Math.round((ev.clientX-RMDRAG.x0)/RMDRAG.cw);
+  // whole days, counted off the real columns
+  const now=rmDayAt(ev.clientX);
+  const n=(now!=null&&RMDRAG.d0!=null)?now-RMDRAG.d0
+          :Math.round((ev.clientX-RMDRAG.x0)/RMDRAG.cw);   // only if the grid is gone
   if(n!==RMDRAG.shift){
     RMDRAG.shift=n;
     if(n!==0)RMDRAG.moved=true;
     const b=RMDRAG.btn;
     b.classList.toggle('dragging',true);
-    b.style.transform = RMDRAG.mode==='move' ? 'translateX('+(n*RMDRAG.cw)+'px)' : '';
+    // follow the pointer by the real distance between those two columns
+    const l0=rmDayLeft(RMDRAG.d0), l1=rmDayLeft((RMDRAG.d0||1)+n);
+    const px=(l0!=null&&l1!=null)?(l1-l0):n*RMDRAG.cw;
+    RMDRAG.px=px;
+    b.style.transform = RMDRAG.mode==='move' ? 'translateX('+px+'px)' : '';
     if(RMDRAG.mode!=='move'){
       // a resize shows its new length rather than sliding
-      const w=RMDRAG.mode==='end'?(n*RMDRAG.cw):(-n*RMDRAG.cw);
+      const w=RMDRAG.mode==='end'?px:-px;
       b.style.width=Math.max(RMDRAG.cw*0.6,b.offsetWidth)+'px';
-      b.style.transform=RMDRAG.mode==='start'?'translateX('+(n*RMDRAG.cw)+'px)':'';
+      b.style.transform=RMDRAG.mode==='start'?'translateX('+px+'px)':'';
       b.style.marginRight=RMDRAG.mode==='end'?(-w)+'px':'';
     }
     rmDragHint();
@@ -3640,7 +3678,7 @@ function pageRoadmap(){
      the end of it wearing a twelfth colour, which read as a category — and in
      2027, where everything is pending, as the only one that mattered. */
   const key=RM_ROWS.map(([k,label,hue])=>'<span class="rm-kitem" data-rmrow="'+k+'"><i style="background:'+hue+'"></i>'+esc(label)+'</span>').join('')+
-    '<span class="rm-kitem" style="margin-left:4px"><b class="rm-tag" style="--c:var(--text2)">?</b>still pending</span>';
+    '<span class="rm-kitem" style="margin-left:4px"><b class="rm-tag">?</b>not settled yet</span>';
   return '<div class="page-head rmhead"><div><h1>Roadmap</h1>'+
       '<div class="sub">'+esc(MON[mi])+' '+y+' · '+evs.length+
       (S.state==='pending'?' still pending':S.state==='approved'?' approved':' on the roadmap')+

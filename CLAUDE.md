@@ -448,6 +448,15 @@ date on the Calendar changes it here because there is only one of it.
   rules, so "NYC Marathon" is the city and not Mosaic's New York work, and a
   marathon weekend is never filed as one of Mosaic's own rhythms. A city event
   is never staff noise. Add one to calendar@mosaic.org and it lands here.
+- **Orange answers one question: is this settled?** (Hannita, 1 Dec, an hour
+  after taking the pending colour out: "mark these in orange for now".) Both
+  hold, because they answer different questions — the BAR's colour says what
+  something is, one of the eleven; orange says the date is not settled, and it
+  appears only as the "?" tag, the dashed outline and the key. It is not a
+  twelfth category and never colours a bar.
+- **An event naming MSC and ERM is MSC.** `rmRow` asks MSC before ERM, because
+  ERM Travel is for ERM's own trips and Hannita filed the Jan 31 Team Night /
+  Commissioning under MSC. Order in `rmRow` is a decision, not an accident.
 - **Pending is a TAG, not a category** (Hannita, 1 Dec: "we don't need a
   pending category any more because everything for 2027 is pending. they need
   pending tags basically and then i should be able to filter just what is

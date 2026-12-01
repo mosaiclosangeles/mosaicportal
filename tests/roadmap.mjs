@@ -194,6 +194,18 @@ await step('"NYC Marathon" is the city, not the New York campus row',async()=>{
 });
 // The two rows nothing on the calendar maps to automatically: they are filled
 // by naming them on calendar@mosaic.org, not from a second list.
+// An event naming both MSC and ERM is MSC work (Hannita filed the Jan 31
+// Team Night / Commissioning under the MSC lane, 1 Dec). ERM Travel is for
+// ERM's own trips.
+await step('an event naming MSC and ERM is MSC, not ERM Travel',async()=>{
+  const got=await p.evaluate(()=>({
+    both:rmRow({title:'Team Night / Commissioning — MSC + ERM?',date:'2027-01-31',type:'cal'}),
+    ermOnly:rmRow({title:'ERM Travel: Nashville',date:'2027-01-31',type:'cal'}),
+    mscOnly:rmRow({title:'MSC Tour Window (tentative)?',date:'2027-04-21',type:'cal'})}));
+  if(got.both!=='msc')throw new Error('MSC + ERM → '+got.both);
+  if(got.ermOnly!=='erm')throw new Error('an ERM trip → '+got.ermOnly);
+  if(got.mscOnly!=='msc')throw new Error('an MSC entry → '+got.mscOnly);
+});
 await step('Focus and Campuses are reachable from a title',async()=>{
   const got=await p.evaluate(()=>({
     focus:rmRow({title:'Focus: Culture',date:'2027-01-01',type:'cal'}),
@@ -364,6 +376,31 @@ await step('approving from the roadmap redraws the roadmap',async()=>{
     const b=[...document.querySelectorAll('.rm-ev')].find(x=>/NYC Launch/.test(x.textContent));
     return b?b.classList.contains('pend'):'gone';});
   if(still===true)throw new Error('the bar still reads as proposed after Outlook confirmed');
+});
+
+console.log('--- Codex, second pass ---');
+// P1: Sundays are 1.7fr and every other day 1fr, so dividing the pointer's
+// whole travel by ONE column width lands on the wrong day the moment a drag
+// crosses a Sunday. The first drag test never crossed one.
+await step('a drag across a Sunday lands on the day it was dropped on',async()=>{
+  await p.evaluate(()=>{S.state='all';S.rmRow='';S.rmStaff=false;S.rmMonth=0;S.rmYear=2027;render();});
+  calls.length=0;
+  // Eric Johnson sits on Thu Jan 14 by now; drop it on Mon Jan 25, crossing
+  // two Sundays (the 17th and the 24th), both of them wider columns.
+  const bar=await barOf('Eric Johnson');
+  const target=await p.evaluate(()=>{
+    const d=[...document.querySelectorAll('.rm-d')].find(x=>x.querySelector('.rm-num').textContent==='25');
+    const r=d.getBoundingClientRect(); return {x:r.left+r.width/2};});
+  await p.mouse.move(bar.x+bar.width/2,bar.y+bar.height/2);
+  await p.mouse.down();
+  await p.mouse.move(target.x,bar.y+bar.height/2,{steps:14});
+  await p.waitForTimeout(100);
+  const hint=await p.evaluate(()=>document.getElementById('rmHint').textContent);
+  await p.mouse.up();
+  await p.waitForTimeout(600);
+  const c=calls.filter(x=>x.action==='move').pop();
+  if(!c)throw new Error('nothing was written (hint read "'+hint+'")');
+  if(c.date!=='2027-01-25')throw new Error('dropped on the 25th, wrote '+c.date+' (hint said "'+hint+'")');
 });
 
 console.log('--- pending is a tag you can filter by (Hannita, 1 Dec) ---');
