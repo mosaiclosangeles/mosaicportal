@@ -959,7 +959,7 @@ console.log('--- the names are frozen, the month stays (Hannita, 1 Dec) ---');
 await step('the names and the corner stay put at any scroll',async()=>{
   await p.evaluate(()=>{S.rmRow='';S.rmHideRows=new Set();S.rmZoom=1.3;
     S.range=qRange(2027,1);render();});
-  const at=async x=>{await p.evaluate(v=>{document.querySelector('.rm-scroll').scrollLeft=v;},x);
+  const at=async x=>{await p.evaluate(v=>{document.querySelector('.rm-wrap').scrollLeft=v;},x);
     await p.waitForTimeout(80);
     return p.evaluate(()=>{
       const cor=[...document.querySelectorAll('.rm-corner')].find(c=>!c.classList.contains('rm-corner-top'));
@@ -973,16 +973,16 @@ await step('the names and the corner stay put at any scroll',async()=>{
   if(a.name!==b.name||b.name!==c.name)
     throw new Error('the row names moved: '+[a.name,b.name,c.name].join(' → '));
   if(!/Q1 2027/.test(c.text))throw new Error('the corner reads "'+c.text+'" after scrolling');
-  await p.evaluate(()=>{document.querySelector('.rm-scroll').scrollLeft=0;S.rmZoom=1;render();});
+  await p.evaluate(()=>{document.querySelector('.rm-wrap').scrollLeft=0;S.rmZoom=1;render();});
 });
 // "The month title should still be visible until I actually go into the next
 // month." The label sticks to the left of the view, and no further than the
 // last day of its own month.
 await step('the month name stays until the next month starts',async()=>{
   await p.evaluate(()=>{S.rmZoom=1.3;S.range=qRange(2027,1);render();});
-  const seen=async x=>{await p.evaluate(v=>{document.querySelector('.rm-scroll').scrollLeft=v;},x);
+  const seen=async x=>{await p.evaluate(v=>{document.querySelector('.rm-wrap').scrollLeft=v;},x);
     await p.waitForTimeout(80);
-    return p.evaluate(()=>{const sc=document.querySelector('.rm-scroll').getBoundingClientRect();
+    return p.evaluate(()=>{const sc=document.querySelector('.rm-wrap').getBoundingClientRect();
       return [...document.querySelectorAll('.rm-mcell>span')]
         .map(s=>({t:s.textContent.trim(),l:s.getBoundingClientRect().left}))
         .filter(m=>m.l>=sc.left-2&&m.l<sc.right).map(m=>m.t);});};
@@ -990,7 +990,7 @@ await step('the month name stays until the next month starts',async()=>{
   if(!mid.some(t=>/January/.test(t)))throw new Error('January is gone while still inside January: '+mid.join(', '));
   const far=await seen(3000);
   if(!far.length)throw new Error('no month name is on screen at the end of the period');
-  await p.evaluate(()=>{document.querySelector('.rm-scroll').scrollLeft=0;S.rmZoom=1;render();});
+  await p.evaluate(()=>{document.querySelector('.rm-wrap').scrollLeft=0;S.rmZoom=1;render();});
 });
 // Both panes have to agree about how tall every row is, or the names drift
 // out of line with the lanes they name.
@@ -1004,6 +1004,65 @@ await step('each row is the same height in both panes',async()=>{
       return Math.abs(a-b)>1?(n.textContent.trim()+': '+a.toFixed(0)+' vs '+b.toFixed(0)):null;
     }).filter(Boolean);});
   if(bad.length)throw new Error('rows out of step — '+bad.join(' | '));
+});
+
+console.log('--- one day, one thing (Hannita, 1 Dec) ---');
+// "there's 3 dates for MLK, and all of this should be consolidated into one...
+// We can't have duplicate things."
+await step('three namings of one holiday are ONE card',async()=>{
+  await p.evaluate(()=>{S.state='all';S.rmRow='';S.rmHideRows=new Set();S.rmZoom=1;
+    S.range=monthRange(new Date(2027,0,1));
+    [['h1','MLK Day','mosaic'],['h2','MLK Holiday (Office Closed)','mosaic'],
+     ['h3','Martin Luther King Day','erwin']].forEach(([id,title,cal])=>
+      EVENTS.push({id:cal+':'+id,graphId:id,cal,type:cal==='erwin'?'erwin':'cal',title,
+        date:'2027-01-18',dateEnd:'2027-01-18',allDay:true}));
+    render();});
+  const r=await p.evaluate(()=>{
+    const bars=[...document.querySelectorAll('.rm-ev')]
+      .map(x=>x.getAttribute('aria-label')||'')
+      .filter(t=>/MLK|Martin Luther/i.test(t));
+    const card=rmCards().find(c=>/MLK|Martin Luther/i.test(c.title||''));
+    return {bars,parts:card?(card.parts||[]).length:0};});
+  if(r.bars.length!==1)throw new Error(r.bars.length+' MLK bars: '+r.bars.join(' | '));
+  if(r.parts<3)throw new Error('the card carries '+r.parts+' parts, so it cannot say which calendars');
+  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>!/:h[123]$/.test(e.id));render();});
+});
+// "NYC Gathering?" and "NYC?" are one gathering — but the city's marathon is not.
+await step('a short name joins the longer one, and the marathon stays out',async()=>{
+  const r=await p.evaluate(()=>{
+    EVENTS.push({id:'cal:n1',graphId:'n1',cal:'mosaic',type:'cal',title:'NYC?',
+      date:'2027-01-26',dateEnd:'2027-01-26',allDay:true,pending:true});
+    EVENTS.push({id:'erwin:n2',graphId:'n2',cal:'erwin',type:'erwin',title:'NYC Gathering?',
+      date:'2027-01-26',dateEnd:'2027-01-26',allDay:true,pending:true});
+    EVENTS.push({id:'erwin:n3',graphId:'n3',cal:'erwin',type:'erwin',title:'NYC Marathon',
+      date:'2027-01-26',dateEnd:'2027-01-26',allDay:true});
+    render();
+    const names=[...document.querySelectorAll('.rm-ev')].map(x=>x.getAttribute('aria-label')||'');
+    return {names,
+            nyc:rmCards().filter(c=>c.date==='2027-01-26'&&/^NYC/.test(c.title||'')&&!/Marathon/i.test(c.title||'')).length,
+            mar:rmCards().filter(c=>c.date==='2027-01-26'&&/Marathon/i.test(c.title||'')).length};});
+  if(r.nyc!==1)throw new Error(r.nyc+' NYC gathering cards on 26 Jan, expected one — '+r.names.filter(t=>/NYC/.test(t)).join(' | '));
+  if(r.mar!==1)throw new Error('the marathon was folded in');
+  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>!/:n[123]$/.test(e.id));render();});
+});
+// "Eric Johnson, he's 2 times as an LA speaker"
+await step('a speaker is one entry, not one per record',async()=>{
+  const r=await p.evaluate(()=>{
+    EVENTS.push({id:'cal:ej',graphId:'ej',cal:'mosaic',type:'cal',title:'Dana Ruiz -Guest speaker',
+      date:'2027-01-31',dateEnd:'2027-01-31',allDay:true,desc:'Sunday. Speaker: Dana Ruiz.'});
+    render();
+    const rows=[...document.querySelectorAll('.rm-rowname')];
+    const spk=rows.find(x=>/LA SPEAKERS/i.test(x.textContent));
+    const body=spk?spk.parentElement.querySelector('.rm-rowbody'):null;
+    return {inRow:body?[...body.querySelectorAll('.rm-ev')]
+              .map(x=>x.getAttribute('aria-label')||'')
+              .filter(t=>/Dana Ruiz/i.test(t)):['no speakers row'],
+            // the entry it was read from keeps its own row rather than vanishing
+            src:rmCards().filter(c=>/Dana Ruiz/i.test(c.title||''))
+              .map(c=>rmRow(c)).sort()};});
+  if(r.inRow.length!==1)throw new Error(r.inRow.length+' Dana Ruiz entries in LA Speakers: '+r.inRow.join(' | '));
+  if(r.src.join(',')!=='la,speakers')throw new Error('rows are '+r.src.join(',')+', expected la,speakers');
+  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>e.id!=='cal:ej');render();});
 });
 
 console.log('--- nothing says pending, but the filter still works ---');

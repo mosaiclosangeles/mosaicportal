@@ -1349,18 +1349,34 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
    scroller beside it holding the days and the lanes. The two keep step because
    every row is given the SAME explicit height in both (--rh, from its lane
    count), rather than each side sizing itself to its own content. */
-.rm-grid{display:flex;align-items:flex-start;min-width:0}
-.rm-names{flex:0 0 auto;display:flex;flex-direction:column;position:relative;z-index:5;
-  background:var(--surface);box-shadow:2px 0 0 var(--hairline)}
-.rm-scroll{flex:1 1 auto;min-width:0;overflow-x:auto;overscroll-behavior-x:contain}
-.rm-cols{display:flex;flex-direction:column}
+/* FLEX ROWS, NOT GRID CELLS — that is the whole fix. A sticky GRID item is
+   confined to its own grid AREA, which is why the names and the "Q1 2027"
+   corner slid away after about a screen's width however much z-index they
+   had. A sticky FLEX item's containing block is the flex line, which is the
+   full width of the row — so left:0 holds it for the entire scroll.
+   One scroller does both axes, so the day headers still stick to the top
+   going down; splitting the horizontal scrolling into a second, inner box
+   took that away, because the headers then stuck to a box that never scrolls
+   vertically. */
+.rm-grid{display:flex;flex-direction:column;width:max-content;min-width:100%}
 .rm-row{display:flex;align-items:stretch}
+/* 🐛 EVERY FROZEN CELL IS THE SAME WIDTH, and it has to be. They used to size
+   to their own text, so the corner ("Q1 2027") and the widest row name could
+   differ by a few pixels — which starts the day headers and the lanes at
+   different x and puts every bar a fraction of a column off its date. A drag
+   onto 3 Feb wrote 2 Feb. One width, set here, and nothing can drift.
+   It is a px width rather than max-content so browser zoom scales it with the
+   text inside it, which is what stopped "Q1 2027" clipping in the first place. */
+.rm-frz{position:sticky;left:0;z-index:5;flex:0 0 190px;width:190px;
+  box-sizing:border-box;background:var(--surface)}
+@media (max-width:860px){.rm-frz{flex-basis:120px;width:120px}}
 .rm-corner{position:sticky;left:0;z-index:3;background:#202020;color:#fff;font-weight:700;
   font-size:12px;letter-spacing:.04em;text-transform:uppercase;padding:13px 14px;display:flex;align-items:center}
-.rm-days{display:grid;position:sticky;top:28px;z-index:4;background:var(--surface)}
+.rm-days{display:grid;background:var(--surface)}
+.rm-row.rm-head{position:sticky;z-index:6;background:var(--surface)}
 /* The month band above the days: one cell per month in the period, so a
    quarter read left to right still says where January ends. */
-.rm-months{display:grid;position:sticky;top:0;z-index:4}
+.rm-months{display:grid}
 /* THE MONTH NAME STAYS UNTIL THE NEXT MONTH (Hannita, 1 Dec: "The month title
    should still be visible until I actually go into the next month"). Now that
    the days live in their own scroller, a sticky cell's containing block is its
@@ -1375,9 +1391,7 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
    so the label never moved. The clipping lives on the span instead. */
 .rm-mcell>span{position:sticky;left:0;display:inline-block;max-width:100%;
   overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
-.rm-corner-top{position:sticky;left:0;z-index:6;background:#202020}
-.rm-days,.rm-corner:not(.rm-corner-top){top:28px}
-.rm-corner-top{top:0}
+.rm-corner-top{background:#202020}
 /* FULL SCREEN: the roadmap takes the window, and everything around it stands
    down. The grid's own max-height is relative to the viewport, so it grows
    with it rather than being told a second number. */
@@ -1445,7 +1459,6 @@ body.rm-full main,body.rm-full #main{padding:10px 14px}
    above. The column is max-content now, so the cell is as wide as the lanes
    and nothing has to escape it. */
 .rm-rowbody{min-width:0}
-.rm-names .rm-corner,.rm-names .rm-corner-top{position:static}
 .rm-corner-top{height:28px;box-sizing:border-box}
 .rm-ev:hover{filter:brightness(1.08)}
 /* touch-action:none only once a drag has actually started — leaving it on
@@ -2624,18 +2637,52 @@ function commLink(c,e){
    must be at least 8 characters, or "NYC" would swallow every New York entry
    on its day. Same-calendar duplicates are left alone — two entries on one
    calendar are usually two real things. */
+/* ONE DAY, ONE THING (Hannita, 1 Dec: "there's 3 dates for MLK, and all of
+   this should be consolidated into one... We can't have duplicate things").
+   Three namings of one holiday and two of one gathering are the same
+   complaint: the roadmap drew the RECORDS rather than the day's events.
+   Two rules, both narrow.
+   A HOLIDAY IS ITS DAY. "MLK Day", "MLK Holiday (Office Closed)" and "Martin
+   Luther King Day" are one Monday however many calendars carry them, so they
+   join on the holiday itself rather than on the words — same calendar or not.
+   A NAME THAT STARTS A LONGER ONE, across calendars. "NYC?" and "NYC
+   Gathering?" are one gathering; "NYC?" and "NYC Marathon" are not, and the
+   city test tells them apart. A prefix is far tighter than the containment
+   rule it replaces, which is what lets the floor come down from eight
+   characters to three. */
+const HOLIDAY_KEYS=[
+  [/\bmlk\b|\bmartin luther king\b/i,'mlk'],
+  [/\bnew year'?s\b/i,'newyear'],
+  [/\bpresident'?s? day\b/i,'presidents'],
+  [/\bmemorial day\b/i,'memorial'],
+  [/\bjuneteenth\b/i,'juneteenth'],
+  [/\bindependence day\b|\bjuly 4\b|\b4th of july\b/i,'july4'],
+  [/\blabor day\b/i,'labor'],
+  [/\bveterans day\b/i,'veterans'],
+  [/\bthanksgiving\b/i,'thanksgiving'],
+  [/\bchristmas\b/i,'christmas']
+];
+const holidayKey=e=>{const t=rawT(e);const h=HOLIDAY_KEYS.find(([rx])=>rx.test(t));return h?h[1]:'';};
 function rmTitleLink(list){
   const by=new Map();
   list.forEach(e=>{const n=normTitle(e.title); if(n)by.set(e,n);});
   const pairs=[];
   list.forEach(a=>list.forEach(b=>{
     if(a===b||a.date!==b.date)return;
-    if((a.cal||'')===(b.cal||''))return;          // across calendars only
+    const ha=holidayKey(a);
+    if(ha&&ha===holidayKey(b)){pairs.push([a,b]);return;}   // one holiday, any calendar
+    if((a.cal||'')===(b.cal||''))return;          // otherwise across calendars only
     const na=by.get(a), nb=by.get(b);
     if(!na||!nb||na===nb)return;                  // the exact rule already has it
+    /* The guard is the CITY, not the row: an Erwin copy always lands in ERM
+       Travel while the Mosaic original sits in its own row, so comparing rows
+       would refuse every copy — which is the case this rule exists for. What
+       must never join is "NYC?" and "NYC Marathon": one is Mosaic's gathering,
+       the other is what the city is doing. */
+    if(RM_CITY.test(rawT(a))!==RM_CITY.test(rawT(b)))return;
     const [shortN,longN]=na.length<=nb.length?[na,nb]:[nb,na];
-    if(shortN.length<8)return;                    // "nyc" must not swallow New York
-    if(!new RegExp('(^|\\s)'+shortN.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(\\s|$)').test(longN))return;
+    if(shortN.length<3)return;
+    if(!new RegExp('^'+shortN.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(\\s|$)').test(longN))return;
     pairs.push([a,b]);
   }));
   return pairs;
@@ -2650,8 +2697,10 @@ function mergeCards(list,opts){
      further than the view it was asked for. */
   const alias=new Map();
   (opts&&opts.loose?rmTitleLink(list):[]).forEach(([a,b])=>{
-    const na=normTitle(a.title), nb=normTitle(b.title);
-    const keep=na.length<=nb.length?na:nb;        // the shorter name is the event's
+    // a holiday files under the holiday, so all three namings land together
+    const ha=holidayKey(a);
+    const na=alias.get(a)||normTitle(a.title), nb=alias.get(b)||normTitle(b.title);
+    const keep=ha?('holiday:'+ha):(na.length<=nb.length?na:nb);
     alias.set(a,keep); alias.set(b,keep);
   });
   list.forEach(e=>{
@@ -3628,6 +3677,8 @@ const RM_HOLIDAY=/\b(mlk|martin luther king|president'?s? day|memorial day|junet
 const RM_CITY=/\b(marathon|parade|grammys?|oscars?|emmys?|super ?bowl|world series|olympics?|world cup|all[- ]star|pride|election|inauguration|city ?wide|street closure|road closure|festival|convention|comic[- ]?con|coachella|new year'?s eve|nye)\b/i;
 function rmRow(e){
   if(e&&e.rmSpeaker)return 'speakers';
+  // the entry a synthesised speaker was read from does not ALSO sit in the row
+  if(e&&rmSpeakerSrc.has(e.id)&&/\bspeakers?\b/i.test(rawT(e)))return 'la';
   const t=rawT(e);
   // FOCUS is the month's theme, written as "Focus: Culture" — not any title
   // with the word in it, which swallowed "Arena Call: Business Focus" whole.
@@ -3715,6 +3766,13 @@ function speakerOf(p){
   const who=m[1].replace(/["\u201c\u201d]/g,'').trim();
   return /^(tbd|tba|n\/?a|none|open|\?+)$/i.test(who)?'':who;
 }
+/* 🐛 ONE SPEAKER, ONE ENTRY (Hannita, 1 Dec: "Eric Johnson, he's 2 times as
+   an LA speaker"). An entry actually NAMED "Eric Johnson -Guest speaker"
+   landed in LA Speakers through rmRow's \bspeaker\b, and the card
+   synthesised from its description landed there too — the same person twice
+   on the same day. The row is synthesised entries only now; the entry it was
+   read from keeps its own row, and the card says which calendars it is on. */
+const rmSpeakerSrc=new Set();
 function rmSpeakerCards(cards){
   const out=[], seen=new Set();
   cards.forEach(c=>{
@@ -3724,6 +3782,7 @@ function rmSpeakerCards(cards){
       if((p.campus||'LA')!=='LA')return;           // LA Speakers is LA's row
       const k=p.date+'|'+who.toLowerCase();
       if(seen.has(k))return; seen.add(k);
+      rmSpeakerSrc.add(c.id);                      // the entry this was read from
       // 🐛 a speaker bar was INERT: a 'spk:' id is not in EVENTS, so
       // openCard() bailed on its first line and the click did nothing.
       // It opens the gathering it was read from — the record the name is on.
@@ -3784,15 +3843,13 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&S.rmFull&&!document.fullscreenElement)rmFullScreen(false);
 });
 function rmZoomBy(f){
-  // zoom keeps the middle of the view: that is the HORIZONTAL scroller, which
-  // is .rm-scroll since the names moved out of it. Reading .rm-wrap here left
-  // scrollLeft at 0 and threw the view back to the start of the period.
-  const w=document.querySelector('.rm-scroll');
+  // zoom keeps the middle of the view, read off the one scroller
+  const w=document.querySelector('.rm-wrap');
   const keep=w?{l:w.scrollLeft,t:w.scrollTop,cw:w.clientWidth}:null;
   const was=S.rmZoom||1;
   S.rmZoom=f==null?1:Math.min(4,Math.max(0.6,was*f));
   render();
-  const w2=document.querySelector('.rm-scroll');
+  const w2=document.querySelector('.rm-wrap');
   if(w2&&keep){ // keep the middle of the view where it was
     const r=S.rmZoom/was;
     w2.scrollLeft=Math.max(0,(keep.l+keep.cw/2)*r-keep.cw/2);
@@ -3804,7 +3861,15 @@ document.addEventListener('wheel',e=>{
   const w=e.target.closest&&e.target.closest('.rm-wrap');
   if(!w)return;
   e.preventDefault();
-  rmZoomBy(e.deltaY<0?1.08:0.93);
+  /* ZOOM IN PROPORTION TO THE PINCH (Hannita, 1 Dec: "the zoom in is not so
+     sensitive... can it zoom in and out a lot faster with touch?"). It used to
+     step a flat 8% per wheel event whatever the gesture, so a big pinch and a
+     nudge did the same thing and getting from a quarter to a week took
+     dozens. deltaY carries how far the fingers moved, so the factor follows
+     it — clamped per event so one violent gesture cannot jump the whole
+     range. */
+  const f=Math.exp(-e.deltaY*0.02);
+  rmZoomBy(Math.min(1.6,Math.max(0.625,f)));
 },{passive:false});
 function rmColW(){
   const d=document.querySelector('.rm-d');
@@ -4208,9 +4273,9 @@ function rmRangeGrid(from,to,cards,opts){
        number — worked out from how many lanes this row actually needs. */
     const h=Math.max(ROW_MIN, lanes.length*LANE_H+Math.max(0,lanes.length-1)*LANE_GAP+ROW_PAD);
     return {
-      name:'<div class="rm-rowname'+(S.rmRow===rkey?' on':'')+'" data-rmrow="'+rkey+'" style="--rh:'+h+'px;--rowhue:'+rowFill(hue).bg+';--rowink:'+rowFill(hue).ink+';--rowtrue:'+hue+'" title="'+esc(RM_WHAT[rkey]||'')+'">'+
+      name:'<div class="rm-rowname rm-frz'+(S.rmRow===rkey?' on':'')+'" data-rmrow="'+rkey+'" style="--rh:'+h+'px;--rowhue:'+rowFill(hue).bg+';--rowink:'+rowFill(hue).ink+';--rowtrue:'+hue+'" title="'+esc(RM_WHAT[rkey]||'')+'">'+
              esc(label)+'</div>',
-      body:'<div class="rm-rowbody" style="--rh:'+h+'px">'+body+'</div>'};
+      body:'<div class="rm-rowbody" style="--rh:'+h+'px;width:'+(n*cw)+'px">'+body+'</div>'};
   });
   /* 🐛 THE GRID GROWS TO WHAT ITS OWN COLUMNS NEED. The day headers and the
      lanes are both nested grids of n columns with a minimum width each; when
@@ -4223,18 +4288,20 @@ function rmRangeGrid(from,to,cards,opts){
   /* The scroller is given the width its own columns need, so the days and the
      lanes are the same width and neither has to overflow its box — which is
      what left February and March with headers and nothing under them. */
-  const w=n*cw;
+  /* Every row is a flex line: a frozen cell on the left, then the dates. The
+     dates get an explicit width so the days and the lanes cannot disagree. */
+  const w=n*cw, wst=' style="width:'+w+'px;grid-template-columns:'+colStr+'"';
   return '<div class="rm-grid" style="--cols:'+colStr+';--days:'+n+'">'+
-      '<div class="rm-names">'+
-        '<div class="rm-corner rm-corner-top"></div>'+
-        '<div class="rm-corner">'+esc(periodLabel())+'</div>'+
-        rows.map(r=>r.name).join('')+
+      '<div class="rm-row rm-head" style="top:0">'+
+        '<div class="rm-corner rm-corner-top rm-frz"></div>'+
+        '<div class="rm-months"'+wst+'>'+band.join('')+'</div>'+
       '</div>'+
-      '<div class="rm-scroll"><div class="rm-cols" style="min-width:'+w+'px">'+
-        '<div class="rm-months" style="grid-template-columns:'+colStr+'">'+band.join('')+'</div>'+
-        '<div class="rm-days" style="grid-template-columns:'+colStr+'">'+head.join('')+'</div>'+
-        rows.map(r=>r.body).join('')+
-      '</div></div></div>';
+      '<div class="rm-row rm-head" style="top:28px">'+
+        '<div class="rm-corner rm-frz">'+esc(periodLabel())+'</div>'+
+        '<div class="rm-days"'+wst+'>'+head.join('')+'</div>'+
+      '</div>'+
+      rows.map(r=>'<div class="rm-row">'+r.name+r.body+'</div>').join('')+
+    '</div>';
 }
 function roadmapBody(){
   const r=curRange(), from=D(r.from), to=D(r.to);
