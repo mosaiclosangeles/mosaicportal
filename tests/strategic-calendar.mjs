@@ -1,5 +1,5 @@
 // The strategic calendar (Hannita, 30 Nov 2026): pending dates, the
-// strategic colours, the Quarter view, Approve, New, Erwin's calendar only for
+// strategic colours, the time range, Approve, New, Erwin's calendar only for
 // the people allowed, and the phone layout. Every name and date here is made
 // up. Run after building portal.html and starting spa.py (see README.md).
 import {chromium} from '/opt/node22/lib/node_modules/playwright/index.mjs';
@@ -88,18 +88,24 @@ await step('the Pending filter (in the Filter panel) shows only proposed dates, 
   await p.click('.calchips [data-fx="status"]');
   if(await p.evaluate(()=>S.state)!=='all')throw new Error('the chip × did not clear it');
 });
-await step('Quarter opens on next Q1, split into needs approval / approved',async()=>{
-  await p.click('[data-view="quarter"]');
-  const sub=await p.textContent('.calhead .pbtn');
-  if(!sub.includes('Q1 '+Y))throw new Error(sub);
+await step('opens on Q1 2027 in the time range, beside Month / List only',async()=>{
+  const views=await p.$$eval('.seg button[data-view]',n=>n.map(x=>x.textContent.trim()));
+  if(views.join('|')!=='Month|List')throw new Error('views: '+views.join('|'));
+  const sel=await p.$eval('[data-timeframe] option[value=""]',o=>o.textContent);
+  if(sel!=='Q1 '+Y)throw new Error('time range reads '+sel);
+  const months=await p.$$eval('.mv-month b',n=>n.map(x=>x.textContent));
+  if(months.join('|')!==['January','February','March'].map(m=>m+' '+Y).join('|'))throw new Error('Month view months: '+months.join('|'));
+  const open=await p.$$eval('.mv-month',n=>n.map(x=>x.getAttribute('aria-expanded')));
+  if(open.join()!=='true,false,false')throw new Error('only the first month should start open: '+open);
+  await p.click('.mv-month[data-mtoggle="'+Y+'-02"]');
+  if(await p.$eval('.mv-month[data-mtoggle="'+Y+'-02"]',x=>x.getAttribute('aria-expanded'))!=='true')throw new Error('February did not open');
+  await p.click('.mv-month[data-mtoggle="'+Y+'-02"]');
   const t=await p.$$eval('.q-tile b',n=>n.map(x=>x.textContent));
   if(t[0]!=='2')throw new Error('needs approval = '+t[0]);
-  const names=await p.$$eval('.q-sec',s=>s.map(x=>x.textContent));
-  if(!names[0].includes('NYC?')||names[0].includes('Vision'))throw new Error('first section: '+names[0].slice(0,120));
-  if(!names[1].includes('Test Vision Sunday'))throw new Error('approved section missing Vision Sunday');
 });
 await step('Approve from the card: asks Outlook, then the card says Approved',async()=>{
-  await p.click('.q-ev[data-ev="cal:p2"]');
+  await p.click('[data-view="list"]');
+  await p.click('.cl-ev[data-ev="cal:p2"]');
   await p.waitForSelector('#cardWrap.open .pendbox [data-approve]');
   const desc=await p.textContent('#cardBody');
   if(!desc.includes('Proposed by the test ministry'))throw new Error('the Outlook notes are not on the card');
@@ -142,26 +148,31 @@ await step('milestones use the planning board\'s names (Launch … Go), with the
   for(const w of ['Launch','Approved','Set','Go','The start of Execute'])if(!h.includes(w))throw new Error('missing '+w);
   if(/Kick-Off|>Ready</.test(h))throw new Error('old names');
 });
-await step('List opens on the next 90 days; the period menu picks a year or a range',async()=>{
+await step('the time range: a year, the arrows, a custom range, a quarter',async()=>{
   await p.click('[data-view="list"]');
-  let lbl=await p.textContent('.pbtn'); if(!/Next 90 days/.test(lbl))throw new Error(lbl);
-  await p.click('[data-period="toggle"]'); await p.click('[data-period="next-year"]');
-  lbl=await p.textContent('.pbtn'); if(lbl.trim()!==String(Y))throw new Error(lbl);
+  const lbl=()=>p.$eval('[data-timeframe] option[value=""]',o=>o.textContent);
+  await p.selectOption('[data-timeframe]','year:'+Y);
+  if(await lbl()!==String(Y))throw new Error(await lbl());
   if(!(await p.$('.cl-month')))throw new Error('a year-long list has no month headings');
-  await p.click('[data-nav="1"]'); lbl=await p.textContent('.pbtn'); if(lbl.trim()!==String(Y+1))throw new Error('arrow: '+lbl);
-  await p.click('[data-period="toggle"]');
+  await p.click('[data-nav="1"]'); if(await lbl()!==String(Y+1))throw new Error('arrow: '+await lbl());
+  await p.selectOption('[data-timeframe]','custom');
   await p.fill('#pFrom',Y+'-01-20'); await p.fill('#pTo',Y+'-02-10'); await p.click('[data-period="custom"]');
   const t=await p.textContent('#main .callist'); if(!t.includes('Test Team Night')||t.includes('Test Arena'))throw new Error('range: '+t.slice(0,120));
-  await p.click('[data-period="toggle"]'); await p.click('[data-period="this-quarter"]');
-  if(await p.evaluate(()=>S.view)!=='quarter')throw new Error('This quarter did not open the Quarter view');
+  await p.selectOption('[data-timeframe]','q:'+Y+':1');
+  if(await lbl()!=='Q1 '+Y)throw new Error('quarter: '+await lbl());
+  await p.click('[data-nav="1"]'); if(await lbl()!=='Q2 '+Y)throw new Error('quarter arrow: '+await lbl());
+  await p.click('[data-nav="-1"]');
 });
-await step('Quarter tiles keep both numbers when one is chosen',async()=>{
-  await p.evaluate(y=>{S.quarter={y,q:1};S.state='all';render();},Y);
+await step('the approval counts keep both numbers when one is chosen, and List offers Approve',async()=>{
+  await p.evaluate(()=>{S.state='all';render();});
   const both=await p.$$eval('.q-tile b',n=>n.map(x=>x.textContent));
   await p.click('.q-tile[data-state="pending"]');
   const after=await p.$$eval('.q-tile b',n=>n.map(x=>x.textContent));
   if(JSON.stringify(both)!==JSON.stringify(after)||after[1]==='0')throw new Error(JSON.stringify({both,after}));
+  if(!(await p.$('.callist [data-approve]')))throw new Error('no Approve button in the list');
   await p.click('.q-tile[data-state="pending"]');
+  if(await p.evaluate(()=>S.state)!=='all')throw new Error('the tile did not switch off');
+  await p.click('[data-view="month"]');
 });
 await step('New adds to Outlook as proposed by default',async()=>{
   await p.click('[data-new]');
@@ -221,7 +232,7 @@ console.log('--- the last load is drawn at once ---');
   await q.goto('http://127.0.0.1:8100/calendar',{waitUntil:'domcontentloaded'});
   await step('with Outlook still loading, the saved copy is on screen and says Updating…',async()=>{
     await q.waitForFunction(()=>typeof EVENTS!=='undefined'&&EVENTS.some(e=>e.id==='cal:cached'),{timeout:8000});
-    await q.evaluate(y=>{S.month=new Date(y,0,1);render();},Y);
+    await q.evaluate(()=>render());
     const t=await q.textContent('#main');
     if(!t.includes('Cached Test Event'))throw new Error('not drawn');
     if(!t.includes('Updating'))throw new Error('no Updating… note');
@@ -236,7 +247,7 @@ console.log('--- the last load is drawn at once ---');
 console.log('--- phone ---');
 for(const w of [390,375,320]){
   p=await open({w,h:w===320?640:844,mobile:true});
-  await p.evaluate(()=>{S.month=new Date(new Date().getFullYear()+1,0,1);render();});
+  await p.evaluate(()=>render());
   await step(w+'px: month is a dot per entry, not cut-off names',async()=>{
     if(!(await p.$('.mdots')))throw new Error('no phone month');
     if(await p.$('#main .cell .ev'))throw new Error('the desktop grid is drawn');
@@ -258,7 +269,8 @@ for(const w of [390,375,320]){
     if(r.w>r.iw)throw new Error('page is '+r.w+'px wide');
   });
   await step(w+'px: + and Filter do not touch, and Filter opens under the header',async()=>{
-    const r=await p.evaluate(()=>{const a=document.querySelector('.calnew').getBoundingClientRect(),b=document.querySelector('.fbtn').getBoundingClientRect();return {gap:b.top-a.bottom};});
+    const r=await p.evaluate(()=>{const a=document.querySelector('.calnew').getBoundingClientRect(),b=document.querySelector('.fbtn').getBoundingClientRect();
+      return {gap:Math.max(a.left-b.right,b.top-a.bottom)};});
     if(r.gap<6)throw new Error('gap '+r.gap+'px');
     await p.tap('[data-fpanel]');
     const q=await p.evaluate(()=>({pop:document.getElementById('fPop').getBoundingClientRect().top,head:document.querySelector('.calhead').getBoundingClientRect().bottom}));
@@ -266,14 +278,14 @@ for(const w of [390,375,320]){
     await p.evaluate(()=>{S.fpanel=false;render();});
   });
   await step(w+'px: tap targets are at least 34px',async()=>{
-    const small=await p.$$eval('.calhead button,.calfilters button',n=>n.map(b=>[b.textContent.trim(),b.getBoundingClientRect().height]).filter(x=>x[1]<34));
+    const small=await p.$$eval('.calhead button,.calhead .tf,.calfilters button',n=>n.filter(b=>b.offsetParent).map(b=>[b.textContent.trim(),b.getBoundingClientRect().height]).filter(x=>x[1]<34));
     if(small.length)throw new Error(JSON.stringify(small));
   });
   await p.close();
 }
 p=await open({w:390,h:844,mobile:true});
 await step('swiping left moves a month, right comes back',async()=>{
-  const m0=await p.evaluate(()=>S.month.getMonth());
+  const m0=await p.evaluate(()=>curRange().from);
   const swipe=async dx=>p.evaluate(dx=>{
     const el=document.querySelector('.mdots')||document.querySelector('#main');
     const t=(x)=>new Touch({identifier:1,target:el,clientX:x,clientY:400});
@@ -281,19 +293,19 @@ await step('swiping left moves a month, right comes back',async()=>{
     el.dispatchEvent(new TouchEvent('touchend',{bubbles:true,touches:[],changedTouches:[t(200+dx)]}));
   },dx);
   await swipe(-120);
-  const m1=await p.evaluate(()=>S.month.getMonth());
-  if(m1!==(m0+1)%12)throw new Error('after swipe left month '+m1+', was '+m0);
+  const m1=await p.evaluate(()=>curRange().from);
+  if(!(m1>m0))throw new Error('after swipe left the range starts '+m1+', was '+m0);
   await swipe(120);
-  if(await p.evaluate(()=>S.month.getMonth())!==m0)throw new Error('swipe right did not come back');
+  if(await p.evaluate(()=>curRange().from)!==m0)throw new Error('swipe right did not come back');
 });
 await step('the header stays on screen while the list scrolls',async()=>{
   await p.click('[data-view="list"]');
-  await p.evaluate(()=>{S.month=new Date(new Date().getFullYear()+1,0,1);render();window.scrollTo(0,600);});
+  await p.evaluate(()=>{render();window.scrollTo(0,600);});
   const top=await p.$eval('.calhead',n=>n.getBoundingClientRect().top);
   if(top<50||top>60)throw new Error('header at '+top+'px');
 });
 await step('the list shows the time',async()=>{
-  await p.evaluate(()=>{S.month=new Date(new Date().getFullYear()+1,1,1);render();});
+  await p.evaluate(()=>render());
   const t=await p.textContent('[data-ev="cal:h1"]');
   if(!t.includes('2pm'))throw new Error(t);
 });

@@ -683,6 +683,27 @@ html.dark .btn-approve{background:#fff;color:#111}
   border:1px solid var(--hairline);border-radius:14px;box-shadow:0 16px 40px rgba(0,0,0,.14);padding:8px 8px 6px;z-index:45;text-align:left}
 .pmenu{width:260px;left:50%;right:auto;transform:translateX(-50%)}
 .pmenu .fo{color:var(--text)}
+/* The time range, styled like Metrics' time filter: a pill with an icon and a
+   native dropdown (the phone's own picker on a phone). */
+.tf{position:relative;display:inline-flex;align-items:center;gap:7px;border:1px solid var(--hairline);border-radius:var(--r-btn);
+  background:var(--surface);padding:0 30px 0 12px;min-height:36px;cursor:pointer}
+.tf:hover{border-color:#bbb}
+.tf svg{width:15px;height:15px;flex:none;fill:none;stroke:var(--text2);stroke-width:1.8;stroke-linecap:round}
+.tf .pcaret{position:absolute;right:10px;pointer-events:none}
+.tf select{appearance:none;-webkit-appearance:none;border:0;background:transparent;font:inherit;font-size:13.5px;font-weight:500;
+  color:var(--text);cursor:pointer;outline:none;padding:8px 0;max-width:100%}
+.tf select optgroup{font-weight:600}
+.tfextra{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:-8px 0 14px;font-size:13px;color:var(--text2)}
+.tfextra label{display:inline-flex;align-items:center;gap:6px}
+.tfextra input{font:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--hairline);border-radius:8px;background:var(--surface);
+  color:var(--text);color-scheme:light dark}
+.mv-month{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--separator);
+  background:none;font-family:inherit;color:var(--text);padding:12px 4px;margin:0 0 8px;cursor:pointer}
+.mv-month svg{width:16px;height:16px;flex:none;fill:none;stroke:var(--text2);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+.mv-month.open svg{transform:rotate(90deg)}
+.mv-month b{font-size:15px;font-weight:600}
+.mv-month span{margin-left:auto;font-size:12.5px;color:var(--text2)}
+.mv-month:hover{background:var(--fill)}
 .frow{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;font-family:inherit;font-size:14px;padding:10px;
   border-radius:9px;cursor:pointer;text-align:left;color:var(--text)}
 .frow:hover{background:var(--fill)}
@@ -734,6 +755,9 @@ html.dark .btn-approve{background:#fff;color:#111}
      (the grid itself is set with the sticky header below). */
   .calnav .pwrap{flex:1;justify-content:center}
   .calnav .pbtn{flex:1;justify-content:center}
+  .calnav .tf{min-height:38px}
+  .tf select{font-size:16px}
+  .tfextra input{font-size:16px}
   .fwrap{grid-area:f;justify-self:end}
   .fbtn{min-height:38px}
   /* Menus drop down from just under the header, full width — right where the
@@ -781,13 +805,16 @@ html.dark .btn-approve{background:#fff;color:#111}
      you are reading and the arrows to leave it are always in reach. New sits
      beside the title, which is what lets the controls fit at 320px. */
   .calhead{position:sticky;top:56px;z-index:1;background:var(--surface);margin:-18px -16px 8px;padding:10px 16px 8px;
-    display:grid;grid-template-columns:1fr auto;grid-template-areas:"t n" "s f" "v v";gap:10px 8px;
+    display:grid;grid-template-columns:auto 1fr auto auto;grid-template-areas:"t t f n" "s v v v";gap:10px 8px;align-items:center;
     border-bottom:1px solid var(--separator)}
   html.dark .calhead{background:#151514}
   .calttl{grid-area:t;align-self:center;white-space:nowrap;overflow:hidden}
   .calctl{display:contents}
   .calctl .seg{grid-area:s;justify-self:start}
-  .calnav{grid-area:v;justify-self:stretch;display:flex;margin-left:0}
+  /* The time range sits beside Month / List (Paola, 1 Dec), and the arrows
+     step aside on a phone: a sideways swipe already moves the range. */
+  .calnav{grid-area:v;justify-self:start;display:flex;margin-left:0}
+  .calnav [data-nav]{display:none}
   /* + is a cell of its own in the title row, not pinned over the row below:
      pinned, it sat right on top of Filter with no space between them. */
   .calnew{grid-area:n;justify-self:end;align-self:center;position:static;width:38px;height:38px;min-width:0;min-height:0;padding:0}
@@ -2813,110 +2840,94 @@ function taskRow(t){
     '<span class="meta">'+(t.blocked?'Waiting on Carlos':esc(t.parent))+' · '+fmt(D(t.due))+' · '+esc(t.owner)+'</span></span></button>';
 }
 
-/* THE TOP OF THE CALENDAR (Hannita, 30 Nov). Three things changed at once:
-   - The period you are looking at is a button — "November 2026", "Q1 2027",
-     "Next 90 days" — that opens the time frames, the way Metrics does. It
-     replaced "Today", which did not say where it would take you ("how do I go
-     back?"); Today is the first choice in it.
-   - The filters are one Filter button and a panel, like Loyda's planning
-     board, with what is chosen shown as chips. On a phone the row of chips,
-     the All/Approved/Pending switch and the campus picker took half the
-     screen before the first date ("the data again is starting halfway").
-   - List is no longer one month. It opens on the next 90 days and takes any
-     range; a month-long list that said "Nothing on the calendar this month"
-     read as broken. */
-function upcomingRange(){return {kind:'upcoming',from:key(TODAY),to:key(addDays(TODAY,89))};}
+/* THE TIME RANGE, AND THE TWO VIEWS OF IT (Paola, 1 Dec: "I don't like the
+   quarter to be a part of the Month and List selection, we want a time filter
+   like in Metrics … the time range is separated").
+   - What dates you see is the time range: its own control, a dropdown grouped
+     like Metrics' (rolling, month, quarter, year, a custom range), with
+     arrows either side that step by its own length.
+   - How you see them is Month or List. Month draws a grid for every month in
+     the range — a quarter is three — and List lists the same dates.
+   - Quarter is a range, no longer a view. What the Quarter view was for — what
+     still needs approving and what is approved — now leads every range, with
+     an Approve button on each proposed row.
+   - It opens on Q1 2027 ("the default for now should be Quarter 1 of 2027"),
+     and on the current quarter once that one is over. */
+function qRange(y,q){return {kind:'quarter',from:key(new Date(y,(q-1)*3,1)),to:key(new Date(y,q*3,0))};}
 function monthRange(d){return {kind:'month',from:key(new Date(d.getFullYear(),d.getMonth(),1)),to:key(new Date(d.getFullYear(),d.getMonth()+1,0))};}
-function listRange(){if(!S.list)S.list=upcomingRange();return S.list;}
-function periodOf(){
-  if(S.view==='quarter'){const q=curQuarter();return {from:new Date(q.y,(q.q-1)*3,1),to:new Date(q.y,q.q*3,0)};}
-  if(S.view==='list'){const r=listRange();return {from:D(r.from),to:D(r.to)};}
-  return {from:new Date(S.month.getFullYear(),S.month.getMonth(),1),to:new Date(S.month.getFullYear(),S.month.getMonth()+1,0)};
+function rollRange(days){return {kind:'rolling',days,from:key(TODAY),to:key(addDays(TODAY,days-1))};}
+function defaultRange(){
+  if(TODAY<new Date(2027,3,1))return qRange(2027,1);
+  return qRange(TODAY.getFullYear(),Math.floor(TODAY.getMonth()/3)+1);
 }
+function curRange(){if(!S.range)S.range=defaultRange();return S.range;}
+function periodOf(){const r=curRange();return {from:D(r.from),to:D(r.to)};}
 function periodLabel(){
-  if(S.view==='quarter'){const q=curQuarter();return 'Q'+q.q+' '+q.y;}
-  if(S.view==='list'){
-    const r=listRange(), a=D(r.from), b=D(r.to);
-    if(r.kind==='upcoming')return 'Next 90 days';
-    if(r.kind==='month')return MON[a.getMonth()]+' '+a.getFullYear();
-    if(r.kind==='year')return String(a.getFullYear());
-    return fmt(a)+(a.getFullYear()!==b.getFullYear()?', '+a.getFullYear():'')+' – '+fmt(b)+', '+b.getFullYear();
-  }
-  return MON[S.month.getMonth()]+' '+S.month.getFullYear();
+  const r=curRange(), a=D(r.from), b=D(r.to);
+  if(r.kind==='rolling')return 'Next '+r.days+' days';
+  if(r.kind==='month')return MON[a.getMonth()]+' '+a.getFullYear();
+  // "Q1 2027", not "Q1 2027 · Jan–Mar": everyone knows a quarter's months (Paola, 1 Dec).
+  if(r.kind==='quarter')return 'Q'+(Math.floor(a.getMonth()/3)+1)+' '+a.getFullYear();
+  if(r.kind==='year')return String(a.getFullYear());
+  return fmt(a)+(a.getFullYear()!==b.getFullYear()?', '+a.getFullYear():'')+' – '+fmt(b)+', '+b.getFullYear();
 }
-function periodSub(){
-  const p=periodOf();
-  if(S.view==='quarter')return MON[p.from.getMonth()].slice(0,3)+' – '+MON[p.to.getMonth()].slice(0,3)+' '+p.to.getFullYear();
-  if(S.view==='list'&&listRange().kind==='upcoming')return fmt(p.from)+' – '+fmt(p.to);
-  return '';
-}
-function periodMenu(){
-  const o=(v,l)=>'<button class="fo" data-period="'+v+'">'+l+'</button>';
-  const ym=key(S.month).slice(0,7), r=listRange();
-  return '<div class="fpop pmenu" id="periodMenu">'+
-    '<div class="fgroup">'+o('today','Today')+o('upcoming','Next 90 days')+'</div>'+
-    '<div class="fgroup"><div class="fghead">Month</div>'+o('this-month','This month')+o('next-month','Next month')+
-      '<label class="fo fpick">Pick a month <input type="month" id="pMonth" value="'+ym+'"></label>'+
-      '<button class="fo fgo" data-period="pickmonth">Show that month</button></div>'+
-    '<div class="fgroup"><div class="fghead">Quarter</div>'+o('this-quarter','This quarter')+o('next-quarter','Next quarter')+'</div>'+
-    '<div class="fgroup"><div class="fghead">Year</div>'+o('this-year','This year')+o('next-year','Next year')+'</div>'+
-    '<div class="fgroup"><div class="fghead">Custom range</div>'+
-      '<div class="frange"><input type="date" id="pFrom" value="'+r.from+'" aria-label="From"><span>to</span>'+
-      '<input type="date" id="pTo" value="'+r.to+'" aria-label="To"></div>'+
-      '<button class="fo fgo" data-period="custom">Show this range</button></div>'+
-    '<button class="fdone" data-period="close">Done</button></div>';
-}
-function applyPeriod(v){
+function periodSub(){return '';}
+// Kept for the Quarter label in tests and older callers.
+function curQuarter(){const a=D(curRange().from);return {y:a.getFullYear(),q:Math.floor(a.getMonth()/3)+1};}
+function timeOptions(){
   const y=TODAY.getFullYear(), m=TODAY.getMonth(), q=Math.floor(m/3)+1;
-  const toMonth=d=>{S.month=new Date(d.getFullYear(),d.getMonth(),1);
-    if(S.view==='quarter')S.view='month';
-    if(S.view==='list')S.list=monthRange(d);};
-  const toList=(kind,from,to)=>{S.view='list';S.list={kind,from:key(from),to:key(to)};};
-  if(v==='today'){
-    S.pickDay=key(TODAY);
-    if(S.view==='quarter')S.quarter={y,q};
-    else if(S.view==='list')S.list=upcomingRange();
-    else S.month=new Date(y,m,1);
-  }
-  else if(v==='upcoming'){S.view='list';S.list=upcomingRange();}
-  else if(v==='this-month')toMonth(new Date(y,m,1));
-  else if(v==='next-month')toMonth(new Date(y,m+1,1));
-  else if(v==='pickmonth'){const x=(document.getElementById('pMonth')||{}).value;if(!/^\d{4}-\d{2}$/.test(x||''))return;toMonth(new Date(+x.slice(0,4),+x.slice(5)-1,1));}
-  else if(v==='this-quarter'){S.view='quarter';S.quarter={y,q};}
-  else if(v==='next-quarter'){S.view='quarter';S.quarter=q===4?{y:y+1,q:1}:{y,q:q+1};}
-  else if(v==='this-year')toList('year',new Date(y,0,1),new Date(y,11,31));
-  else if(v==='next-year')toList('year',new Date(y+1,0,1),new Date(y+1,11,31));
-  else if(v==='custom'){
+  const qs=[]; for(let i=0,yy=y,qq=q;i<6;i++){qs.push([yy,qq]);qq++;if(qq>4){qq=1;yy++;}}
+  const o=(v,l)=>'<option value="'+v+'">'+esc(l)+'</option>';
+  return '<option value="" selected hidden>'+esc(periodLabel())+'</option>'+
+    '<optgroup label="Rolling">'+o('next30','Next 30 days')+o('next90','Next 90 days')+'</optgroup>'+
+    '<optgroup label="Month">'+o('this-month','This month')+o('next-month','Next month')+o('pickmonth','Pick a month…')+'</optgroup>'+
+    '<optgroup label="Quarter">'+qs.map(([yy,qq],i)=>o('q:'+yy+':'+qq,'Q'+qq+' '+yy+(i===0?' (this quarter)':''))).join('')+'</optgroup>'+
+    '<optgroup label="Year">'+o('year:'+y,'This year ('+y+')')+o('year:'+(y+1),'Next year ('+(y+1)+')')+'</optgroup>'+
+    '<optgroup label="Specific">'+o('custom','Custom range…')+'</optgroup>';
+}
+function applyRange(v){
+  const y=TODAY.getFullYear(), m=TODAY.getMonth();
+  S.tfInput=null;
+  if(v==='next30')S.range=rollRange(30);
+  else if(v==='next90')S.range=rollRange(90);
+  else if(v==='this-month')S.range=monthRange(new Date(y,m,1));
+  else if(v==='next-month')S.range=monthRange(new Date(y,m+1,1));
+  else if(v==='pickmonth'||v==='custom')S.tfInput=v;
+  else if(v.startsWith('q:')){const [,yy,qq]=v.split(':');S.range=qRange(+yy,+qq);}
+  else if(v.startsWith('year:')){const yy=+v.slice(5);S.range={kind:'year',from:key(new Date(yy,0,1)),to:key(new Date(yy,11,31))};}
+  S.pickDay=null; S.mOpen={};
+}
+/* Arrows move the range by its own length: a month, a quarter, a year, or a
+   rolling or custom range's number of days. */
+function stepPeriod(n){
+  const r=curRange(), a=D(r.from), b=D(r.to);
+  if(r.kind==='month')S.range=monthRange(new Date(a.getFullYear(),a.getMonth()+n,1));
+  else if(r.kind==='quarter'){const q=Math.floor(a.getMonth()/3)+1+n, y=a.getFullYear()+Math.floor((q-1)/4);S.range=qRange(y,((q-1)%4+4)%4+1);}
+  else if(r.kind==='year')S.range={kind:'year',from:key(new Date(a.getFullYear()+n,0,1)),to:key(new Date(a.getFullYear()+n,11,31))};
+  else{const len=Math.round((b-a)/86400000)+1;S.range={kind:'custom',from:key(addDays(a,n*len)),to:key(addDays(b,n*len))};}
+  S.pickDay=null;
+}
+// The old names the empty-list link and Today still use.
+function applyPeriod(v){
+  if(v==='today'){S.range=monthRange(TODAY);S.pickDay=key(TODAY);return;}
+  if(v==='upcoming'){S.range=rollRange(90);return;}
+  if(v==='custom'){
     const a=(document.getElementById('pFrom')||{}).value, b=(document.getElementById('pTo')||{}).value;
     if(!a||!b||b<a)return;
-    toList('custom',D(a),D(b));
+    S.range={kind:'custom',from:a,to:b};S.tfInput=null;return;
   }
-  S.viewPicked=true;
+  if(v==='pickmonth'){const x=(document.getElementById('pMonth')||{}).value;if(/^\d{4}-\d{2}$/.test(x||'')){S.range=monthRange(new Date(+x.slice(0,4),+x.slice(5)-1,1));S.tfInput=null;}}
 }
-/* Arrows move by what is on screen: a month, a quarter, a year, or a range's
-   own length. */
-function stepPeriod(n){
-  if(S.view==='quarter'){const q=curQuarter();let qq=q.q+n,y=q.y;if(qq<1){qq=4;y--;}if(qq>4){qq=1;y++;}S.quarter={y,q:qq};return;}
-  if(S.view==='list'){
-    const r=listRange(), a=D(r.from), b=D(r.to);
-    if(r.kind==='month'){S.list=monthRange(new Date(a.getFullYear(),a.getMonth()+n,1));return;}
-    if(r.kind==='year'){S.list={kind:'year',from:key(new Date(a.getFullYear()+n,0,1)),to:key(new Date(a.getFullYear()+n,11,31))};return;}
-    const len=Math.round((b-a)/86400000)+1;
-    S.list={kind:'custom',from:key(addDays(a,n*len)),to:key(addDays(b,n*len))};return;
-  }
-  S.month=new Date(S.month.getFullYear(),S.month.getMonth()+n,1);
-}
-/* Proposed dates in the period on screen, counted as cards (one event on two
-   calendars is one), under every filter except All/Approved/Pending itself —
-   so the number says what choosing Pending would show, and agrees with the
-   Quarter view's "Needs approval" (Hannita: "it says pending 33 and it says
-   10"). */
-function pendingCount(){
+/* Proposed dates in the range on screen, counted as cards (one event on two
+   calendars is one), under every filter except All/Approved/Pending — so the
+   number says what choosing Pending would show. */
+function pendingCount(){return approvalCounts().pend;}
+function approvalCounts(){
   const p=periodOf(), was=S.state; S.state='all';
-  let n=0;
+  let pend=0, appr=0;
   for(let d=new Date(p.from);d<=p.to;d=addDays(d,1))
-    n+=evOn(d).filter(c=>(c.parts||[c]).some(x=>x.pending&&shown(x))).length;
-  S.state=was; return n;
+    evOn(d).forEach(c=>{(c.parts||[c]).some(x=>x.pending&&shown(x))?pend++:appr++;});
+  S.state=was; return {pend,appr};
 }
 function campusPicker(){return '';}   // folded into the Filter panel
 const CAL_NOTE_OF={
@@ -2978,26 +2989,32 @@ function applyFilterOpt(v){
   else if(k==='colors'){S.colorBy=x;S.colorTouched=true;}
 }
 function pageCalendar(){
-  const sub=periodSub();
   const fc=filterCount();
+  if(S.view!=='list')S.view='month';
   const head='<div class="page-head calhead"><div class="calttl"><h1>Calendar</h1>'+
-    ((sub||CAL_STALE)?'<div class="sub">'+esc(sub)+(CAL_STALE?'<span class="stale">'+(sub?' · ':'')+'Updating…</span>':'')+'</div>':'')+'</div><div class="calctl">'+
-    /* Month and List are Hannita's two (10 Sep); Quarter is hers too, 30 Nov. */
+    (CAL_STALE?'<div class="sub"><span class="stale">Updating…</span></div>':'')+'</div><div class="calctl">'+
+    /* How you see it: Month and List (Hannita, 10 Sep). Which dates: the time
+       range below, its own control (Paola, 1 Dec). */
     '<span class="seg"><button data-view="month" class="'+(S.view==='month'?'on':'')+'">Month</button>'+
-    '<button data-view="list" class="'+(S.view==='list'?'on':'')+'">List</button>'+
-    '<button data-view="quarter" class="'+(S.view==='quarter'?'on':'')+'">Quarter</button></span>'+
-    '<span class="calnav"><button class="btn-ghost" data-nav="-1" aria-label="Previous">'+ic('left','width:15px;height:15px')+'</button>'+
-    '<span class="pwrap"><button class="btn-ghost pbtn" data-period="toggle" aria-haspopup="true" aria-expanded="'+(!!S.periodOpen)+'">'+
-      esc(periodLabel())+'<svg viewBox="0 0 24 24" class="pcaret"><path d="M6 9l6 6 6-6"/></svg></button>'+(S.periodOpen?periodMenu():'')+'</span>'+
-    '<button class="btn-ghost" data-nav="1" aria-label="Next">'+ic('right','width:15px;height:15px')+'</button></span>'+
+    '<button data-view="list" class="'+(S.view==='list'?'on':'')+'">List</button></span>'+
+    '<span class="calnav"><button class="btn-ghost" data-nav="-1" aria-label="Earlier">'+ic('left','width:15px;height:15px')+'</button>'+
+    '<label class="tf"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>'+
+      '<select data-timeframe="1" aria-label="Time range">'+timeOptions()+'</select>'+
+      '<svg class="pcaret" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></label>'+
+    '<button class="btn-ghost" data-nav="1" aria-label="Later">'+ic('right','width:15px;height:15px')+'</button></span>'+
     '<span class="fwrap"><button class="fbtn'+(fc?' on':'')+'" data-fpanel="toggle" aria-haspopup="true" aria-expanded="'+(!!S.fpanel)+'">'+
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Filter'+(fc?'<b>'+fc+'</b>':'')+'</button>'+
       (S.fpanel?filterPanel():'')+'</span>'+
     '<button class="btn-primary calnew" data-new="1" aria-label="New">'+ic('plus','width:15px;height:15px')+'<span>New</span></button></div></div>'+
+    (S.tfInput==='pickmonth'?'<div class="tfextra"><label>Month <input type="month" id="pMonth" value="'+esc(curRange().from.slice(0,7))+'"></label>'+
+       '<button class="btn-ghost" data-period="pickmonth">Show</button><button class="linkbtn" data-period="cancel">Cancel</button></div>':'')+
+    (S.tfInput==='custom'?'<div class="tfextra"><label>From <input type="date" id="pFrom" value="'+esc(curRange().from)+'"></label>'+
+       '<label>To <input type="date" id="pTo" value="'+esc(curRange().to)+'"></label>'+
+       '<button class="btn-ghost" data-period="custom">Show</button><button class="linkbtn" data-period="cancel">Cancel</button></div>':'')+
     (fc?'<div class="calchips">'+filterChips()+'<button class="fclearall" data-fx="all">Clear</button></div>':'');
   const note=(CAL_NOTE?'<div class="banner">'+ic('info')+'<div>'+esc(CAL_NOTE)+'</div></div>':'')+
     (ERWIN_STATE==='failed'?'<div class="banner">'+ic('info')+'<div>'+esc(ERWIN_ERR)+' <button class="linkbtn" data-erwinretry="1">Try again</button></div></div>':'');
-  const body=S.view==='quarter'?quarterView():S.view==='list'?listView():(isPhone()?monthDots():monthGrid());
+  const body=approvalTiles()+(S.view==='list'?listView():monthView());
   return head+(DATA_ERR?'<div class="banner">'+ic('info')+'<div>'+esc(DATA_ERR)+'</div></div>':'')+note+body+legend();
 }
 function filterBar(){return '';}
@@ -3018,48 +3035,22 @@ function legend(){
     '<button data-colorby="strategic" class="'+(S.colorBy==='strategic'?'on':'')+'">Strategic</button>'+
     '<button data-colorby="source" class="'+(S.colorBy==='source'?'on':'')+'">By row</button></span></span></div>';
 }
-/* THE QUARTER. Alisah, via Hannita, 30 Nov: "we really need to focus on
-   quarter 1". Opens on the coming quarter. Both tiles always carry their
-   number — with Pending chosen, Approved used to read 0 ("it should show me
-   the 2 numbers at the same time"); choosing a tile shows that list. */
-function curQuarter(){
-  if(!S.quarter){
-    const m=TODAY.getMonth(), y=TODAY.getFullYear(), q=Math.floor(m/3)+1;
-    S.quarter=q===4?{y:y+1,q:1}:{y,q:q+1};
-  }
-  return S.quarter;
+/* WHAT NEEDS APPROVING, FOR WHATEVER RANGE IS ON SCREEN. This was the
+   Quarter view's job (Alisah, via Hannita, 30 Nov: "what are the things that
+   we need to get approved for quarter 1, and these are the things that are
+   already approved"); with Quarter now a range, it leads both views. Both
+   numbers are always shown; a tile chooses that status, and again clears it. */
+function approvalTiles(){
+  const c=approvalCounts();
+  return '<div class="q-tiles"><button class="q-tile'+(S.state==='pending'?' on':'')+'" data-state="pending"><span>Needs approval</span><b>'+c.pend+'</b></button>'+
+    '<button class="q-tile'+(S.state==='approved'?' on':'')+'" data-state="approved"><span>Approved</span><b>'+c.appr+'</b></button></div>'+
+    (CAL_RIGHTS.can_edit&&CAL_CAN_WRITE===false?'<div class="calhelp" style="display:block">Approving is switched on for you, but the portal\'s Microsoft app can only read the calendar so far — an Azure admin needs to grant it permission to change it.</div>':'');
 }
-function quarterView(){
-  const q=curQuarter();
-  const first=new Date(q.y,(q.q-1)*3,1), last=new Date(q.y,q.q*3,0);
-  const pend=[], appr=[], was=S.state; S.state='all';
-  for(let d=new Date(first);d<=last;d=addDays(d,1)){
-    evOn(d).forEach(c=>{
-      const isP=(c.parts||[c]).some(x=>x.pending&&shown(x));
-      (isP?pend:appr).push({d:new Date(d),c});
-    });
-  }
-  S.state=was;
-  const can=CAL_RIGHTS.can_edit;
-  const row=({d,c},p)=>{
-    const t=palOf(c), part=(c.parts||[c]).find(x=>x.pending&&x.graphId)||c;
-    const camp=campusOf(c);
-    return '<div class="q-row"><button class="q-ev" data-ev="'+c.id+'">'+
-      '<span class="q-date"><b>'+d.getDate()+'</b>'+MON[d.getMonth()].slice(0,3)+'</span>'+
-      '<span class="cl-dot'+(p?' pend':'')+'" style="'+(p?'border-color:'+t.hue:'background:'+t.hue)+'"></span>'+
-      '<span class="cl-txt"><span class="cl-name">'+esc(c.title)+'</span>'+
-      '<span class="cl-meta">'+esc([DOW[d.getDay()],c.timeOfDay,placeOf(c.detail),camp].filter(Boolean).join(' · '))+'</span></span></button>'+
-      (p&&can&&part.graphId?'<button class="btn-approve" data-approve="'+part.id+'">Approve</button>':'')+
-      '</div>';
-  };
-  const sec=(title,list,p,empty)=>'<div class="q-sec"><div class="q-head"><h2>'+title+'</h2><span class="q-n">'+list.length+'</span></div>'+
-    (list.length?list.map(x=>row(x,p)).join(''):'<div class="empty">'+empty+'</div>')+'</div>';
-  const tiles='<div class="q-tiles"><button class="q-tile'+(S.state==='pending'?' on':'')+'" data-state="pending"><span>Needs approval</span><b>'+pend.length+'</b></button>'+
-    '<button class="q-tile'+(S.state==='approved'?' on':'')+'" data-state="approved"><span>Approved</span><b>'+appr.length+'</b></button></div>';
-  return tiles+
-    (S.state!=='approved'?sec('Needs approval',pend,true,'Nothing waiting on approval this quarter.'):'')+
-    (S.state!=='pending'?sec('Approved',appr,false,'Nothing approved yet this quarter — or a filter is hiding it.'):'')+
-    (can&&CAL_CAN_WRITE===false?'<div class="calhelp" style="display:block">Approving is switched on for you, but the portal\'s Microsoft app can only read the calendar so far — an Azure admin needs to grant it permission to change it.</div>':'');
+/* A row with its Approve button beside it, for the people who may approve. */
+function rowWithApprove(c){
+  const part=(c.parts||[c]).find(x=>x.pending&&x.graphId&&(x.cal==='mosaic'||x.cal==='erwin'));
+  if(!(part&&CAL_RIGHTS.can_edit))return clRow(c);
+  return '<div class="q-row">'+clRow(c)+'<button class="btn-approve" data-approve="'+part.id+'">Approve</button></div>';
 }
 function barsFor(ws){
   const we=addDays(ws,6);
@@ -3109,7 +3100,7 @@ function listView(){
     h+='<div class="cl-day'+(same(d,TODAY)?' today':'')+'">'+
        '<div class="cl-when"><span class="cl-dow">'+DOW[d.getDay()]+'</span>'+
        '<span class="cl-num">'+d.getDate()+'</span></div><div class="cl-evs">'+
-       evs.map(clRow).join('')+
+       evs.map(rowWithApprove).join('')+
        '</div></div>';
   }
   if(!any)h+='<div class="empty">Nothing in '+esc(periodLabel())+(filterCount()?' with these filters':'')+
@@ -3126,20 +3117,51 @@ const monthList=listView;
    grid does not. Opens on today in this month, otherwise the first day with
    anything on it. */
 function isPhone(){return !!(window.matchMedia&&matchMedia('(max-width:640px)').matches);}
-function monthDots(){
-  const first=new Date(S.month.getFullYear(),S.month.getMonth(),1);
-  const last=new Date(S.month.getFullYear(),S.month.getMonth()+1,0);
-  const inMonth=k=>k&&D(k)>=first&&D(k)<=last;
-  if(!inMonth(S.pickDay)){
-    let pick=null;
-    if(TODAY>=first&&TODAY<=last)pick=key(TODAY);
-    else for(let d=new Date(first);d<=last&&!pick;d=addDays(d,1))if(evOn(d).length)pick=key(d);
-    S.pickDay=pick||key(first);
+/* Every month the range touches, one under another: a quarter is three. */
+function monthsInRange(){
+  const p=periodOf(), out=[];
+  for(let m=new Date(p.from.getFullYear(),p.from.getMonth(),1);m<=p.to;m=new Date(m.getFullYear(),m.getMonth()+1,1))out.push(m);
+  return out;
+}
+function monthView(){
+  const ms=monthsInRange(), phone=isPhone(), multi=ms.length>1;
+  if(phone){
+    const p=periodOf();
+    const inRange=k=>k&&D(k)>=p.from&&D(k)<=p.to;
+    if(!inRange(S.pickDay)){
+      let pick=null;
+      if(TODAY>=p.from&&TODAY<=p.to)pick=key(TODAY);
+      else for(let d=new Date(p.from);d<=p.to&&!pick;d=addDays(d,1))if(evOn(d).length)pick=key(d);
+      S.pickDay=pick||key(p.from);
+    }
   }
+  if(!multi)return phone?monthDots(ms[0]):monthGrid(ms[0]);
+  /* EACH MONTH FOLDS (Paola, 1 Dec: "make the months open and close with an
+     arrow so we can have everything available"). The month you are in — or
+     the range's first — starts open, the rest folded, and a folded month
+     still says how much is in it and how much is waiting on approval. */
+  const mk=m=>key(m).slice(0,7);
+  const openFirst=ms.find(m=>m.getFullYear()===TODAY.getFullYear()&&m.getMonth()===TODAY.getMonth())||ms[0];
+  S.mOpen=S.mOpen||{};
+  return ms.map(m=>{
+    const k=mk(m), open=k in S.mOpen?S.mOpen[k]:m===openFirst;
+    const last=new Date(m.getFullYear(),m.getMonth()+1,0);
+    let n=0,pend=0;
+    for(let d=new Date(m);d<=last;d=addDays(d,1))evOn(d).forEach(c=>{n++;if((c.parts||[c]).some(x=>x.pending))pend++;});
+    return '<button class="mv-month'+(open?' open':'')+'" data-mtoggle="'+k+'" aria-expanded="'+open+'">'+
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>'+
+      '<b>'+MON[m.getMonth()]+' '+m.getFullYear()+'</b>'+
+      '<span>'+n+(n===1?' event':' events')+(pend?' · '+pend+' proposed':'')+'</span></button>'+
+      (open?(phone?monthDots(m):monthGrid(m)):'');
+  }).join('');
+}
+function monthDots(m){
+  const first=new Date(m.getFullYear(),m.getMonth(),1);
+  const last=new Date(m.getFullYear(),m.getMonth()+1,0);
   const start=weekStartOf(first);
   let h='<div class="mdots"><div class="md-head">'+DOW.map(d=>'<div>'+d.slice(0,1)+'</div>').join('')+'</div><div class="md-grid">';
   for(let d=new Date(start);d<=last||d.getDay()!==0;d=addDays(d,1)){
-    const k=key(d), out=d.getMonth()!==S.month.getMonth();
+    const k=key(d), out=d.getMonth()!==m.getMonth();
     if(out){h+='<div class="md-cell out"></div>';continue;}
     const evs=evOn(d);
     h+='<button class="md-cell'+(k===S.pickDay?' on':'')+(same(d,TODAY)?' today':'')+'" data-pickday="'+k+'" aria-label="'+esc(pretty(d))+', '+evs.length+' on the calendar">'+
@@ -3149,22 +3171,26 @@ function monthDots(){
       (evs.length>3?'<b>+</b>':'')+'</span></button>';
   }
   h+='</div></div>';
-  const pd=D(S.pickDay), evs=evOn(pd);
+  // The day you tapped is listed under its own month.
+  const pd=D(S.pickDay);
+  if(!(pd>=first&&pd<=last))return h;
+  const evs=evOn(pd);
   h+='<div class="md-day"><div class="md-dayhead">'+esc(pretty(pd))+'<span>'+(evs.length?evs.length+(evs.length===1?' item':' items'):'')+'</span></div>'+
-     (evs.length?'<div class="cl-evs">'+evs.map(clRow).join('')+'</div>'
+     (evs.length?'<div class="cl-evs">'+evs.map(rowWithApprove).join('')+'</div>'
                 :'<div class="empty">Nothing on this day.</div>')+'</div>';
   return h;
 }
-function monthGrid(){
-  const first=new Date(S.month.getFullYear(),S.month.getMonth(),1);
+function monthGrid(m){
+  m=m||S.month;
+  const first=new Date(m.getFullYear(),m.getMonth(),1);
   const start=weekStartOf(first);
   let h='<div class="calwrap"><div class="wk-head">'+DOW.map(d=>'<div>'+d+'</div>').join('')+'</div>';
   for(let w=0;w<6;w++){
     const ws=addDays(start,w*7);
-    if(w>0 && ws.getMonth()!==S.month.getMonth() && ws>first) break;
+    if(w>0 && ws.getMonth()!==m.getMonth() && ws>first) break;
     h+='<div style="border-top:1px solid var(--grid)">'+barsFor(ws)+'<div class="wk-body" style="border-top:0">';
     for(let i=0;i<7;i++){
-      const d=addDays(ws,i), evs=evOn(d), out=d.getMonth()!==S.month.getMonth();
+      const d=addDays(ws,i), evs=evOn(d), out=d.getMonth()!==m.getMonth();
       const show=evs.slice(0,2), rest=evs.length-show.length;
       h+='<div class="cell'+(out?' out':'')+'" style="min-height:104px">'+
         '<div class="daynum'+(same(d,TODAY)?' today':'')+'">'+(same(d,TODAY)?'<span>'+d.getDate()+'</span>':d.getDate())+'</div>'+
@@ -5384,7 +5410,7 @@ async function saveNewEvent(btn){
     EVENTS.push(calEvent(r.event,hm)); EVENTS.sort((a,b)=>D(a.date)-D(b.date));
     btn.textContent='Added';
     say('Added to the Mosaic Calendar as “'+r.event.title+'”.');
-    const d=D(r.event.date); S.month=new Date(d.getFullYear(),d.getMonth(),1);
+    const d=D(r.event.date), p=periodOf(); if(d<p.from||d>p.to)S.range=monthRange(d);
     if(S.section==='calendar')render();
   }catch(err){
     btn.disabled=false; btn.textContent=was;
@@ -5720,7 +5746,7 @@ document.addEventListener('click',e=>{
   /* Both sides of the merge added to this list — [data-mp] is the Metrics rail,
      [data-newmenu]/[data-newthing] the New menu. Every one of them has to be
      here or its buttons are simply dead. */
-  const t=e.target.closest('[data-go],[data-view],[data-nav],[data-filter],[data-ev],[data-day],[data-task],[data-new],[data-pick],[data-everyone],[data-tl],[data-back],[data-logout],[data-preview],[data-previewexit],[data-previewgo],[data-pickertoggle],[data-pickerrole],[data-profile],[data-fb],[data-newuser],[data-gp],[data-fp],[data-mp],[data-user],[data-pinv],[data-pinvsend],[data-pinvdel],[data-adtab],[data-theme],[data-newcampus],[data-editcampus],[data-addloc],[data-deactivateloc],[data-addtime],[data-rmtime],[data-toggleinactivecampus],[data-toggleusers],[data-newmenu],[data-newthing],[data-cardlist],[data-cardback],[data-closeout],[data-state],[data-colorby],[data-approve],[data-calsave],[data-pickday],[data-erwinretry],[data-toerwin],[data-addnote],[data-period],[data-fpanel],[data-frow],[data-fopt],[data-fx]');
+  const t=e.target.closest('[data-go],[data-view],[data-nav],[data-filter],[data-ev],[data-day],[data-task],[data-new],[data-pick],[data-everyone],[data-tl],[data-back],[data-logout],[data-preview],[data-previewexit],[data-previewgo],[data-pickertoggle],[data-pickerrole],[data-profile],[data-fb],[data-newuser],[data-gp],[data-fp],[data-mp],[data-user],[data-pinv],[data-pinvsend],[data-pinvdel],[data-adtab],[data-theme],[data-newcampus],[data-editcampus],[data-addloc],[data-deactivateloc],[data-addtime],[data-rmtime],[data-toggleinactivecampus],[data-toggleusers],[data-newmenu],[data-newthing],[data-cardlist],[data-cardback],[data-closeout],[data-state],[data-colorby],[data-approve],[data-calsave],[data-pickday],[data-erwinretry],[data-toerwin],[data-addnote],[data-period],[data-fpanel],[data-frow],[data-fopt],[data-fx],[data-mtoggle]');
   if(!t) return;
   /* The New menu on Home. It has to come before data-new below, and be its own
      attribute: data-new is the Calendars drawer, and one of these buttons
@@ -5867,19 +5893,19 @@ document.addEventListener('click',e=>{
     return;
   }
   if(t.dataset.view){ S.view=t.dataset.view; S.viewPicked=true; render(); return; }
-  if(t.dataset.state){ S.state=(S.state===t.dataset.state&&S.view==='quarter')?'all':t.dataset.state; render(); return; }
+  if(t.dataset.state){ S.state=(S.state===t.dataset.state&&t.classList.contains('q-tile'))?'all':t.dataset.state; render(); return; }
   if(t.dataset.colorby){ S.colorBy=t.dataset.colorby; S.colorTouched=true; render(); return; }
   if(t.dataset.approve){ approveEvent(t.dataset.approve,t); return; }
   if(t.dataset.calsave){ saveNewEvent(t); return; }
   if(t.dataset.toerwin){ copyToErwin(t.dataset.toerwin,t); return; }
   if(t.dataset.addnote){ addNote(t); return; }
+  if(t.dataset.mtoggle){ const k=t.dataset.mtoggle; S.mOpen=S.mOpen||{}; S.mOpen[k]=!(t.getAttribute('aria-expanded')==='true'); const y=window.scrollY; render(); window.scrollTo(0,y); return; }
   if(t.dataset.erwinretry&&ERWIN_RANGE){ const R=ERWIN_RANGE; loadErwin(R.from,R.to,R.ask,R.hm).then(()=>render()); render(); return; }
   if(t.dataset.pickday){ S.pickDay=t.dataset.pickday; const y=window.scrollY; render(); window.scrollTo(0,y); return; }
   if(t.dataset.period){
     const v=t.dataset.period;
-    if(v==='toggle'){ S.periodOpen=!S.periodOpen; S.fpanel=false; render(); return; }
-    if(v==='close'){ S.periodOpen=false; render(); return; }
-    applyPeriod(v); S.periodOpen=false; render();
+    if(v==='cancel'){ S.tfInput=null; render(); return; }
+    applyPeriod(v); render();
     if(v==='today'&&S.view==='list'){const r=document.querySelector('.cl-day.today');if(r)r.scrollIntoView({block:'start'});}
     return;
   }
@@ -6097,6 +6123,12 @@ function gateMode(mode){
   const n=$g("gateNote");if(n)n.className="gate-note";
   if(copy[2])gateNote(copy[2],"ok");
 }
+/* The time range is a <select>, so it is a change, not a click. */
+document.addEventListener('change',e=>{
+  const tf=e.target.closest&&e.target.closest('[data-timeframe]');
+  if(tf){ applyRange(tf.value); render(); return; }
+  if(e.target.id==='pMonth'){ applyPeriod('pickmonth'); render(); }
+});
 document.addEventListener('change',e=>{
   const sel=e.target.closest&&e.target.closest('[data-campus]');
   if(!sel)return;
