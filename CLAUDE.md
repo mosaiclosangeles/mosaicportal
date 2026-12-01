@@ -412,6 +412,27 @@ date on the Calendar changes it here because there is only one of it.
   reach 4.5:1, darkens the fill until it does; the left edge keeps the true
   category colour so the row and the key still match. Seven of the eleven
   failed 4.5:1 as a flat fill with white on them.
+- **It draws EVERY month in the Calendar's period, one grid each.** The
+  Calendar's own default is a quarter, and showing only the month the range
+  starts in dropped February and March while the control still said "Q1 2027".
+  A view that silently leaves two thirds of the period out is worse than one
+  that scrolls. Codex, 1 Dec.
+- **The Filter panel applies here too.** `rmCards()` filters by the same
+  `shown()` the Month and List views use, merging first so a card is judged on
+  all of its parts — otherwise turning every calendar off left every bar on
+  screen while the chips said they were filtered.
+- **Every day cell carries its own date** (`data-d`), and the drag reads that
+  rather than counting columns. A column's position in the page is not its day
+  of the month once there is more than one grid — and it means a drag CAN cross
+  into another month, by dragging down into that month's grid, whenever the
+  period covers both.
+- **A move in flight locks its card.** `render()` replaces the bar the moment
+  the writes go out, and the replacement was draggable again, so two drags
+  could overlap and whichever response landed last decided the date. `RM_SAVING`
+  holds the EVENT ids, because the button does not survive the redraw.
+- **`/roadmap` is the Roadmap view's own address.** Rewriting it to `/calendar`
+  meant a reload came back on Month, so the link and the "Opens on" preference
+  both survived exactly until somebody refreshed.
 - **It scrolls and it zooms.** The grid is its own scrolling area with the days
   sticky at the top and the category names sticky at the left. `S.rmZoom`
   scales the day columns; a trackpad pinch arrives as a ctrl+wheel event, and

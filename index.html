@@ -3508,7 +3508,15 @@ const rmIsStaff=e=>!RM_HOLIDAY.test(rawT(e))&&!RM_CITY.test(rawT(e))&&(RM_STAFF.
    led its own bar into the ERM row, so the pair did not even sit together.
    mergeCards() is the Calendar's own answer to this; the roadmap asks it too
    rather than keeping a second, worse one. Codex, 1 Dec. */
-function rmCards(){ return mergeCards(EVENTS.filter(e=>e.date&&laneOf(e))); }
+/* THE FILTER PANEL IS RIGHT THERE, so it has to mean something here. The
+   roadmap took only the month and the status and ignored calendars, campus and
+   where — so turning every calendar off left every bar on screen while the
+   chips said they were filtered. Same `shown()` the Month and List views use,
+   and merge FIRST so a card is judged on all of its parts. Codex, 1 Dec. */
+function rmCards(){
+  return mergeCards(EVENTS.filter(e=>e.date&&laneOf(e)))
+         .filter(c=>(c.parts||[c]).some(shown));
+}
 const rmInMonth=(c,first,last)=>D(c.dateEnd||c.date)>=first&&D(c.date)<=last;
 /* ====================== DRAGGING A BAR (Hannita, 1 Dec) ======================
    "i want to be able to click and drag". A bar is grabbed in the middle to
@@ -3559,37 +3567,46 @@ function rmColW(){
   const d=document.querySelector('.rm-d');
   return d?Math.max(12,d.getBoundingClientRect().width):44;
 }
-/* WHICH DAY IS UNDER THE POINTER. Sundays are 1.7fr and every other day 1fr,
-   so dividing a drag's whole travel by ONE column width lands on the wrong day
-   the moment the drag crosses a Sunday — and writes that wrong date to
-   Outlook. Codex, 1 Dec. The columns are on screen, so ask them.
-   PAST EITHER END IT CLAMPS, AND THE MONTH DOES NOT FOLLOW. So Jan 31 cannot
-   be dragged to Feb 1 at all, and Jan 30 can only go one day. That is a real
-   limit, not a design: moving the month mid-drag means re-rendering the grid
-   under the pointer and re-anchoring the drag to it, and a half-built version
-   of that would move events to dates nobody chose. Until it exists the limit
-   is SAID OUT LOUD — the hint reads "open the card to move it to another
-   month" rather than the bar just refusing to go. Codex raised it, 1 Dec. */
-function rmDayAt(x){
-  const ds=document.querySelectorAll('.rm-d');
+/* WHICH DAY IS UNDER THE POINTER, as a DATE. Sundays are 1.7fr and every other
+   day 1fr, so dividing a drag's whole travel by one column width lands on the
+   wrong day the moment it crosses a Sunday. And the roadmap now draws one grid
+   per month in the period, so a column's position in the page is not its day
+   of the month either — every day cell carries its own date and the drag reads
+   that. Which also means a drag CAN cross a month boundary whenever the period
+   covers both months, because the next month's columns are right there.
+   Codex, 1 Dec. */
+function rmDayCells(){ return [...document.querySelectorAll('.rm-d[data-d]')]; }
+function rmDayAt(x,y){
+  const ds=rmDayCells();
   if(!ds.length)return null;
-  for(let i=0;i<ds.length;i++){
-    const r=ds[i].getBoundingClientRect();
-    if(x>=r.left&&x<r.right)return i+1;
+  // the row of days the pointer is nearest, then the column within it
+  let best=null,bestDy=Infinity;
+  ds.forEach(el=>{
+    const r=el.getBoundingClientRect();
+    const dy=(y==null)?0:(y<r.top?r.top-y:y>r.bottom?y-r.bottom:0);
+    if(dy<bestDy-0.5){bestDy=dy;best=[el];}
+    else if(Math.abs(dy-bestDy)<=0.5&&best)best.push(el);
+  });
+  if(!best)return null;
+  for(const el of best){
+    const r=el.getBoundingClientRect();
+    if(x>=r.left&&x<r.right)return el.dataset.d;
   }
-  return x<ds[0].getBoundingClientRect().left?1:ds.length;
+  const f=best[0].getBoundingClientRect();
+  return x<f.left?best[0].dataset.d:best[best.length-1].dataset.d;
 }
-/* Whether the pointer has run off the end of the month, so the hint can say
-   that this is as far as a drag goes. */
-function rmPastEdge(x){
-  const ds=document.querySelectorAll('.rm-d');
+/* Whether the pointer has run off the end of the period — the only place a
+   drag still cannot go, because there are no more columns to land on. */
+function rmPastEdge(x,y){
+  const ds=rmDayCells();
   if(!ds.length)return false;
-  return x<ds[0].getBoundingClientRect().left||x>=ds[ds.length-1].getBoundingClientRect().right;
+  const a=ds[0].getBoundingClientRect(), b=ds[ds.length-1].getBoundingClientRect();
+  return x<a.left||x>=b.right;
 }
-/* Where day d sits, so the bar can follow the pointer exactly rather than by
-   a multiple of a width that is not the same for every column. */
-function rmDayLeft(d){
-  const el=document.querySelectorAll('.rm-d')[d-1];
+/* Where a given date sits, so the bar can follow the pointer exactly rather
+   than by a multiple of a width that is not the same for every column. */
+function rmDayLeft(iso){
+  const el=document.querySelector('.rm-d[data-d="'+iso+'"]');
   return el?el.getBoundingClientRect().left:null;
 }
 /* ONE WRITABLE COPY IS ENOUGH TO DRAG (Hannita, 1 Dec: she needs it "on
@@ -3600,8 +3617,16 @@ function rmDayLeft(d){
    So the drag is offered, every Outlook copy moves, and the message SAYS the
    board still holds the old date rather than letting the two quietly differ.
    Codex raised the split; this answers it by naming it instead of hiding it. */
+/* A MOVE IN FLIGHT LOCKS ITS CARD. render() replaces the bar the moment the
+   writes go out, and the replacement was draggable again — so a second drag
+   could overlap the first, and whichever response landed last decided the
+   date, rollback and read-back overwriting each other. The lock is kept on the
+   EVENT ids, not on the button, because the button does not survive the
+   redraw. Codex, 1 Dec. */
+const RM_SAVING=new Set();
+const rmSaving=e=>(e?(e.parts||[e]):[]).some(x=>RM_SAVING.has(x.id));
 function rmCanDrag(e){
-  if(!CAL_RIGHTS.can_edit||!e)return false;
+  if(!CAL_RIGHTS.can_edit||!e||rmSaving(e))return false;
   return (e.parts||[e]).some(x=>x.graphId&&!x.recurring&&!x.private);
 }
 /* The copies this cannot write: the planning board's own entry, a private one
@@ -3619,17 +3644,17 @@ function rmDragStart(ev,btn){
   RMDRAG.cw=rmColW();
   RMDRAG.mode = (ev.clientX-r.left)<edge ? 'start' : (r.right-ev.clientX)<edge ? 'end' : 'move';
   RMDRAG.a0=D(e.date).getDate(); RMDRAG.b0=D(e.dateEnd||e.date).getDate();
-  RMDRAG.d0=rmDayAt(ev.clientX);   // the day the drag began over
+  RMDRAG.d0=rmDayAt(ev.clientX,ev.clientY);   // the DATE the drag began over
   RMDRAG.w0=r.width;               // the bar's width before anything moved
   btn.setPointerCapture&&btn.setPointerCapture(ev.pointerId);
   ev.preventDefault();
 }
 function rmDragMove(ev){
   if(!RMDRAG.on)return;
-  // whole days, counted off the real columns
-  const now=rmDayAt(ev.clientX);
-  RMDRAG.atEdge=rmPastEdge(ev.clientX);
-  const n=(now!=null&&RMDRAG.d0!=null)?now-RMDRAG.d0
+  // whole days, counted between two real dates on screen
+  const now=rmDayAt(ev.clientX,ev.clientY);
+  RMDRAG.atEdge=rmPastEdge(ev.clientX,ev.clientY);
+  const n=(now&&RMDRAG.d0)?Math.round((D(now)-D(RMDRAG.d0))/86400000)
           :Math.round((ev.clientX-RMDRAG.x0)/RMDRAG.cw);   // only if the grid is gone
   if(RMDRAG.atEdge!==RMDRAG.wasEdge){RMDRAG.wasEdge=RMDRAG.atEdge;rmDragHint();}
   if(n!==RMDRAG.shift){
@@ -3639,7 +3664,7 @@ function rmDragMove(ev){
     b.classList.toggle('dragging',true);
     const wrap=b.closest('.rm-wrap'); if(wrap)wrap.classList.add('dragging');
     // follow the pointer by the real distance between those two columns
-    const l0=rmDayLeft(RMDRAG.d0), l1=rmDayLeft((RMDRAG.d0||1)+n);
+    const l0=rmDayLeft(RMDRAG.d0), l1=RMDRAG.d0?rmDayLeft(key(addDays(D(RMDRAG.d0),n))):null;
     const px=(l0!=null&&l1!=null)?(l1-l0):n*RMDRAG.cw;
     RMDRAG.px=px;
     b.style.transform = RMDRAG.mode==='move' ? 'translateX('+px+'px)' : '';
@@ -3666,7 +3691,7 @@ function rmDragHint(){
   // At an edge the pointer has run past the last column and the day stopped
   // changing: say why, rather than letting the bar look stuck.
   const stuck=RMDRAG.atEdge&&RMDRAG.mode==='move';
-  h.textContent = stuck ? 'Open the card to move it to another month'
+  h.textContent = stuck ? 'That is as far as this period goes — widen the time range to move it further'
     : RMDRAG.shift===0 ? ''
     : (RMDRAG.mode==='move'?'Move to ':'Change to ')+fmtRange(t.date,t.end);
   h.style.display=(stuck||RMDRAG.shift!==0)?'':'none';
@@ -3725,7 +3750,7 @@ async function rmDragEnd(ev){
   const parts=(d.parts||[d]).filter(x=>x.graphId&&!x.recurring&&!x.private);
   if(!parts.length){ calToast("Didn't move — that entry can't be changed from here.",true); return; }
   const before=new Map(parts.map(x=>[x,{date:x.date,end:x.dateEnd}]));
-  parts.forEach(x=>{x.date=want.date;x.dateEnd=want.end;});
+  parts.forEach(x=>{x.date=want.date;x.dateEnd=want.end;RM_SAVING.add(x.id);});
   btn.classList.add('saving'); render();
   /* EACH RESULT STAYS WITH ITS OWN COPY. Every copy was moved on screen before
      the writes went out, so a copy Outlook refused has to be put back
@@ -3741,6 +3766,7 @@ async function rmDragEnd(ev){
         const b=before.get(x); x.date=b.date; x.dateEnd=b.end;
         failed.push({part:x,why:err.message||'Outlook refused the change.'});
       })));
+  parts.forEach(x=>RM_SAVING.delete(x.id));   // every write has answered
   if(failed.length===parts.length){
     calToast("Didn't move — "+failed[0].why,true);
   }else if(failed.length){
@@ -3783,25 +3809,15 @@ document.addEventListener('pointerup',rmDragEnd);
    date nobody chose, on a phone, where cancellation is commonplace. Codex,
    1 Dec. */
 document.addEventListener('pointercancel',rmDragCancel);
-function roadmapBody(){
-  const y=S.rmYear||2027, mi=S.rmMonth==null?0:S.rmMonth;
+/* ONE MONTH'S GRID. The roadmap draws one of these per month in the period,
+   because the Calendar's range is routinely a quarter — its own default is
+   Q1 2027 — and showing only the month the range STARTS in dropped February
+   and March while the control still said "Q1 2027". A view that silently
+   leaves two thirds of the period out is worse than one that scrolls.
+   Codex, 1 Dec. */
+function rmMonthGrid(y,mi,cards,opts){
   const first=new Date(y,mi,1), last=new Date(y,mi+1,0), days=last.getDate();
-  const inRow=c=>!S.rmRow||rmRow(c)===S.rmRow;
-  // Status comes from the Calendar's own Filter panel, not a second control.
-  const inState=c=>S.state==='all'||(S.state==='pending'?isPendingE(c):!isPendingE(c));
-  const month=rmCards().filter(c=>rmInMonth(c,first,last));
-  const hid=S.rmStaff?0:month.filter(c=>rmIsStaff(c)&&inRow(c)&&inState(c)).length;
-  const shownNow=month.filter(c=>(S.rmStaff||!rmIsStaff(c))&&inRow(c));
-  const evs=shownNow.filter(inState);
-  const pendCount=shownNow.filter(isPendingE).length;
-  /* ZOOM (Hannita, 1 Dec: "i need to be able to zoom in with my fingers on a
-     trackpad or on the phone"). One number scales the day columns; past 1 the
-     month is wider than the screen and the grid scrolls sideways, which is the
-     point — a dense January is readable zoomed in and scrolled. A trackpad
-     pinch arrives as a wheel event with ctrlKey, and a phone pinch is the
-     browser's own, which is why no bar carries touch-action until a drag has
-     actually begun. */
-  const z=S.rmZoom||1;
+  const z=(opts&&opts.zoom)||1;
   const cols=[];
   for(let d=1;d<=days;d++)cols.push(new Date(y,mi,d).getDay()===0?
     'minmax('+Math.round(44*z)+'px,1.7fr)':'minmax('+Math.round(26*z)+'px,1fr)');
@@ -3809,9 +3825,10 @@ function roadmapBody(){
   const head=[];
   for(let d=1;d<=days;d++){
     const dt=new Date(y,mi,d), sun=dt.getDay()===0;
-    head.push('<div class="rm-d'+(sun?' sun':'')+(same(dt,TODAY)?' today':'')+'">'+
+    head.push('<div class="rm-d'+(sun?' sun':'')+(same(dt,TODAY)?' today':'')+'" data-d="'+key(dt)+'">'+
       '<span class="rm-dow">'+DOW[dt.getDay()]+'</span><span class="rm-num">'+d+'</span></div>');
   }
+  const evs=cards.filter(c=>rmInMonth(c,first,last));
   const rows=RM_ROWS.map(([key,label,hue])=>{
     const mine=evs.filter(e=>rmRow(e)===key);
     // Overlapping entries stack rather than cover each other.
@@ -3824,13 +3841,11 @@ function roadmapBody(){
       lanes[li].push({e,a,b});
     });
     /* A LABEL MAY ONLY USE EMPTY SPACE (Hannita, 1 Dec: "nothing should have
-       overlapping text"). The first version spilled every short entry's name
-       to the right over whatever was there, and at January's real density —
-       45 entries, six deep in one row — the names ran through each other into
-       "aMCKtDaying". A label is its own grid cell now, spanning exactly the
-       free columns between this entry and the next one in its lane, so two
-       labels cannot overlap: where there is no gap there is no label, and the
-       name is on the hover and on the card. */
+       overlapping text"). A short entry is a chip of its real dates and its
+       name is its own grid cell, spanning exactly the free columns before the
+       next entry in its lane — so two labels cannot overlap. Where there is no
+       gap there is no label, and the name is on the hover, the aria-label and
+       the card. Spilling them produced "aMCKtDaying" at January's density. */
     const body=lanes.map(L=>{
       L.sort((x,y)=>x.a-y.a);
       return '<div class="rm-lane" style="grid-template-columns:'+colStr+'">'+L.map(({e,a,b},i)=>{
@@ -3838,12 +3853,14 @@ function roadmapBody(){
         const gap=next-(b+1);
         const wide=(b-a+1)>=4;
         const pend=isPendingE(e);
+        const hol=rmIsHoliday(e);
         const t=rawT(e)||'(no title)';
         const grab=rmCanDrag(e)?' can-drag':'';
-        const hol=rmIsHoliday(e);
-        const tip=esc(t)+(hol?' — US holiday':'')+(pend?' — still pending':'')+(grab?' · drag to move, drag an end to change its length':'');
+        const busy=rmSaving(e)?' saving':'';
+        const tip=esc(t)+(hol?' — US holiday':'')+(pend?' — still pending':'')+
+          (busy?' · saving…':grab?' · drag to move, drag an end to change its length':'');
         const tag=(hol?'<b class="rm-tag hol">US HOLIDAY</b>':'')+(pend?'<b class="rm-tag">PENDING</b>':'');
-        const bar='<button class="rm-ev'+(pend?' pend':'')+(wide?'':' chip')+grab+'" data-ev="'+esc(e.id)+'" title="'+tip+'" aria-label="'+esc(t)+'"'+
+        const bar='<button class="rm-ev'+(pend?' pend':'')+(wide?'':' chip')+grab+busy+'" data-ev="'+esc(e.id)+'" title="'+tip+'" aria-label="'+esc(t)+'"'+
           ' style="--c:'+hue+';grid-column:'+a+' / '+(b+1)+'">'+(wide?'<span>'+tag+esc(t)+'</span>':'')+'</button>';
         const lab=(!wide&&gap>0)
           ? '<span class="rm-lab" style="grid-column:'+(b+1)+' / '+next+'" title="'+tip+'">'+tag+esc(t)+'</span>'
@@ -3855,12 +3872,42 @@ function roadmapBody(){
              esc(label)+'</div>'+
            '<div class="rm-rowbody">'+body+'</div>';
   }).join('');
-  // Hovering a key entry says what that row is for (Hannita, 1 Dec).
+  return '<div class="rm-grid" style="--cols:'+colStr+'">'+
+      '<div class="rm-corner">'+esc(MON[mi])+' '+y+'</div>'+
+      '<div class="rm-days" style="grid-template-columns:'+colStr+'">'+head.join('')+'</div>'+
+      rows+'</div>';
+}
+function roadmapBody(){
+  const r=curRange(), from=D(r.from), to=D(r.to);
+  const inRow=c=>!S.rmRow||rmRow(c)===S.rmRow;
+  // Status comes from the Calendar's own Filter panel, not a second control.
+  const inState=c=>S.state==='all'||(S.state==='pending'?isPendingE(c):!isPendingE(c));
+  const inRange=c=>D(c.dateEnd||c.date)>=from&&D(c.date)<=to;
+  const span=rmCards().filter(inRange);
+  const hid=S.rmStaff?0:span.filter(c=>rmIsStaff(c)&&inRow(c)&&inState(c)).length;
+  const shownNow=span.filter(c=>(S.rmStaff||!rmIsStaff(c))&&inRow(c));
+  const evs=shownNow.filter(inState);
+  const pendCount=shownNow.filter(isPendingE).length;
+  /* ZOOM (Hannita, 1 Dec: "i need to be able to zoom in with my fingers on a
+     trackpad or on the phone"). One number scales the day columns; past 1 the
+     month is wider than the screen and the grid scrolls, which is the point. A
+     trackpad pinch arrives as a wheel event with ctrlKey, and a phone pinch is
+     the browser's own, which is why no bar carries touch-action until a drag
+     has actually begun. */
+  const z=S.rmZoom||1;
+  // every month the period touches, in order
+  const grids=[];
+  for(let y=from.getFullYear(),m=from.getMonth();
+      y<to.getFullYear()||(y===to.getFullYear()&&m<=to.getMonth());){
+    grids.push(rmMonthGrid(y,m,evs,{zoom:z}));
+    if(++m>11){m=0;y++;}
+    if(grids.length>24)break;                 // a range nobody meant
+  }
   const key=RM_ROWS.map(([k,label,hue])=>'<span class="rm-kitem" data-rmrow="'+k+'" title="'+esc(RM_WHAT[k]||'')+'"><i style="background:'+hue+'"></i>'+esc(label)+'</span>').join('')+
     '<span class="rm-kitem" style="margin-left:4px" title="The date is not settled: it carries a ? on the Mosaic Calendar and nobody has approved it yet.">'+
     '<b class="rm-tag">PENDING</b>not settled yet</span>';
   return '<div class="rm-bar">'+
-      '<div class="sub">'+esc(MON[mi])+' '+y+' · '+evs.length+
+      '<div class="sub">'+esc(periodLabel())+' · '+evs.length+
       (S.state==='pending'?' still pending':S.state==='approved'?' approved':' on the roadmap')+
       (S.state==='all'&&pendCount?' · '+pendCount+' still pending':'')+
       (hid?' · '+hid+' staff '+(hid===1?'entry':'entries')+' hidden':'')+'</div>'+
@@ -3872,12 +3919,9 @@ function roadmapBody(){
         (S.rmRow?'<button class="btn-ghost" data-rmrow="">All rows</button>':'')+
       '</div></div>'+
     '<div class="rm-wrap"><div class="rm-hint" id="rmHint" style="display:none"></div>'+
-      '<div class="rm-grid" style="--cols:'+colStr+'">'+
-      '<div class="rm-corner">'+esc(MON[mi])+' '+y+'</div>'+
-      '<div class="rm-days" style="grid-template-columns:'+colStr+'">'+head.join('')+'</div>'+
-      rows+'</div></div>'+
+      grids.join('')+'</div>'+
     '<div class="rm-key">'+key+'</div>'+
-    (evs.length?'':'<div class="empty">Nothing on the roadmap for '+esc(MON[mi])+' '+y+
+    (evs.length?'':'<div class="empty">Nothing on the roadmap for '+esc(periodLabel())+
       '. The strategic year lives on calendar@mosaic.org — a date added there shows up here.</div>');
 }
 
@@ -3919,11 +3963,11 @@ function pageCalendar(){
   const note=(CAL_NOTE?'<div class="banner">'+ic('info')+'<div>'+esc(CAL_NOTE)+'</div></div>':'')+
     (ERWIN_STATE==='failed'?'<div class="banner">'+ic('info')+'<div>'+esc(ERWIN_ERR)+' <button class="linkbtn" data-erwinretry="1">Try again</button></div></div>':'');
   if(S.view==='roadmap'){
-    // The roadmap reads the period the Calendar is already on, rather than
-    // keeping month tabs of its own for the same question.
-    const f=D(curRange().from); S.rmYear=f.getFullYear(); S.rmMonth=f.getMonth();
+    // and the address says so, so a reload comes back to it
+    try{if(location.pathname!=='/roadmap')history.replaceState({},'','/roadmap');}catch(_){}
     return head+(DATA_ERR?'<div class="banner">'+ic('info')+'<div>'+esc(DATA_ERR)+'</div></div>':'')+note+roadmapBody();
   }
+  try{if(location.pathname==='/roadmap')history.replaceState({},'','/calendar');}catch(_){}
   const body=approvalTiles()+(S.view==='list'?listView():monthView());
   return head+(DATA_ERR?'<div class="banner">'+ic('info')+'<div>'+esc(DATA_ERR)+'</div></div>':'')+note+body+legend();
 }
@@ -6610,8 +6654,11 @@ function render(){
     : S.section==='calendar'?pageCalendar()
     /* /roadmap still works as a link: it opens the Calendar on its Roadmap
        view rather than a section of its own. */
-    : S.section==='roadmap'?(S.section='calendar',S.view='roadmap',S.viewPicked=true,
-        (function(){try{history.replaceState({},'','/calendar');}catch(_){} return pageCalendar();})())
+    /* /roadmap IS the Roadmap view's address, and it stays that way. Rewriting
+       it to /calendar meant a reload came back on Month, so the link and the
+       "Opens on" preference both survived exactly until somebody refreshed.
+       Codex, 1 Dec. */
+    : S.section==='roadmap'?(S.section='calendar',S.view='roadmap',S.viewPicked=true,pageCalendar())
     : S.section==='comms'?pageEmbed('comms')
     : S.section==='planning'?pageEmbed('planning')
     : S.section==='numbers'?pageEmbed('numbers')

@@ -184,16 +184,25 @@ await step('clicking an entry opens its card, without leaving the page',async()=
   await p.waitForTimeout(250);
   const r=await p.evaluate(()=>({card:!!document.querySelector('.cardWrap'),section:S.section,path:location.pathname}));
   if(!r.card)throw new Error('no card opened');
-  if(r.section!=='calendar'||r.path!=='/calendar')throw new Error('it navigated away: '+r.section+' '+r.path);
+  if(r.section!=='calendar'||r.path!=='/roadmap')throw new Error('it navigated away: '+r.section+' '+r.path);
   await p.keyboard.press('Escape');
 });
 // The Calendar's own period control moves the roadmap too — there is one
 // idea of "which dates", not two.
-await step('the roadmap follows the Calendar period, not arrows of its own',async()=>{
-  const r=await p.evaluate(()=>{S.range=monthRange(new Date(2027,11,1));render();
-    return {y:S.rmYear,m:S.rmMonth,corner:document.querySelector('.rm-corner').textContent};});
-  if(r.y!==2027||r.m!==11)throw new Error('December gave '+r.m+'/'+r.y);
-  if(!/December 2027/.test(r.corner))throw new Error('the grid says "'+r.corner+'"');
+await step('the roadmap draws EVERY month in the period, not just the first',async()=>{
+  // Codex, 1 Dec: the Calendar's own default is a quarter, and showing only
+  // the month the range starts in dropped February and March while the
+  // control still said "Q1 2027".
+  const q=await p.evaluate(()=>{S.range=qRange(2027,1);render();
+    return {corners:[...document.querySelectorAll('.rm-corner')].map(x=>x.textContent.trim()),
+            sub:document.querySelector('.rm-bar .sub').textContent};});
+  if(q.corners.length!==3)throw new Error('Q1 drew '+q.corners.length+' month(s): '+q.corners.join(' | '));
+  if(!/January 2027/.test(q.corners[0])||!/March 2027/.test(q.corners[2]))
+    throw new Error('the months are '+q.corners.join(' | '));
+  if(!/Q1 2027/.test(q.sub))throw new Error('the subtitle says "'+q.sub+'"');
+  const dec=await p.evaluate(()=>{S.range=monthRange(new Date(2027,11,1));render();
+    return [...document.querySelectorAll('.rm-corner')].map(x=>x.textContent.trim());});
+  if(dec.length!==1||!/December 2027/.test(dec[0]))throw new Error('December gave '+dec.join(' | '));
   if(await p.evaluate(()=>!!document.querySelector('[data-rmzoom="next"]')))
     throw new Error('the roadmap still has month arrows of its own');
   await p.evaluate(()=>{S.range=monthRange(new Date(2027,0,1));render();});
@@ -469,7 +478,7 @@ console.log('--- Codex, third pass ---');
 // browser took away — an OS gesture, palm rejection — wrote to Outlook.
 // A drag cannot cross into the next month yet. That is a real limit, and the
 // test is that it SAYS so rather than the bar silently refusing to move.
-await step('dragging past the end of the month says so, and writes nothing',async()=>{
+await step('dragging past the end of the PERIOD says so, and stays inside it',async()=>{
   await p.evaluate(()=>{S.state='all';S.rmRow='';S.rmStaff=false;S.range=monthRange(new Date(2027,0,1));render();});
   calls.length=0;
   const bar=await barOf('MSC Brazil');
@@ -479,10 +488,36 @@ await step('dragging past the end of the month says so, and writes nothing',asyn
   await p.mouse.move(wrap+180,bar.y+bar.height/2,{steps:10});
   await p.waitForTimeout(120);
   const hint=await p.evaluate(()=>document.getElementById('rmHint').textContent);
-  if(!/another month/.test(hint))throw new Error('the hint said "'+hint+'"');
+  if(!/widen the time range/.test(hint))throw new Error('the hint said "'+hint+'"');
   await p.mouse.up(); await p.waitForTimeout(500);
   const last=calls.filter(x=>x.action==='move').pop();
-  if(last&&!last.date.startsWith('2027-01'))throw new Error('it left January: '+last.date);
+  if(last&&!last.date.startsWith('2027-01'))throw new Error('it left the period: '+last.date);
+});
+// With a wider period the next month's columns are on screen, so a drag CAN
+// cross into it — the old wall was the single-month grid, not a rule.
+await step('with a quarter showing, a drag crosses into the next month',async()=>{
+  await p.evaluate(()=>{S.range=qRange(2027,1);S.rmZoom=1;render();});
+  calls.length=0;
+  const bar=await barOf('Eric Johnson');
+  const target=await p.evaluate(()=>{
+    const d=document.querySelector('.rm-d[data-d="2027-02-03"]');
+    const r=d.getBoundingClientRect();return {x:r.left+r.width/2,y:r.bottom+40};});
+  await p.mouse.move(bar.x+bar.width/2,bar.y+bar.height/2);
+  await p.mouse.down();
+  // February is its own grid BELOW January's, so crossing into it means
+  // dragging down into that grid as well as across — which is exactly what
+  // giving every day cell its own date makes possible.
+  await p.mouse.move(target.x,target.y,{steps:14});
+  await p.waitForTimeout(120);
+  await p.mouse.up(); await p.waitForTimeout(600);
+  const c=calls.filter(x=>x.action==='move').pop();
+  if(!c)throw new Error('nothing was written');
+  if(c.date!=='2027-02-03')throw new Error('dropped on 3 Feb, wrote '+c.date);
+  // put the fixture back in January so the steps after this one are testing
+  // themselves rather than this one's leftovers
+  await p.evaluate(()=>{EVENTS.filter(e=>/Eric Johnson/.test(e.title))
+      .forEach(e=>{e.date='2027-01-17';e.dateEnd='2027-01-17';});
+    S.range=monthRange(new Date(2027,0,1));render();});
 });
 await step('a cancelled drag writes nothing',async()=>{
   await p.evaluate(()=>{S.state='all';S.rmRow='';S.rmStaff=false;S.range=monthRange(new Date(2027,0,1));render();});
