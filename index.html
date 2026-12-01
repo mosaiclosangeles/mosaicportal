@@ -2771,6 +2771,7 @@ async function submitNewEvent(){
       requester_notes:document.getElementById('neFacNotes').value.trim()||null,
       status:'submitted',
       is_external:false,
+      board_item_id:item.id,
       details:{}
     });
     if(error){
