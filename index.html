@@ -735,10 +735,15 @@ html.dark .btn-approve{background:#fff;color:#111}
   .calnav .pwrap{flex:1;justify-content:center}
   .calnav .pbtn{flex:1;justify-content:center}
   .fwrap{grid-area:f;justify-self:end}
-  .fbtn{min-height:36px}
-  /* Menus come up from the bottom, as on the planning board, with Done. */
-  .fpop,.pmenu{position:fixed;left:10px;right:10px;top:auto;bottom:10px;width:auto;transform:none;max-height:78vh;
-    border-radius:18px;box-shadow:0 -6px 40px rgba(0,0,0,.22);z-index:60;padding-bottom:10px}
+  .fbtn{min-height:38px}
+  /* Menus drop down from just under the header, full width — right where the
+     Filter or period button was tapped. They came up from the bottom of the
+     screen first (the planning board's phone sheet) and read as unrelated to
+     the button (Paola, 30 Nov: "why is the filter opening in the bottom
+     part?"). The wraps stop being the anchor so the header is. */
+  .calhead .pwrap,.calhead .fwrap{position:static}
+  .fpop,.pmenu{position:absolute;left:12px;right:12px;top:calc(100% + 6px);bottom:auto;width:auto;transform:none;
+    max-height:calc(100vh - 230px);border-radius:14px;box-shadow:0 18px 44px rgba(0,0,0,.2);z-index:60;padding-bottom:10px}
   .fdone{display:block;width:100%;margin-top:8px;padding:12px;border:0;border-radius:10px;background:var(--text);color:var(--surface);
     font-family:inherit;font-size:15px;font-weight:600}
   .frow,.fo{min-height:44px}
@@ -776,14 +781,16 @@ html.dark .btn-approve{background:#fff;color:#111}
      you are reading and the arrows to leave it are always in reach. New sits
      beside the title, which is what lets the controls fit at 320px. */
   .calhead{position:sticky;top:56px;z-index:1;background:var(--surface);margin:-18px -16px 8px;padding:10px 16px 8px;
-    display:grid;grid-template-columns:1fr auto;grid-template-areas:"t t" "s f" "v v";gap:8px 6px;
+    display:grid;grid-template-columns:1fr auto;grid-template-areas:"t n" "s f" "v v";gap:10px 8px;
     border-bottom:1px solid var(--separator)}
   html.dark .calhead{background:#151514}
-  .calttl{grid-area:t;align-self:center;padding-right:48px;white-space:nowrap;overflow:hidden}
+  .calttl{grid-area:t;align-self:center;white-space:nowrap;overflow:hidden}
   .calctl{display:contents}
   .calctl .seg{grid-area:s;justify-self:start}
   .calnav{grid-area:v;justify-self:stretch;display:flex;margin-left:0}
-  .calnew{position:absolute;right:16px;top:8px;width:36px;height:36px;min-width:0;min-height:0;padding:0}
+  /* + is a cell of its own in the title row, not pinned over the row below:
+     pinned, it sat right on top of Filter with no space between them. */
+  .calnew{grid-area:n;justify-self:end;align-self:center;position:static;width:38px;height:38px;min-width:0;min-height:0;padding:0}
   /* Fingers, not cursors: every control on the calendar is at least 36px. */
   .calhead .seg button,.calfilters .seg button{padding:8px 11px;font-size:13px}
   .calnav .btn-ghost{min-width:36px;min-height:36px;padding:7px 9px}
@@ -2918,6 +2925,14 @@ const CAL_NOTE_OF={
   fac:'The building — rooms held, setup and teardown included. Waiting on a decision is drawn dashed.',
   erwin:"Erwin's own calendar — Arena, MindShift, retreats and conferences. Only the strategic group sees it."
 };
+/* The dot beside each calendar in the panel, in the colours the key uses —
+   the Mosaic Calendar holds LA, NYC and the other campuses, so its dot is all
+   three when the strategic colours are on. */
+function calSwatch(k){
+  if(S.colorBy!=='strategic')return SOURCES[k].hue;
+  if(k==='mosaic')return 'conic-gradient(var(--comms) 0 34%,var(--gathering) 0 67%,var(--session) 0)';
+  return (STRAT[k]||SOURCES[k]).hue;
+}
 function filterCount(){
   return (S.state!=='all'?1:0)+(S.filters.size<Object.keys(SOURCES).length?1:0)+(S.campus?1:0);
 }
@@ -2936,7 +2951,7 @@ function filterPanel(){
       opt('status:all','All',S.state==='all')+opt('status:approved','Approved',S.state==='approved')+
       opt('status:pending','Pending'+(pend?' · '+pend+' in '+esc(periodLabel()):''),S.state==='pending',sw('var(--text2)',true)))+
     row('cal','Calendars',allSrc?'<span class="fall">All</span>':Object.keys(SOURCES).filter(k=>S.filters.has(k)).map(k=>esc(SOURCES[k].label)).join(', '),
-      Object.keys(SOURCES).map(k=>'<button class="fo fo2'+(S.filters.has(k)?' on':'')+'" data-fopt="cal:'+k+'">'+sw(SOURCES[k].hue)+
+      Object.keys(SOURCES).map(k=>'<button class="fo fo2'+(S.filters.has(k)?' on':'')+'" data-fopt="cal:'+k+'">'+sw(calSwatch(k))+
         '<span><b class="fot">'+esc(SOURCES[k].label)+(k==='erwin'&&ERWIN_STATE==='loading'?' · loading…':'')+'</b><small>'+esc(CAL_NOTE_OF[k]||'')+'</small></span>'+
         (S.filters.has(k)?'<b>✓</b>':'')+'</button>').join(''))+
     (camps.length?row('campus','Campus',S.campus?esc(S.campus):'<span class="fall">All</span>',

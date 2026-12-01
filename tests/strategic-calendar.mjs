@@ -257,6 +257,14 @@ for(const w of [390,375,320]){
     if(r.out)throw new Error(r.out+' header buttons off screen');
     if(r.w>r.iw)throw new Error('page is '+r.w+'px wide');
   });
+  await step(w+'px: + and Filter do not touch, and Filter opens under the header',async()=>{
+    const r=await p.evaluate(()=>{const a=document.querySelector('.calnew').getBoundingClientRect(),b=document.querySelector('.fbtn').getBoundingClientRect();return {gap:b.top-a.bottom};});
+    if(r.gap<6)throw new Error('gap '+r.gap+'px');
+    await p.tap('[data-fpanel]');
+    const q=await p.evaluate(()=>({pop:document.getElementById('fPop').getBoundingClientRect().top,head:document.querySelector('.calhead').getBoundingClientRect().bottom}));
+    if(q.pop<q.head||q.pop>q.head+20)throw new Error('panel top '+q.pop+' vs header bottom '+q.head);
+    await p.evaluate(()=>{S.fpanel=false;render();});
+  });
   await step(w+'px: tap targets are at least 34px',async()=>{
     const small=await p.$$eval('.calhead button,.calfilters button',n=>n.map(b=>[b.textContent.trim(),b.getBoundingClientRect().height]).filter(x=>x[1]<34));
     if(small.length)throw new Error(JSON.stringify(small));
