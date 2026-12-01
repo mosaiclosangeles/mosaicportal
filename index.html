@@ -542,10 +542,6 @@ html.dark .subnav button:hover,html.dark .subnav button.on{color:var(--text);bac
 
 /* ---------- main ---------- */
 .main{flex:1;min-width:0;padding:24px 28px 60px}
-/* Inside Goals (IN_APP): the app around us is the navigation. */
-html.in-app .rail,html.in-app .mtop,html.in-app .scrim{display:none!important}
-html.in-app .main{padding:20px 22px 48px!important}
-html.in-app .drawer{top:0!important}
 .page-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:20px;position:relative}
 /* The New menu. Anchored to the button rather than centred on the screen: it is
    a short list of places to go, not a dialog to be dismissed. */
@@ -5864,7 +5860,6 @@ async function saveNewEvent(btn){
 /* ============================ render ============================ */
 const SECTION_PATH={home:'/',calendar:'/calendar',comms:'/comms',planning:'/pm',facilities:'/facilities',numbers:'/metrics',goals:'/goals',budgets:'/budgets',giving:'/giving',settings:'/settings',admin:'/admin'};
 function render(){
-  if(IN_APP&&S.section!=='admin'&&S.section!=='admin-user')S.section='admin';
   renderNav();
   if(SECTION_PATH[S.section]&&location.pathname!==SECTION_PATH[S.section]){
     try{history.replaceState(null,'',SECTION_PATH[S.section]);}catch(e){}
@@ -6524,24 +6519,7 @@ const mosaicAuthStorage={
     try{localStorage.removeItem(key);}catch(e){}
   }
 };
-/* The portal inside another app (Paola, 1 Dec): Goals shows Admin → Users in a
-   frame, so its admins manage people "in the format of the portal" and on the
-   same records. Two rules come with being framed:
-   - FRAMED: never refresh the session. Refresh tokens are single-use, and the
-     app that frames us already keeps the shared .mosaic.org cookie fresh — two
-     refreshers is how Facilities lost its session. We read what it writes.
-   - IN_APP ('goals', from ?embed=goals, remembered for the tab because the
-     router rewrites the address): no rail, no phone bar, Admin only. */
-const FRAMED=(()=>{try{return window.self!==window.top;}catch(e){return true;}})();
-const IN_APP=(()=>{
-  if(!FRAMED)return null;
-  let v=null;
-  try{v=new URLSearchParams(location.search).get('embed');
-    if(v==='goals')sessionStorage.setItem('portal-in-app',v);else v=sessionStorage.getItem('portal-in-app');}catch(e){}
-  return v==='goals'?v:null;
-})();
-if(IN_APP)document.documentElement.classList.add('in-app');
-const sb=(typeof supabase!=="undefined")?supabase.createClient(SUPABASE_URL,SUPABASE_ANON,{auth:{storage:mosaicAuthStorage,autoRefreshToken:!FRAMED}}):null;
+const sb=(typeof supabase!=="undefined")?supabase.createClient(SUPABASE_URL,SUPABASE_ANON,{auth:{storage:mosaicAuthStorage}}):null;
 /* Supabase only writes to storage when the session changes, so anyone who
    signed in before the shared cookie existed still has their session in
    localStorage only — and the embedded apps, which read the cookie, would
