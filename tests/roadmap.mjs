@@ -951,6 +951,61 @@ await step('the Filter panel has ONE Campus row',async()=>{
   await p.evaluate(()=>{S.fpanel=false;render();});
 });
 
+console.log('--- the names are frozen, the month stays (Hannita, 1 Dec) ---');
+// "as I'm scrolling to the left, I should not block the Q1 2027. Like that
+// should be a frozen row completely." A sticky GRID ITEM can only travel
+// inside its own grid area, so the old single grid let the names slide away
+// after about a screen's width. The names are their own pane now.
+await step('the names and the corner stay put at any scroll',async()=>{
+  await p.evaluate(()=>{S.rmRow='';S.rmHideRows=new Set();S.rmZoom=1.3;
+    S.range=qRange(2027,1);render();});
+  const at=async x=>{await p.evaluate(v=>{document.querySelector('.rm-scroll').scrollLeft=v;},x);
+    await p.waitForTimeout(80);
+    return p.evaluate(()=>{
+      const cor=[...document.querySelectorAll('.rm-corner')].find(c=>!c.classList.contains('rm-corner-top'));
+      const nm=document.querySelector('.rm-rowname');
+      return {corner:+cor.getBoundingClientRect().left.toFixed(0),
+              name:+nm.getBoundingClientRect().left.toFixed(0),
+              text:cor.textContent.trim()};});};
+  const a=await at(0), b=await at(1500), c=await at(3000);
+  if(a.corner!==b.corner||b.corner!==c.corner)
+    throw new Error('the corner moved: '+[a.corner,b.corner,c.corner].join(' → '));
+  if(a.name!==b.name||b.name!==c.name)
+    throw new Error('the row names moved: '+[a.name,b.name,c.name].join(' → '));
+  if(!/Q1 2027/.test(c.text))throw new Error('the corner reads "'+c.text+'" after scrolling');
+  await p.evaluate(()=>{document.querySelector('.rm-scroll').scrollLeft=0;S.rmZoom=1;render();});
+});
+// "The month title should still be visible until I actually go into the next
+// month." The label sticks to the left of the view, and no further than the
+// last day of its own month.
+await step('the month name stays until the next month starts',async()=>{
+  await p.evaluate(()=>{S.rmZoom=1.3;S.range=qRange(2027,1);render();});
+  const seen=async x=>{await p.evaluate(v=>{document.querySelector('.rm-scroll').scrollLeft=v;},x);
+    await p.waitForTimeout(80);
+    return p.evaluate(()=>{const sc=document.querySelector('.rm-scroll').getBoundingClientRect();
+      return [...document.querySelectorAll('.rm-mcell>span')]
+        .map(s=>({t:s.textContent.trim(),l:s.getBoundingClientRect().left}))
+        .filter(m=>m.l>=sc.left-2&&m.l<sc.right).map(m=>m.t);});};
+  const mid=await seen(600);
+  if(!mid.some(t=>/January/.test(t)))throw new Error('January is gone while still inside January: '+mid.join(', '));
+  const far=await seen(3000);
+  if(!far.length)throw new Error('no month name is on screen at the end of the period');
+  await p.evaluate(()=>{document.querySelector('.rm-scroll').scrollLeft=0;S.rmZoom=1;render();});
+});
+// Both panes have to agree about how tall every row is, or the names drift
+// out of line with the lanes they name.
+await step('each row is the same height in both panes',async()=>{
+  const bad=await p.evaluate(()=>{
+    const names=[...document.querySelectorAll('.rm-rowname')];
+    const bodies=[...document.querySelectorAll('.rm-rowbody')];
+    if(names.length!==bodies.length)return ['counts differ: '+names.length+' vs '+bodies.length];
+    return names.map((n,i)=>{
+      const a=n.getBoundingClientRect().height, b=bodies[i].getBoundingClientRect().height;
+      return Math.abs(a-b)>1?(n.textContent.trim()+': '+a.toFixed(0)+' vs '+b.toFixed(0)):null;
+    }).filter(Boolean);});
+  if(bad.length)throw new Error('rows out of step — '+bad.join(' | '));
+});
+
 console.log('--- nothing says pending, but the filter still works ---');
 // Hannita, 1 Dec: "we don't need anything to say pending because everything is
 // pending". The MARKS go; the Calendar's own Everything / Still pending /
