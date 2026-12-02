@@ -3708,7 +3708,7 @@ const RM_HOLIDAY=/\b(mlk|martin luther king|president'?s? day|memorial day|junet
    which is worse than not showing it, because the row it lands in is a claim
    about whose event it is. The tournaments are added by name; `open` alone is
    far too broad ("Open House", "Doors Open") to be a rule. */
-const RM_CITY=/\b(marathon|parade|grammys?|oscars?|emmys?|super ?bowl|world series|olympics?|world cup|all[- ]star|us open|open championship|final four|march madness|rose bowl|pride|election|inauguration|city ?wide|street closure|road closure|festival|convention|comic[- ]?con|coachella|new year'?s eve|nye)\b/i;
+const RM_CITY=/\b(marathon|parade|grammys?|oscars?|emmys?|super ?bowl|world series|olympics?|world cup|all[- ]star|us open|open championship|final four|march madness|rose bowl|fashion week|pride|election|inauguration|city ?wide|street closure|road closure|festival|convention|comic[- ]?con|coachella|new year'?s eve|nye)\b/i;
 function rmRow(e){
   if(e&&e.rmSpeaker)return 'speakers';
   // the entry a synthesised speaker was read from does not ALSO sit in the row
