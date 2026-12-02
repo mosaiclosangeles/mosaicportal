@@ -6292,6 +6292,7 @@ async function paSaveCampus(id,next){
    profile has loaded. */
 function pageAdminUser(){
   const id=S.adminUserId;
+  if(window.puCancel)puCancel();     // any save queued for the last editor
   if(!id)return '<div class="empty">No one selected.</div>';
   setTimeout(()=>paUserPage(id),0);
   return '<button class="back" data-back="1">'+ic('left')+'Back</button>'+
@@ -6330,6 +6331,15 @@ async function paUserPage(id){
   const roleOpts=ROLE_LIST.map(r=>'<option value="'+r+'"'+(r===p.role?' selected':'')+'>'+roleLabel(r)+'</option>').join('');
   const camOpts='<option value="">Select a campus</option>'+(ADMIN.campuses||[]).map(c=>'<option value="'+esc(c.id)+'"'+(c.id===p.campus_id?' selected':'')+'>'+esc(c.name)+'</option>').join('');
   const lastActive=u&&u.last_sign_in_at;
+  /* 🐛 WHOSE EDITOR IS OPEN, written where the save can read it. The auto-save
+     runs 600ms after a change, and the person may have pressed Back, picked
+     another user or left Admin in that time — at which point puWrite() swept a
+     document that no longer holds this card, found no controls, and wrote an
+     EMPTY app_access over the previous user while deleting their campus and
+     permission rows. A newly loaded editor was worse still: it would have
+     copied whoever is on screen now onto whoever was being edited then.
+     Codex, 2 Dec. */
+  host.dataset.uid=id;
   host.innerHTML=
     '<div class="pa-card au-card">'+
       '<div class="au-head">'+
@@ -6526,6 +6536,7 @@ async function paUserPage(id){
       const key=add.dataset.capp;
       appCampuses[key]=(appCampuses[key]||[]).concat(add.value);
       redrawCampusRow(key);
+      if(window.puTouch)window.puTouch();     // a campus added is a change to save
       return;
     }
   });
@@ -6535,6 +6546,7 @@ async function paUserPage(id){
       const key=rm.dataset.capp;
       appCampuses[key]=(appCampuses[key]||[]).filter(x=>x!==rm.dataset.cid);
       redrawCampusRow(key);
+      if(window.puTouch)window.puTouch();     // removing one is a click, not a change
       return;
     }
     /* Expand/collapse sub-perm panel via badge button */
@@ -6602,6 +6614,8 @@ async function paUserPage(id){
           const lock=depLbl.querySelector('.pu-lock-ico');
           if(lock)lock.remove();
           dlg.remove();
+          // the two boxes were ticked in code, so nothing fired a change event
+          if(window.puTouch)window.puTouch();
         }
       });
       return;
@@ -6621,6 +6635,8 @@ async function paUserPage(id){
          still re-renders the admin list behind; an auto-save does not, or
          the next click lands on a control that has just been replaced. */
   let puT=0, puBusy=false, puAgain=false;
+  // Opening another editor, or leaving Admin, cancels a save this one queued.
+  window.puCancel=()=>{clearTimeout(puT);puAgain=false;};
   const puSaveNow=async(auto)=>{
     if(puBusy){ puAgain=true; return; }
     puBusy=true;
@@ -6630,14 +6646,29 @@ async function paUserPage(id){
       if(puAgain){ puAgain=false; puSaveNow(true); }
     }
   };
-  const auBody=document.getElementById('auBody');
-  if(auBody)auBody.addEventListener('change',e=>{
-    if(!e.target.closest('select.pu-yesno[data-app],[data-calview],[data-calcampus],[data-perm],[data-campusperm]'))return;
+  /* EVERY control that changes what is saved, not only the ones that happen
+     to fire `change` on a select. A campus is REMOVED by a click, ADDED by a
+     different select, per-campus is a checkbox and the dependency dialog grants
+     its permissions in code — none of those matched, so those edits sat
+     unsaved under a note that still said "Saved". Codex, 2 Dec. The handlers
+     for them call puTouch() themselves, after they have changed the state. */
+  const puTouch=()=>{
     const n=document.getElementById('puNote'); if(n)n.textContent='Saving…';
     clearTimeout(puT); puT=setTimeout(()=>puSaveNow(true),600);
+  };
+  window.puTouch=puTouch;
+  const auBody=document.getElementById('auBody');
+  if(auBody)auBody.addEventListener('change',e=>{
+    if(!e.target.closest('select.pu-yesno[data-app],[data-calview],[data-calcampus],[data-perm],[data-campusperm],input[data-pctoggle]'))return;
+    puTouch();
   });
   document.getElementById('puSave').addEventListener('click',()=>{clearTimeout(puT);puSaveNow(false);});
   const puWrite=async(auto)=>{
+    /* The card this save was started from has to still be the card on screen.
+       Checked at the moment of writing rather than only when the timer is set,
+       because the write is async and the page can change under it. */
+    const host=document.getElementById('auBody');
+    if(!host||host.dataset.uid!==String(id)||!host.querySelector('select.pu-yesno[data-app]'))return;
     const n=document.getElementById('puNote');
     const app={};
     document.querySelectorAll('#auBody select.pu-yesno[data-app]').forEach(sel=>{app[sel.dataset.app]=(sel.value==='yes');});
@@ -7493,7 +7524,13 @@ function pageEvent(){
   // The event's own campus, not whichever one Home happens to be showing.
   const EM=metricsForCampus(e.campus);
   // The card speaks for every part that merged into it, not just the lead.
-  const card=cardMerge(EVENTS.filter(x=>x.date===e.date&&laneOf(x))).find(x=>x.id===e.id)||e;
+  /* BY MEMBERSHIP, not by the lead's id: an entry opened from a trip's "On
+     this trip" list is a PART of a merged card, so an exact-id lookup missed
+     it and fell back to the unmerged event — which then showed one calendar
+     and offered to copy it onto the other, where it already was. The same
+     lookup cardOf() uses. Codex, 2 Dec. */
+  const card=cardMerge(EVENTS.filter(x=>x.date===e.date&&laneOf(x)))
+      .find(x=>(x.parts||[x]).some(pt=>pt.id===e.id))||e;
   const facts=partFacts(card);
   const m=isSunday?(EM[key(d)]||null):null;
   const days=Math.round((d-TODAY)/86400000);
@@ -8068,7 +8105,12 @@ async function calInvoke(body){
    consolidating (Hannita, 2 Dec: "why is it not showing that it is already in
    erwin's calendar?"). One helper, so the card, the hover and the Calendar
    cannot each answer this differently. */
-function cardMerge(list){ return mergeCards(list,S.view==='roadmap'?{loose:true}:undefined); }
+/* ON THE ROADMAP PAGE, not merely while S.view still says roadmap. Leaving
+   the Calendar changes S.section and leaves S.view alone, so a card opened
+   from HOME would have been merged by the Roadmap's loose rule — which is
+   exactly the "Leadership Advance" / "Leadership Advance Prep Call" pair that
+   rule must never join anywhere else. Codex, 2 Dec. */
+function cardMerge(list){ return mergeCards(list,(onCalPage()&&S.view==='roadmap')?{loose:true}:undefined); }
 /* The merged card an entry belongs to, with every part — the shared calendar's
    copy, Erwin's, the board's. Approving and adding to Erwin's calendar act on
    the card, not on whichever copy happened to be clicked. */
