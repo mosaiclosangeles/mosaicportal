@@ -1969,6 +1969,99 @@ await step('one copy refused still says so, even if the page reloaded mid-write'
   if(!/still on|Didn't move|Moved to/.test(out.toast+out.body))
     throw new Error('a part-refused move said nothing at all');
 });
+/* 🐛 THE CAMPUS PREFERENCE HAS TO REACH THE FILTER THAT FILTERS (Codex,
+   2 Dec). It set S.campus, and shown() stopped consulting S.campus when
+   campus scoping moved to the Where row — so every campus kept showing while
+   the Filter button counted a campus filter as active. */
+await step('opening filtered to a campus actually filters',async()=>{
+  const r=await p.evaluate(()=>{
+    const wasHide=S.hideWhere, wasCampus=S.campus;
+    S.range=qRange(2027,1); S.state='all'; S.rmRow='';
+    const mk=(id,title,campus)=>({id:'cal:'+id,graphId:id,cal:'mosaic',type:'cal',campus,
+      title,date:'2027-01-14',dateEnd:'2027-01-14',allDay:true});
+    EVENTS.push(mk('cla','LA Thing','Los Angeles'));
+    EVENTS.push(mk('cny','NYC Thing','New York City'));
+    const all={la:shown(EVENTS.find(e=>e.id==='cal:cla')),
+               ny:shown(EVENTS.find(e=>e.id==='cal:cny'))};
+    // what the boot path does for somebody whose calendar opens on New York
+    S.campus='New York City';
+    const CAMPUS_KEYS=['la','nyc','chicago','london','mexico','ecuador','online','other'];
+    const want=whereKey({type:'event',campus:'New York City'});
+    S.hideWhere=new Set(CAMPUS_KEYS.filter(k=>k!==want));
+    const out={all,want,
+      la:shown(EVENTS.find(e=>e.id==='cal:cla')),
+      ny:shown(EVENTS.find(e=>e.id==='cal:cny')),
+      count:filterCount()};
+    S.hideWhere=wasHide; S.campus=wasCampus;
+    EVENTS=EVENTS.filter(e=>!/^cal:c(la|ny)$/.test(e.id)); render();
+    return out;});
+  if(!r.all.la||!r.all.ny)throw new Error('both were already hidden — this step is checking nothing');
+  if(r.want!=='nyc')throw new Error('New York maps to where-key "'+r.want+'"');
+  if(r.la)throw new Error("a calendar opened on New York still shows Los Angeles");
+  if(!r.ny)throw new Error('it hid the campus it was supposed to show');
+  if(!r.count)throw new Error('the Filter button says nothing is filtered while it is');
+});
+/* 🐛 THE SPEAKERS REPAINT OBEYS THE HELD-CARD RULE (Codex, 2 Dec). It hits
+   the same card body a background refresh refuses to touch, and had no such
+   check — so somebody typing into a card inside the 2.5s services read lost
+   what they wrote. */
+await step('the speakers read does not type over somebody',async()=>{
+  const r=await p.evaluate(()=>{
+    const wasLoaded=SPK_LOADED;
+    const ev=EVENTS.find(e=>e.cal==='mosaic');
+    openCard(ev.id);
+    const body=document.getElementById('cardBody');
+    /* A CHILD, not a dataset on the body: innerHTML replaces the children and
+       leaves the element's own attributes alone, so a dataset sentinel
+       survives the very repaint this step is trying to detect. */
+    const mark=document.createElement('i'); mark.id='spkSentinel'; body.appendChild(mark);
+    const kept=()=>!!document.getElementById('spkSentinel');
+    SPK_LOADED=true;
+    // 1. an open editor
+    S.cardEdit={f:'title',id:ev.id};
+    speakersRepaint();
+    const whileEditing=kept();
+    S.cardEdit=null;
+    // 2. a note half typed — the card draws its OWN #noteNew for the
+    //    strategic group, so type into that one rather than adding a second
+    //    element with the same id, which getElementById would never reach.
+    const n=document.getElementById('noteNew');
+    if(!n)return {err:'the card has no note box to type into'};
+    n.value='half a thought';
+    speakersRepaint();
+    const whileTyping=kept();
+    n.value='';
+    // 3. and with nothing held, it DOES repaint
+    speakersRepaint();
+    const clear=kept();
+    closeCard(); SPK_LOADED=wasLoaded; render();
+    return {whileEditing,whileTyping,clear};});
+  if(r.err)throw new Error(r.err);
+  if(!r.whileEditing)throw new Error('it repainted over an open editor');
+  if(!r.whileTyping)throw new Error('it repainted over a note being typed');
+  if(r.clear)throw new Error('with nothing held it did not repaint — this step is checking nothing');
+});
+/* 🐛 A WIDEN THAT FAILED MUST NOT BE ASKED AGAIN ON EVERY RENDER (Codex,
+   2 Dec). loadCalendar() leaves CAL_WINDOW alone when the read fails, and the
+   continuation rendered — pageCalendar() then called ensureCalWindow() for
+   the same missing range, which asked again, which rendered again. */
+await step('a widen that failed is not retried on every render',async()=>{
+  const r=await p.evaluate(async()=>{
+    CAL_FAILED.clear(); CAL_WIDENING=''; CAL_BUSY=false;
+    CAL_WINDOW={from:'2027-01-01',to:'2027-03-31'};
+    const real=window.loadCalendar; let asked=0;
+    window.loadCalendar=()=>{asked++;return Promise.resolve();};   // never updates CAL_WINDOW
+    S.range=qRange(2026,1);                                        // outside the window
+    ensureCalWindow(); await new Promise(r=>setTimeout(r,60));
+    const first=asked;
+    for(let i=0;i<5;i++){ ensureCalWindow(); await new Promise(r=>setTimeout(r,20)); }
+    const after=asked;
+    window.loadCalendar=real; CAL_FAILED.clear(); CAL_WIDENING='';
+    S.range=qRange(2027,1); CAL_WINDOW={from:'2026-01-01',to:'2027-12-31'}; render();
+    return {first,after};});
+  if(r.first!==1)throw new Error('the first widen asked '+r.first+' times, expected 1');
+  if(r.after!==1)throw new Error('a failed widen was asked '+r.after+' times — an unbounded loop against Graph');
+});
 /* A LONG BAR KEEPS ITS NAME WHILE ANY OF IT IS ON SCREEN (Hannita, 2 Dec).
    An entry running a whole quarter had its name at its start date and nothing
    after it, so most of what you scroll past is an unlabelled coloured band. */

@@ -2370,6 +2370,16 @@ async function loadSpeakers(){
 function speakersRepaint(){
   if(!BOOTED||!SPK_LOADED)return;
   if(!S.cardOpen||!S.eventId)return;
+  /* 🐛 AND IT OBEYS THE HELD-CARD RULE (Codex, 2 Dec). A background refresh
+     already refuses to redraw over an open title or description editor or a
+     note half typed; this repaint hits the SAME card body and had no such
+     check, so somebody who opened a card and started typing inside the two
+     and a half seconds the services read takes lost what they had written.
+     The panel can wait for the next time the card opens — what somebody
+     typed cannot be got back. */
+  if(S.cardEdit)return;
+  const note=document.getElementById('noteNew');
+  if(note&&note.value.trim())return;
   const body=document.getElementById('cardBody');
   if(!body)return;
   body.innerHTML=cardBack()+pageEvent(); loadNotes();
@@ -2575,6 +2585,8 @@ function calCacheClear(){
    it actually holds is remembered, and asking for a period outside it fetches
    that period — once, marked "Updating…" like any other refresh. */
 let CAL_WINDOW=null, CAL_WIDENING='', CAL_LOAD=0;
+// Periods a widen asked for and did not get. See ensureCalWindow().
+const CAL_FAILED=new Set();
 function ensureCalWindow(){
   if(!sb||!CAL_WINDOW)return;
   const r=curRange(); if(!r||!r.from||!r.to)return;
@@ -2583,8 +2595,24 @@ function ensureCalWindow(){
   if(from===CAL_WINDOW.from&&to===CAL_WINDOW.to)return;
   const want=from+'..'+to;
   if(CAL_WIDENING===want)return;              // already on its way
+  /* 🐛 A WIDEN THAT FAILED MUST NOT BE ASKED AGAIN ON EVERY RENDER (Codex,
+     2 Dec). loadCalendar() resolves without updating CAL_WINDOW when the read
+     fails, and the continuation cleared CAL_WIDENING and rendered —
+     pageCalendar() then called ensureCalWindow() for the same missing range,
+     which asked again, which rendered again. A fast or persistent failure is
+     an unbounded request loop against Microsoft Graph. A window that failed
+     is remembered and not retried until the period changes or the page
+     reloads; the Calendar's own two-minute refresh is the retry. */
+  if(CAL_FAILED.has(want))return;
   CAL_WIDENING=want; CAL_STALE=true;
-  loadCalendar({from,to}).then(()=>{CAL_WIDENING='';if(BOOTED&&onCalPage())calRender();});
+  loadCalendar({from,to}).then(()=>{
+    CAL_WIDENING='';
+    // CAL_WINDOW is only replaced by a read that succeeded, so this is the
+    // one honest test of whether the period arrived.
+    const got=CAL_WINDOW&&CAL_WINDOW.from===from&&CAL_WINDOW.to===to;
+    if(!got)CAL_FAILED.add(want);
+    if(BOOTED&&onCalPage())calRender();
+  });
 }
 async function loadCalendar(win){
   if(!sb)return;
@@ -10100,12 +10128,38 @@ async function enterPortal(){
      this is a FILTER over what they may already read — it cannot widen
      anything — and no campus means All campuses, which is also where an
      unknown or deleted campus lands. */
+  /* 🐛 AND IT HAS TO REACH THE FILTER THAT ACTUALLY FILTERS (Codex, 2 Dec).
+     This set S.campus, and `shown()` stopped consulting S.campus when campus
+     scoping moved to the Where row — so Month, List and Roadmap went on
+     showing every campus while the Filter button counted a campus filter as
+     active. A control that says it is filtering and is not is worse than no
+     control. The choice is translated into S.hideWhere, which is what
+     `shown()` reads: every other where-key off, the chosen one on. S.campus
+     is still set, because other places outside the calendar read it. */
   const pick=prof&&prof.calendar_campus;
   const startCampus=(pick==='all'?null:(pick||(prof&&prof.campus_id)))||null;
   if(startCampus){
     try{
       const {data:c}=await sb.from('campuses').select('name').eq('id',startCampus).single();
-      if(c&&c.name)S.campus=CAMPUS_ALIAS[c.name.toLowerCase()]||c.name;
+      if(c&&c.name){
+        S.campus=CAMPUS_ALIAS[c.name.toLowerCase()]||c.name;
+        /* ONLY AN EXPLICIT CHOICE FILTERS. `pick` is what somebody actually
+           chose; falling back to their own campus_id is NOT a choice, and
+           making that hide things would put everyone whose campus is not LA
+           behind a filter they never set — the exact failure the note on
+           shown() records, from the day the second Campus row was removed.
+           So the fallback still fills S.campus for everything outside the
+           calendar that reads it, and changes nothing on screen. */
+        if(pick&&pick!=='all'){
+          const want=whereKey({type:'event',campus:S.campus});
+          /* Only the campus keys are switched off. Staff, Facilities and
+             Erwin's calendar are lanes, not campuses — hiding them because
+             somebody's calendar opens on New York would take their own diary
+             off the page. */
+          const CAMPUS_KEYS=['la','nyc','chicago','london','mexico','ecuador','online','other'];
+          if(CAMPUS_KEYS.includes(want))S.hideWhere=new Set(CAMPUS_KEYS.filter(k=>k!==want));
+        }
+      }
     }catch(_){/* no campus name, no default — All campuses is a fine start */}
   }
   loadTheme();
