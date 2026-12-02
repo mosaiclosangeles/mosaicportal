@@ -1476,6 +1476,31 @@ await step('a bar wide enough to read a few characters carries its own name',asy
   if(r.beside)throw new Error('it printed the name beside the bar as well as inside it');
 });
 
+/* 🐛 THE HOLIDAY BADGE IS NOT OPTIONAL. Moving the name inside the bar left
+   the badge as the only thing in the beside-label, which is drawn only when
+   there is a free column after the bar — so a holiday followed immediately by
+   another entry lost "US HOLIDAY" altogether. Codex, 2 Dec. */
+await step('a holiday keeps its badge even with no room beside it',async()=>{
+  const r=await p.evaluate(()=>{
+    S.range=qRange(2027,1); S.rmZoom=2; S.rmRow='';
+    const mk=(id,title,d,e)=>({id:'cal:'+id,graphId:id,cal:'mosaic',type:'cal',campus:'LA',
+      title,date:d,dateEnd:e||d,allDay:true});
+    // back to back: the holiday has no free column after it
+    EVENTS.push(mk('hb1',"New Year's Day",'2027-01-01'));
+    EVENTS.push(mk('hb2','Rose Parade and Rose Bowl','2027-01-02','2027-01-04'));
+    render();
+    const bar=[...document.querySelectorAll('.rm-ev')]
+      .find(b=>/New Year/.test(b.getAttribute('aria-label')||''));
+    const lab=[...document.querySelectorAll('.rm-lab')]
+      .find(b=>/New Year/.test(b.getAttribute('aria-label')||''));
+    const out={badge:!!(bar&&bar.querySelector('.rm-tag.hol'))||!!(lab&&lab.querySelector('.rm-tag.hol')),
+      name:(bar&&bar.textContent||'').replace(/US HOLIDAY/,'').trim()};
+    EVENTS=EVENTS.filter(e=>!/^cal:hb[12]$/.test(e.id)); S.rmZoom=1; render();
+    return out;});
+  if(!r.badge)throw new Error('the US HOLIDAY badge vanished when there was no gap beside the bar');
+  if(!/New Year/.test(r.name))throw new Error("the holiday's name is not inside its bar: "+r.name);
+});
+
 /* LONGEST AT THE TOP (Hannita, 2 Dec: "sort the items from biggest to
    smallest from top to bottom... Jesus 2027 should be at top bc it is the
    biggest range"). The lanes pack first-fit, so the order they are fed in is

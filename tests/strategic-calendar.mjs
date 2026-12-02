@@ -291,6 +291,37 @@ await step('double-clicking the description opens the same editor',async()=>{
   await p.click('[data-ceditcancel]');
   if(await p.$('#ceditIn'))throw new Error('Cancel left the editor open');
 });
+/* 🐛 EDIT THE SOURCE THE CARD IS SHOWING. A card can merge the planning
+   board's item with Outlook's copy, and the fields on screen are the CLICKED
+   part's — but cardEditPart preferred the Outlook part whatever was shown, so
+   the pencil beside the board's title saved to Outlook: the field on screen
+   did not change and a different source quietly did. Codex, 2 Dec. */
+await step('on a merged card the pencil edits the part being shown',async()=>{
+  const r=await p.evaluate(()=>{
+    ME.role='admin'; ME.preview=null; CAL_RIGHTS.can_edit=true;
+    // the SAME day and title as the Outlook fixture cal:a1, so the two merge
+    // into one card — which is the case this guards
+    // the Outlook fixture's CURRENT day and title — an earlier step in this
+    // file renames it, so hard-coding the title merges nothing
+    const ol=EVENTS.find(x=>x.id==='cal:a1');
+    const day=ol.date;
+    EVENTS.push({id:'pm:merged-item:'+day,type:'event',title:ol.title,
+      boardId:'merged-item',campus:'LA',date:day,dateEnd:day,desc:'from the board'});
+    const card=cardOf('pm:merged-item:'+day)||EVENTS.find(x=>x.id==='pm:merged-item:'+day);
+    const parts=(card.parts||[card]).map(x=>x.id);
+    const onBoard=cardEditPart(card,EVENTS.find(x=>x.id==='pm:merged-item:'+day));
+    const outlookPart=EVENTS.find(x=>x.id==='cal:a1');
+    const onOutlook=cardEditPart(cardOf('cal:a1')||outlookPart,outlookPart);
+    EVENTS=EVENTS.filter(e=>e.id!=='pm:merged-item:'+day); render();
+    return {parts,
+      board:onBoard?(onBoard.board||onBoard.id):null,
+      outlook:onOutlook?(onOutlook.graphId||onOutlook.id):null};});
+  if(r.parts.length<2)
+    throw new Error('the fixture did not merge, so this proves nothing: '+JSON.stringify(r.parts));
+  if(r.board!=='merged-item')
+    throw new Error('the pencil on a board item does not edit the board: '+r.board+' (parts '+r.parts+')');
+  if(!r.outlook)throw new Error('an Outlook entry lost its pencil: '+r.outlook);
+});
 await step('nobody but an admin is offered a pencil',async()=>{
   const r=await p.evaluate(()=>{
     const out={};

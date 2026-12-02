@@ -758,6 +758,48 @@ two different ways, which is exactly how it looked. `READ_MIN` asks the
 smaller question — is there room to read the start of it — and printing
 beside is now only for a chip too small to show even a few characters.
 
+🐛 **The pencil edits the source the card is SHOWING.** A card can merge the
+planning board's item with Outlook's copy, and the title and description on
+screen are the clicked part's — but `cardEditPart()` preferred the Outlook
+part whatever was shown. So on a merged card the pencil beside the board's
+title saved to Outlook: the field on screen did not change and a different
+source quietly did. It takes the part being displayed, and where that part
+cannot be written there is no pencil (Codex, 2 Dec).
+
+🐛 **The holiday badge is not optional.** Moving the name inside the bar left
+the badge as the only thing in the beside-label, which is drawn only where
+there is a free column after the bar — so a holiday followed immediately by
+another entry, or one ending on the last day of the period, lost "US HOLIDAY"
+altogether. With no gap it goes back inside the bar, in front of the name.
+
+🐛 **A hover wash hugs the text, not the cell.** A label's grid cell spans
+every free column before the next entry in its lane, which is often the rest
+of the row, so a background on hover painted a pale strip across the whole
+roadmap (Hannita, 2 Dec: "why does the purple go all the way").
+
+🐛 **A widened window's dates are DATES.** `ensureCalWindow()` passes calendar
+dates; `D()` made local midnight and `iso()` converted that to UTC, so in any
+zone ahead of UTC the request went out a day early and the last day was never
+asked for. Only the default window, built from Date objects, goes through
+`iso()` now.
+
+🐛 **An answer for an abandoned period must not land.** Changing the period
+twice starts a second read while the first is still out, and both replaced
+`EVENTS` and `CAL_WINDOW` unconditionally — so the slower, older answer could
+arrive last and take the events for the period on screen away with it. Each
+read carries a token (`CAL_LOAD`) and only the newest may write; Erwin's
+follows the same rule.
+
+🐛 **The zoom floor has to be low enough for what Fit computes.** A year needs
+about 3px a day on a normal screen — a zoom of 0.1, under the old 0.12 floor —
+so Fit was clamped UP and left a scrollbar on the one period that most needs
+fitting.
+
+🐛 **Every question mark, not only a trailing one.** `isPending()` reads ANY
+"?" as a proposed date, so renaming an approved event to "FAQ: Who? What"
+would have turned it back into a proposal while the edit was explicitly meant
+to leave that alone.
+
 **The longest run in a row takes the top lane** (Hannita, 2 Dec: "sort the
 items from biggest to smallest from top to bottom... Jesus 2027 should be at
 top bc it is the biggest range"). The lanes are packed first-fit, so the order

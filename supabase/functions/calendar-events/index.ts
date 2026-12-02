@@ -458,7 +458,13 @@ Deno.serve(async (req) => {
         const wasPending = /\?/.test(String(ev.subject || ""));
         const typedPending = /\?/.test(t);
         if (wasPending && !typedPending) t += "?";
-        if (!wasPending && typedPending) t = t.replace(/\s*\?+\s*$/, "").trim() || String(ev.subject || "");
+        // 🐛 EVERY question mark, not only a trailing one. isPending() reads
+        // ANY "?" in a title as a proposed date, so renaming an approved
+        // event to "FAQ: Who? What" would have turned it back into a proposal
+        // while the edit was explicitly meant to leave that alone. Codex,
+        // 2 Dec. The "?" is this calendar's mark for "not settled", so a
+        // title that is not proposed cannot carry one anywhere in it.
+        if (!wasPending && typedPending) t = t.replace(/\?/g, "").replace(/\s{2,}/g, " ").trim() || String(ev.subject || "");
         patch.subject = t;
       }
       if (hasBody) patch.body = { contentType: "text", content: String(body.notes).slice(0, 10000) };

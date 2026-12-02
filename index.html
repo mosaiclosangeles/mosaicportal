@@ -1571,7 +1571,12 @@ body.rm-full main,body.rm-full #main{padding:10px 14px}
    neither hovered nor clicked — the one element whose text is cut off was the
    one element the pointer could not reach. It is a button now: no fill, no
    border, left-aligned, and it opens the same card the chip does. */
-.rm-lab{display:block;align-self:center;min-width:0;padding:0 8px 0 7px;
+/* 🐛 THE WASH HUGS THE TEXT, NOT THE CELL. A label's grid cell spans every
+   free column before the next entry in its lane — which is often the rest of
+   the row — so a hover background on the label itself painted a pale strip
+   across the whole roadmap (Hannita, 2 Dec: "why does the purple go all the
+   way"). max-content is the name's own width; max-width keeps the ellipsis. */
+.rm-lab{display:block;align-self:center;min-width:0;width:max-content;max-width:100%;padding:0 8px 0 7px;
   font-family:var(--sans);font-size:12.5px;font-weight:600;color:var(--text);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   background:none;border:0;text-align:left;cursor:pointer}
@@ -2302,7 +2307,7 @@ function calCacheClear(){
    every page load waits on two years of Erwin's calendar. Instead the window
    it actually holds is remembered, and asking for a period outside it fetches
    that period — once, marked "Updating…" like any other refresh. */
-let CAL_WINDOW=null, CAL_WIDENING='';
+let CAL_WINDOW=null, CAL_WIDENING='', CAL_LOAD=0;
 function ensureCalWindow(){
   if(!sb||!CAL_WINDOW)return;
   const r=curRange(); if(!r||!r.from||!r.to)return;
@@ -2319,7 +2324,14 @@ async function loadCalendar(win){
   const iso=d=>d.toISOString().slice(0,10);
   // Through the end of NEXT year, so the 2027 strategic calendar is all there
   // from now on — the window used to stop ten months out.
-  const from=win?D(win.from):addDays(TODAY,-120), to=win?D(win.to):new Date(TODAY.getFullYear()+1,11,31);
+  /* 🐛 A DATE IS NOT AN INSTANT. win.from/to are already calendar dates; D()
+     made local midnight and iso() converted it to UTC, so in any zone AHEAD
+     of UTC — London in summer — the request went out a day early and the last
+     day of the period was never asked for. Codex, 2 Dec. The strings pass
+     straight through; only the default window, which is built from Date
+     objects, goes through iso(). */
+  const from=win?win.from:addDays(TODAY,-120), to=win?win.to:new Date(TODAY.getFullYear()+1,11,31);
+  const isoFrom=typeof from==='string'?from:iso(from), isoTo=typeof to==='string'?to:iso(to);
   const hm0=t=>{if(!t)return '';const [h,m]=t.split(':').map(Number);
     return ((h%12)||12)+(m?':'+String(m).padStart(2,'0'):'')+(h<12?'am':'pm');};
   /* THE LAST LOAD FIRST (Hannita, 30 Nov: "remember the history of the last
@@ -2357,8 +2369,16 @@ async function loadCalendar(win){
   const ask=(body,ms)=>Promise.race([
     sb.functions.invoke('calendar-events',{body}),
     new Promise(r=>setTimeout(()=>r({error:new Error('timeout')}),ms))]);
+  /* 🐛 A SLOW ANSWER FOR AN ABANDONED PERIOD MUST NOT LAND. Changing the
+     period twice starts a second read while the first is still out, and both
+     replaced EVENTS and CAL_WINDOW unconditionally — so the slower, older
+     answer could arrive last and take the events for the period on screen
+     away with it. Codex, 2 Dec. Each read carries a token; only the newest
+     one may write. */
+  const mine=++CAL_LOAD;
   try{
-    const {data,error}=await ask({start:iso(from),end:iso(to)},30000);
+    const {data,error}=await ask({start:isoFrom,end:isoTo},30000);
+    if(mine!==CAL_LOAD)return;              // a newer read started: this one is history
     if(error||!data||!data.ok)return;
     CAL_ON=!!data.configured;
     CAL_CAN_WRITE=data.can_write===undefined?null:!!data.can_write;
@@ -2366,17 +2386,17 @@ async function loadCalendar(win){
     EVENTS=EVENTS.filter(e=>e.cal!=='mosaic');      // the saved copy steps aside
     (data.events||[]).forEach(e=>EVENTS.push(calEvent(e,hm)));
     CAL_STALE=false;
-    CAL_WINDOW={from:iso(from),to:iso(to)};
+    CAL_WINDOW={from:isoFrom,to:isoTo};
     calCacheWrite({shared:data.events||[]});
     EVENTS.sort((a,b)=>D(a.date)-D(b.date));
   }catch(_){/* the calendar is extra context; the board still stands on its own */}
   if(CAL_RIGHTS.see_erwin){
     // Not awaited: the shared calendar draws now, and Erwin's lands after.
-    loadErwin(iso(from),iso(to),ask,hm).then(()=>{if(BOOTED&&onCalPage())render();});
+    loadErwin(isoFrom,isoTo,ask,hm,false,mine).then(()=>{if(BOOTED&&onCalPage())render();});
   }
 }
 let ERWIN_STATE='', ERWIN_ERR='', ERWIN_RANGE=null;   // state: '' | loading | ok | failed
-async function loadErwin(from,to,ask,hm,retried){
+async function loadErwin(from,to,ask,hm,retried,token){
   ERWIN_STATE='loading'; ERWIN_ERR=''; ERWIN_RANGE={from,to,ask,hm};
   try{
     const {data,error}=await ask({start:from,end:to,only:'erwin',include:['erwin']},45000);
@@ -2385,10 +2405,13 @@ async function loadErwin(from,to,ask,hm,retried){
        calendar's arrived a second earlier). One quiet retry first. */
     if(error&&!retried&&/send a request|fetch|network/i.test(String(error.message||error))){
       await new Promise(r=>setTimeout(r,2000));
-      return loadErwin(from,to,ask,hm,true);
+      return loadErwin(from,to,ask,hm,true,token);
     }
     if(error||!data||!data.ok)throw error||new Error((data&&data.error)||'no answer');
     if(data.erwin&&data.erwin.ok===false)throw new Error(data.erwin.reason||'refused');
+    // the same rule as the shared read: an answer for an abandoned period is
+    // history, and must not take the events on screen away with it
+    if(token!==undefined&&token!==CAL_LOAD)return;
     const mine=(data.events||[]).filter(e=>e.cal==='erwin');
     EVENTS=EVENTS.filter(e=>e.type!=='erwin');
     mine.forEach(e=>EVENTS.push(calEvent(e,hm)));
@@ -4390,7 +4413,12 @@ document.addEventListener('pointerdown',rmTipHide,true);
    looks like from the outside. So the button computes the zoom that makes the
    days fit the scroller, and the floor is low enough for a whole year to
    reach it. */
-const RM_ZMIN=0.12, RM_ZMAX=4;
+/* 🐛 THE FLOOR HAS TO BE LOW ENOUGH FOR WHAT FIT COMPUTES. A year needs
+   about 3px a day on a normal screen, which is a zoom of 0.1 — above the old
+   0.12 floor, so Fit was clamped UP and left a scrollbar on the one period
+   that most needs fitting. Codex, 2 Dec. 0.04 is 1.2px a day, which is the
+   floor rather than a setting anybody would choose. */
+const RM_ZMIN=0.04, RM_ZMAX=4;
 function rmFitZoom(){
   const w=document.querySelector('.rm-wrap'), g=document.querySelector('.rm-grid');
   if(!w||!g)return 1;
@@ -4959,7 +4987,8 @@ function rmRangeGrid(from,to,cards,opts){
         const inside=wide||span>=READ_MIN||gap<=0;
         const bar='<button class="rm-ev'+(wide?'':' chip')+(inside&&!wide?' squeeze':'')+grab+busy+'" data-ev="'+esc(e.evId||e.id)+'"'+
           (e.rmSpeaker?' data-spk="1"':'')+(e.rmTrip?' data-trip="1"':'')+tip+
-          ' style="--c:'+hue+';grid-column:'+a+' / '+(b+1)+'">'+(inside?'<span>'+esc(t)+'</span>':'')+'</button>';
+          ' style="--c:'+hue+';grid-column:'+a+' / '+(b+1)+'">'+
+          (inside?'<span>'+(hol&&gap<=0?tag:'')+esc(t)+'</span>':'')+'</button>';
         /* The name beside a chip is a BUTTON, not a span (Hannita, 1 Dec:
            "if I click it on the phone, I want to be able to see the view of
            the name"). It is the half of a short entry that carries the name,
@@ -4969,7 +4998,14 @@ function rmRangeGrid(from,to,cards,opts){
         /* What is left to say beside the bar: the holiday badge always (it
            is a tag about the day, never its name), and the name only when the
            bar could not hold it. */
-        const besides=(hol?tag:'')+(inside?'':esc(t));
+        /* 🐛 THE BADGE IS NOT OPTIONAL. Moving the name inside left the badge
+           as the only thing in the beside-label, which is drawn only when
+           there is a free column after the bar — so a holiday followed
+           immediately by another entry, or one ending on the last day of the
+           period, lost "US HOLIDAY" altogether. Codex, 2 Dec. With no gap it
+           goes back INSIDE the bar, in front of the name, which is where it
+           was before this change. */
+        const besides=(hol&&gap>0?tag:'')+(inside?'':esc(t));
         const lab=(besides&&gap>0)
           ? '<button class="rm-lab" data-ev="'+esc(e.evId||e.id)+'" style="--c:'+hue+';grid-column:'+(b+1)+' / '+next+'"'+tip+'>'+besides+'</button>'
           : '';
@@ -7474,9 +7510,24 @@ document.addEventListener('dblclick',e=>{
   document.getElementById('cardBody').innerHTML=pageEvent(); loadNotes();
   const b=document.getElementById('ceditIn'); if(b){b.focus();b.select&&b.select();}
 });
-function cardEditPart(card){
+function cardEditPart(card,shown){
   if(!(ME.role==='admin'&&!ME.preview))return null;
   const parts=card.parts||[card];
+  /* 🐛 EDIT THE SOURCE THE CARD IS SHOWING. A card can merge the planning
+     board's item with Outlook's copy, and the title and description on screen
+     are the CLICKED part's — but this preferred the Outlook part whatever was
+     being shown. So on a merged card the pencil beside the board's title
+     saved to Outlook: the field on screen did not change, and a different
+     source quietly did. Codex, 2 Dec. The part being displayed is the part
+     being edited, and if that one cannot be written there is no pencil. */
+  const here=shown&&parts.find(x=>x.id===shown.id);
+  if(here){
+    if(here.graphId&&(here.cal==='mosaic'||here.cal==='erwin')&&!here.private)
+      return CAL_RIGHTS.can_edit?here:null;
+    if(String(here.id||'').startsWith('pm:')&&pmId(here))
+      return Object.assign({},here,{board:pmId(here)});
+    return null;
+  }
   const out=CAL_RIGHTS.can_edit
     ? parts.find(x=>x.graphId&&(x.cal==='mosaic'||x.cal==='erwin')&&!x.private)
     : null;
@@ -7644,7 +7695,7 @@ function pageEvent(){
   const card=cardMerge(EVENTS.filter(x=>x.date===e.date&&laneOf(x)))
       .find(x=>(x.parts||[x]).some(pt=>pt.id===e.id))||e;
   // Which part of this card an admin may edit, if any — see cardEditPart().
-  const EDP=cardEditPart(card);
+  const EDP=cardEditPart(card,e);
   const facts=partFacts(card);
   const m=isSunday?(EM[key(d)]||null):null;
   const days=Math.round((d-TODAY)/86400000);
@@ -8324,7 +8375,7 @@ const copyToErwin=(id,btn)=>copyTo(id,'erwin',btn);
 async function cardEditSave(field,btn){
   const box=document.getElementById('ceditIn'); if(!box)return;
   const card=cardOf(S.eventId)||EVENTS.find(x=>x.id===S.eventId);
-  const part=card&&cardEditPart(card);
+  const part=card&&cardEditPart(card,EVENTS.find(x=>x.id===S.eventId));
   if(!part||(!part.graphId&&!part.board))return;
   const val=box.value;
   const note=document.getElementById('ceditNote');
