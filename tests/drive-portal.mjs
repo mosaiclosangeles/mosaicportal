@@ -783,7 +783,7 @@ await step('the calendar opens on Month and offers Roadmap, Month and List',asyn
     h1:(document.querySelector('#main h1')||{}).textContent
   }));
   console.log('       '+JSON.stringify(r));
-  if(r.views.join('|')!=='Roadmap|Month|List')throw new Error('views are '+r.views.join('|'));
+  if(r.views.join('|')!=='Roadmap|Overview|Month|List')throw new Error('views are '+r.views.join('|'));
   if(r.on!=='Month')throw new Error('it did not open on Month, got '+r.on);
   if(r.h1!=='Calendar')throw new Error('the heading reads '+r.h1);
 });

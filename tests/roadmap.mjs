@@ -107,7 +107,8 @@ await step('Roadmap sits beside Month and List, and not in the rail',async()=>{
       seg:[...document.querySelectorAll('.seg [data-view]')].map(x=>x.textContent.trim()),
       h:(document.querySelector('#main h1')||{}).textContent};});
   if(r.rail)throw new Error('the Roadmap is still its own rail section');
-  if(r.seg.join('|')!=='Roadmap|Month|List')throw new Error('the view segment reads '+r.seg.join('|'));
+  // Overview joined them on 2 Dec — the months side by side, same rows.
+  if(r.seg.join('|')!=='Roadmap|Overview|Month|List')throw new Error('the view segment reads '+r.seg.join('|'));
   if(r.h!=='Calendar')throw new Error('it drew "'+r.h+'"');
 });
 await step('somebody without the tick is not offered the Roadmap view',async()=>{
@@ -430,11 +431,12 @@ await step('every row carries its own colour, and none of them share one',async(
   const r=await p.evaluate(()=>[...document.querySelectorAll('.rm-rowname')]
     .map(x=>({label:x.textContent.trim(),hue:x.style.getPropertyValue('--rowhue'),
                ink:x.style.getPropertyValue('--rowink'),bg:getComputedStyle(x).backgroundColor})));
-  if(r.length!==9)throw new Error(r.length+' rows, expected the nine that are left');
+  // ten since Meeting Rhythms joined them on 2 Dec
+  if(r.length!==10)throw new Error(r.length+' rows, expected ten');
   if(r.some(x=>!x.hue))throw new Error('a row has no colour: '+JSON.stringify(r));
   if(r.some(x=>!x.ink))throw new Error('a row has no ink chosen for its fill');
   const hues=new Set(r.map(x=>x.hue.trim().toLowerCase()));
-  if(hues.size!==9)throw new Error('rows share colours: '+[...hues].join(' '));
+  if(hues.size!==10)throw new Error('rows share colours: '+[...hues].join(' '));
 });
 // FILLED with the category colour (Hannita, 1 Dec), with ink picked for it.
 await step('every row name is filled, and its text can be read on the fill',async()=>{
@@ -1026,14 +1028,14 @@ await step('the Roadmap rows filter starts all-on and switches a row off',async(
   const start=await p.evaluate(()=>{S.rmHideRows=new Set();render();
     return {rows:document.querySelectorAll('.rm-rowname').length,
             n:+(document.querySelector('.rm-bar .sub').textContent.match(/·\s*(\d+)\s*on the roadmap/)||[])[1]};});
-  if(start.rows!==9)throw new Error(start.rows+' rows drawn, expected nine');
+  if(start.rows!==10)throw new Error(start.rows+' rows drawn, expected ten');
   const off=await p.evaluate(()=>{applyFilterOpt('rmrow:arena');render();
     return {rows:document.querySelectorAll('.rm-rowname').length,
             names:[...document.querySelectorAll('.rm-rowname')].map(x=>x.textContent.trim()),
             arena:[...document.querySelectorAll('.rm-ev')].filter(x=>/Arena/.test(x.getAttribute('aria-label')||'')).length,
             n:+(document.querySelector('.rm-bar .sub').textContent.match(/·\s*(\d+)\s*on the roadmap/)||[])[1],
             struck:!!document.querySelector('.rm-kitem.off')};});
-  if(off.rows!==8)throw new Error('switching Arena off left '+off.rows+' rows');
+  if(off.rows!==9)throw new Error('switching Arena off left '+off.rows+' rows');
   if(off.names.some(n=>/Arena/i.test(n)))throw new Error('the Arena row is still drawn');
   if(off.arena)throw new Error(off.arena+' Arena bars are still drawn');
   if(!(off.n<start.n))throw new Error('the count did not drop: '+off.n+' of '+start.n);
@@ -1244,7 +1246,7 @@ await step('no bar, tag or key entry mentions pending',async()=>{
   if(r.pend)throw new Error(r.pend+' bars are still drawn as pending');
   if(r.tags)throw new Error(r.tags+' PENDING tags are still on screen');
   if(/PENDING|not settled/i.test(r.key))throw new Error('the colour key still talks about pending');
-  if(r.swatches!==9)throw new Error(r.swatches+' colour swatches, expected the nine categories');
+  if(r.swatches!==10)throw new Error(r.swatches+' colour swatches, expected the ten categories');
 });
 await step('the subtitle no longer counts what is pending',async()=>{
   const sub=await p.evaluate(()=>document.querySelector('.rm-bar .sub').textContent);
@@ -2102,6 +2104,118 @@ await step('a long bar keeps its name as you scroll along it',async()=>{
   // and it actually MOVED: a label that never left its start was never tested
   if(Math.abs(r.mid.labLeft-r.start.labLeft)<2&&r.start.labLeft>=r.frz+40)
     throw new Error('the label did not travel with the scroll — this step is checking nothing');
+});
+console.log('--- the Overview, and printing (from Carlos\'s 2027 roadmap) ---');
+/* THE MONTHS SIDE BY SIDE, CATEGORIES DOWN THE PAGE (Hannita, 2 Dec: "this is
+   the design that my boss wanted... I'm curious if we can have this version
+   available as well"). Same rows, same cards, read the other way up. */
+await step('the Overview draws a month per column and a section per row',async()=>{
+  const r=await p.evaluate(()=>{
+    const was=S.view;
+    S.view='overview'; S.range=qRange(2027,1); S.rmRow=''; S.state='all';
+    CAL_WINDOW={from:'2026-01-01',to:'2027-12-31'}; render(); CAL_WIDENING='';
+    const out={months:[...document.querySelectorAll('.ov-m')].map(m=>m.textContent.trim()),
+      sections:[...document.querySelectorAll('.ov-sec h2')].map(h=>h.textContent.trim()),
+      chips:document.querySelectorAll('.ov-ev').length,
+      // a chip opens the same card the roadmap's bar does
+      ev:(document.querySelector('.ov-ev')||{}).dataset};
+    S.view=was; render();
+    return out;});
+  if(r.months.length!==3)throw new Error('a quarter drew '+r.months.length+' month columns, expected 3');
+  if(!/JANUARY 2027/.test(r.months[0]))throw new Error('the first column reads "'+r.months[0]+'"');
+  if(!r.sections.length)throw new Error('no category sections drawn');
+  if(!r.chips)throw new Error('no entries drawn in the Overview');
+  if(!r.ev||!r.ev.ev)throw new Error('an Overview entry carries no event id, so clicking it would do nothing');
+});
+/* THE MONTH'S FOCUS, from an entry named "Focus: Culture" on the shared
+   calendar — a header, never a bar. */
+await step('a month focus fills the header and draws no bar of its own',async()=>{
+  const r=await p.evaluate(()=>{
+    const was=S.view;
+    EVENTS.push({id:'cal:foc',graphId:'foc',cal:'mosaic',type:'cal',campus:'LA',
+      title:'Focus: Culture',date:'2027-01-01',dateEnd:'2027-01-01',allDay:true});
+    S.view='overview'; S.range=qRange(2027,1); S.rmRow=''; render();
+    const head=(document.querySelector('.ov-m')||{}).textContent||'';
+    const asChip=[...document.querySelectorAll('.ov-ev')].some(e=>/Focus/i.test(e.textContent));
+    S.view='roadmap'; render();
+    const asBar=[...document.querySelectorAll('.rm-ev')].some(e=>/Focus/i.test(e.getAttribute('aria-label')||''));
+    const direct=focusFor(2027,0);
+    EVENTS=EVENTS.filter(e=>e.id!=='cal:foc'); S.view=was; render();
+    return {head,asChip,asBar,direct};});
+  if(r.direct!=='Culture')throw new Error('focusFor read "'+r.direct+'"');
+  if(!/Culture/.test(r.head))throw new Error('the January header reads "'+r.head+'"');
+  if(r.asChip)throw new Error('the focus drew a chip of its own in the Overview');
+  if(r.asBar)throw new Error('the focus drew a bar of its own on the Roadmap');
+});
+/* A RHYTHM IS ONE ENTRY A MONTH, NOT ONE A WEEK. The Executive Meeting is
+   twelve Outlook entries a quarter; drawn per occurrence they bury every
+   other row — the Sunday Gathering problem by another name. */
+await step('a meeting rhythm collapses to one entry a month, with its cadence',async()=>{
+  const r=await p.evaluate(()=>{
+    const was=S.view;
+    const mk=(id,t,d)=>({id:'cal:'+id,graphId:id,cal:'mosaic',type:'cal',campus:'LA',
+      title:t,date:d,dateEnd:d,allDay:true});
+    ['2027-01-05','2027-01-19','2027-02-02','2027-02-16'].forEach((d,i)=>EVENTS.push(mk('tl'+i,'NYC Team Leads',d)));
+    ['2027-01-07','2027-01-14','2027-01-21','2027-01-28'].forEach((d,i)=>EVENTS.push(mk('xm'+i,'Executive Meeting',d)));
+    S.view='overview'; S.range=qRange(2027,1); S.rmRow=''; S.state='all'; render();
+    const sec=[...document.querySelectorAll('.ov-sec')].find(x=>/Meeting Rhythms/.test(x.textContent));
+    const out=sec?{chips:[...sec.querySelectorAll('.ov-ev')].map(e=>e.textContent.trim())}:{chips:null};
+    // and the row itself exists on the Roadmap
+    out.row=rmRow({title:'NYC Team Leads'});
+    out.exec=rmRow({title:'Executive Meeting · ERM · ACM · Alisah'});
+    out.staff=rmIsStaff({title:'Campus Leads Meeting',type:'cal'});
+    EVENTS=EVENTS.filter(e=>!/^cal:(tl|xm)\d$/.test(e.id)); S.view=was; render();
+    return out;});
+  if(!r.chips)throw new Error('no Meeting Rhythms section drawn');
+  if(r.row!=='meetings')throw new Error('"NYC Team Leads" landed in '+r.row+', not meetings');
+  if(r.exec!=='meetings')throw new Error('an Executive Meeting naming ERM landed in '+r.exec);
+  if(r.staff)throw new Error('a meeting rhythm is being dropped as staff noise');
+  const jan=r.chips.filter(t=>/Executive/.test(t));
+  if(jan.length!==1)throw new Error('four weekly Executive Meetings drew '+jan.length+' entries in January');
+  if(!/Weekly/.test(jan[0]))throw new Error('the cadence is missing: "'+jan[0]+'"');
+  const tl=r.chips.filter(t=>/Team Leads/.test(t));
+  if(tl.length!==2)throw new Error('NYC Team Leads over two months drew '+tl.length+' entries, expected one each');
+  if(!/Every other week/.test(tl[0]))throw new Error('the fortnightly cadence reads "'+tl[0]+'"');
+});
+await step('Print / PDF is reachable from every view, and prints landscape',async()=>{
+  const r=await p.evaluate(()=>{
+    const out={};
+    ['roadmap','overview','month','list'].forEach(v=>{const w=S.view;S.view=v;render();
+      out[v]=!!document.querySelector('[data-rmprint]');S.view=w;});
+    render();
+    // the print rules exist and say landscape
+    let land=false, hides=false;
+    for(const sh of document.styleSheets){
+      let rules; try{rules=sh.cssRules;}catch(_){continue;}
+      for(const rl of rules||[]){
+        if(rl.conditionText==='print'||String(rl.cssText||'').startsWith('@media print')){
+          const t=rl.cssText;
+          if(/landscape/.test(t))land=true;
+          if(/\.calctl[^{]*\{[^}]*display:\s*none/.test(t)||/\.calctl[,\s]/.test(t))hides=true;
+        }
+      }
+    }
+    out.landscape=land; out.hidesControls=hides;
+    return out;});
+  ['roadmap','overview','month','list'].forEach(v=>{
+    if(!r[v])throw new Error('no Print button on the '+v+' view');});
+  if(!r.landscape)throw new Error('the print rules do not ask for landscape');
+  if(!r.hidesControls)throw new Error('the controls are not hidden when printing');
+});
+/* 🐛 A FOURTH VIEW AND A PRINT BUTTON ON ONE PHONE ROW. Three already pushed
+   List past the gutter once; this measures the PAGE's own width, not the
+   buttons, because that is what the earlier test got wrong. */
+await step('four views and Print still fit a phone',async()=>{
+  for(const w of [320,375,390]){
+    const p2=await open({w,h:760});
+    const r=await p2.evaluate(()=>{S.view='overview';render();
+      return {doc:document.documentElement.scrollWidth,win:innerWidth,
+              seg:document.querySelectorAll('[data-view]').length,
+              print:!!document.querySelector('[data-rmprint]')};});
+    await p2.close();
+    if(r.doc>r.win+1)throw new Error('at '+w+'px the page is '+r.doc+'px wide — it overflows');
+    if(r.print&&r.seg<3)throw new Error('at '+w+'px only '+r.seg+' view buttons are drawn');
+  }
 });
 /* LONGEST AT THE TOP (Hannita, 2 Dec: "sort the items from biggest to
    smallest from top to bottom... Jesus 2027 should be at top bc it is the

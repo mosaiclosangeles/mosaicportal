@@ -1035,6 +1035,64 @@ it is still the single row that block was written for. The overflow test could
 not see the first half of this because it measured the buttons, not the page's
 own width, against a layout viewport that had quietly grown.
 
+## The Overview, the focus, Meeting Rhythms and printing (2 Dec 2026)
+
+Carlos built a 2027 roadmap of his own as a static page (`mosaic.org/2027roadmap`
+— note the address redirects to a Netlify subdomain that CHANGES on each
+deploy, so the link is the only stable thing about it). Hannita, 2 Dec: "this
+is the design that my boss wanted... I'm curious if we can have this version
+available as well? And then having the option to download and print this as
+well. And I think there's things on here that we don't have in the other one."
+Four things came from it, and all four read the SAME cards the Roadmap draws —
+none of them is a second source.
+
+- **Overview is a fourth view** (Roadmap · Overview · Month · List): the
+  period's months side by side, the categories down the page. No day columns,
+  no drag, no zoom — that is the point. The day grid answers "when"; this one
+  fits a screen and a sheet of paper. `overviewBody()` calls `rmCards()` and
+  `rmRow()` like everything else, and it rides on the Roadmap's own permission
+  because it is the same rows read the other way up.
+- **The month's FOCUS is a header, not a row.** We had a Focus row on 1 Dec and
+  took it out the same afternoon, because nothing on calendar@mosaic.org filled
+  it and it sat blank above everything that mattered. Beside the month name it
+  works, and it needs no new table: an entry named **"Focus: Culture"** on the
+  shared calendar is the whole mechanism (`RM_FOCUS`, `focusFor()`). A focus is
+  **dropped from the bars** in `rmCards()` — otherwise it draws a one-day chip
+  in Mosaic LA as well as heading its month.
+- **Meeting Rhythms is a tenth row** (`RM_MEET`, Carlos's dark grey): the
+  Executive Meeting, Campus Leads, Creative Leads, NYC Team Leads and the
+  huddle, which were landing in Mosaic LA or being dropped as staff noise. It
+  is in `RM_NAMED`, and `RM_MEET` is checked BEFORE the MSC, ERM, Arena and
+  campus rules on purpose — "NYC Team Leads" has New York in it and "Executive
+  Meeting · ERM · ACM" has Erwin in it, and neither is New York's work or a
+  trip. **"Team Night" is deliberately not in it**: that is a gathering, and
+  Hannita filed the January one under MSC.
+  **A RHYTHM IS ONE ENTRY A MONTH, NOT ONE A WEEK.** The Executive Meeting is
+  twelve Outlook entries a quarter and the huddle is thirteen; one bar per
+  occurrence buries every other row, which is the Sunday Gathering problem by
+  another name. The Overview collapses them per month and prints the cadence
+  underneath ("Weekly", "Every other week"), worked out from the median gap.
+- **Print / PDF sits beside the views**, not in the Roadmap's own toolbar,
+  because the Overview is the view somebody actually prints. It is
+  `window.print()` — the browser's own dialog, which is also where "Save as
+  PDF" lives, so one button is both things she asked for. The print rules are
+  landscape, every control hidden, the scrollers told to be as tall as their
+  contents, and **`print-color-adjust:exact` on every coloured thing**: a
+  roadmap printed in greyscale says nothing, because the colour IS the
+  category.
+
+What was deliberately NOT copied from Carlos's page: it is a static file with
+every event typed into a JavaScript array, and it stops at April. Ours stays
+live against Outlook, which is the thing worth keeping.
+
+**Still open:** his page has LA speakers confirmed through April, written as
+shorthand — ERM, Carlos, Andy, David, "DC or Andy", Eric Johnson. ERM and
+Carlos are safe to expand; Andy, David and DC are not, and guessing a speaker
+onto a Sunday is the kind of wrong nobody re-checks. They go on the planning
+board's `speaker` field once somebody says who they are, and then the LA
+Speakers row, the Monday digest and the "no speaker yet" flags all follow from
+the one change.
+
 ## Somebody already decided this — ask before undoing it
 
 Several people work on these apps, through several separate Claude sessions

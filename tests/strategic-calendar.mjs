@@ -92,11 +92,11 @@ await step('the Pending filter (in the Filter panel) shows only proposed dates, 
   await p.click('.calchips [data-fx="status"]');
   if(await p.evaluate(()=>S.state)!=='all')throw new Error('the chip × did not clear it');
 });
-await step('opens on Q1 2027 in the time range, beside Roadmap / Month / List',async()=>{
+await step('opens on Q1 2027 in the time range, beside Roadmap / Overview / Month / List',async()=>{
   // An admin has the Roadmap by default (Hannita, 1 Dec), so there are three
   // views here; it still opens on Month.
   const views=await p.$$eval('.seg button[data-view]',n=>n.map(x=>x.textContent.trim()));
-  if(views.join('|')!=='Roadmap|Month|List')throw new Error('views: '+views.join('|'));
+  if(views.join('|')!=='Roadmap|Overview|Month|List')throw new Error('views: '+views.join('|'));
   if(await p.evaluate(()=>S.view)!=='month')throw new Error('opened on '+await p.evaluate(()=>S.view));
   const sel=await p.$eval('[data-timeframe] option[value=""]',o=>o.textContent);
   if(sel!=='Q1 '+Y)throw new Error('time range reads '+sel);

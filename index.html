@@ -1394,6 +1394,29 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
    month is read by moving around it rather than by the page growing past the
    bottom of the screen. */
 .rm-wrap{max-height:calc(100vh - 250px);overflow:auto;overscroll-behavior:contain}
+/* THE OVERVIEW. Months across the top, categories down the page — the shape
+   that fits a sheet of paper. The month band sticks, because the whole point
+   of reading down a category is knowing which month you are under. */
+.ov-wrap{border:1px solid var(--hairline);border-radius:var(--r-card);background:var(--surface);padding:12px;overflow-x:auto}
+.ov-months,.ov-row{display:grid;grid-template-columns:repeat(var(--n),minmax(170px,1fr));gap:8px}
+.ov-months{position:sticky;top:0;z-index:3;background:var(--surface);padding-bottom:9px;margin-bottom:2px}
+.ov-m{background:#202020;color:#fff;border-radius:5px;padding:9px 12px;line-height:1.25;min-width:0}
+.ov-m small{display:block;font-size:11px;letter-spacing:.07em;color:#d4d4d4}
+.ov-m strong{display:block;margin-top:3px;font-size:16px;letter-spacing:-.02em;overflow-wrap:anywhere}
+.ov-sec{padding:14px 0;border-bottom:1px solid var(--hairline)}
+.ov-sec:last-child{border-bottom:0}
+.ov-sec h2{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--text2);
+  margin:0 0 9px;display:flex;align-items:center;gap:7px}
+.ov-sec h2:before{content:'';width:5px;height:15px;border-radius:2px;background:var(--c)}
+.ov-cell{display:flex;flex-direction:column;gap:5px;min-width:0}
+.ov-ev{text-align:left;font:inherit;font-size:13px;line-height:1.3;font-weight:500;border:0;
+  border-radius:5px;padding:8px 9px;cursor:pointer;overflow-wrap:anywhere;width:100%}
+.ov-ev:hover{filter:brightness(1.07)}
+.ov-ev .ov-d{display:inline-block;min-width:30px;opacity:.8;font-variant-numeric:tabular-nums}
+.ov-ev small{display:block;font-size:11px;margin-top:3px;opacity:.85}
+.ov-foot{font-size:12px;color:var(--text2);margin-top:10px;line-height:1.5}
+@media (max-width:700px){.ov-months,.ov-row{grid-template-columns:repeat(var(--n),minmax(150px,1fr))}
+  .ov-ev{font-size:12px;padding:6px 7px}}
 /* 🐛 THE DAY HEADERS WERE PAINTING OVER THE FROZEN CORNER. These two lines
    were written for the ORIGINAL layout, where .rm-days and .rm-corner each
    stuck to the top on their own. The flex-row restructure moved that job to
@@ -1453,6 +1476,29 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
    written out four times and drifting. */
 .rm-wrap{--frz:190px}
 @media (max-width:860px){.rm-wrap{--frz:120px}}
+/* PRINT (Hannita, 2 Dec: "having the option to download and print this as
+   well"). Landscape, every control gone, colours forced on — a roadmap
+   printed in greyscale says nothing, because the colour IS the category. The
+   scrollers have to be told to stop scrolling and simply be as big as their
+   contents, or a printed page is one screenful and a cut-off edge. */
+@media print{
+  @page{size:landscape;margin:9mm}
+  html,body{background:#fff!important}
+  .rail,.topbar,.calctl,.rm-bar,.foot-links,.cardWrap,.cardScrim,.fpanel,
+  .ov-foot,.rm-hint,#rmHint,.subnav,.legend{display:none!important}
+  .main,.page{padding:0!important;margin:0!important;max-width:none!important}
+  .rm-wrap,.ov-wrap{max-height:none!important;overflow:visible!important;border:0!important;padding:0!important}
+  .rm-grid{width:auto!important;min-width:0!important}
+  .ov-months{position:static!important}
+  .rm-row.rm-head,.rm-rowname,.rm-mcell>span{position:static!important}
+  .rm-ev,.ov-ev,.ov-m,.rm-rowname,.rm-tag{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .ov-sec{break-inside:avoid}
+  .ov-ev{font-size:9px;padding:4px 5px}
+  .ov-ev small{font-size:8px}
+  .ov-m strong{font-size:12px}
+  .ov-m small{font-size:9px}
+  .rm-ev{font-size:9px}
+}
 .rm-frz{position:sticky;left:0;z-index:5;flex:0 0 var(--frz);width:var(--frz);
   box-sizing:border-box;background:var(--surface)}
 /* Above .rm-frz (5) and above anything in the date panes beside it: the
@@ -4226,6 +4272,12 @@ function toggleLegend(v){
 const RM_ROWS=[
   ['speakers', 'LA Speakers',  '#888888'],
   ['la',       'Mosaic LA',    '#20C76A'],
+  /* MEETING RHYTHMS (Hannita, 2 Dec, from Carlos's 2027 roadmap: "there's
+     things on here that we don't have in the other one"). The Executive
+     Meeting, Campus Leads, Creative Leads and the NYC Team Leads are the
+     church's standing cadence, and they were landing in Mosaic LA or being
+     dropped as staff noise. Carlos's own colour. */
+  ['meetings', 'Meeting Rhythms','#45454D'],
   ['nyc',      'Mosaic NYC',   '#2675F5'],
   ['global',   'Mosaic Global','#14B8A6'],
   ['msc',      'Mosaic MSC',   '#8B5CF6'],
@@ -4332,6 +4384,7 @@ function rmRow(e){
   /* The five kept personal dates are Other, never ERM Travel — "Erwin & Kim's
      Anniversary" has his name in it and would otherwise be filed as a trip. */
   if(rmIsPersonal(e))return 'other';
+  if(RM_MEET.test(t))return 'meetings';
   if(/\bmsc\b/i.test(t))return 'msc';
   if(laneOf(e)==='erwin'||/\b(erm|erwin)\b/i.test(t))return 'erm';
   if(/\barena\b/i.test(t))return 'arena';
@@ -4346,6 +4399,20 @@ function rmRow(e){
   return 'la';
 }
 const rawT=e=>String((e&&e.title)||'');
+/* THE MONTH'S FOCUS, as a header rather than a row (Hannita, 2 Dec, from
+   Carlos's roadmap: JANUARY · CULTURE, FEBRUARY · CONNECTION, MARCH · EASTER,
+   APRIL · GROWTH). We had a Focus ROW on 1 Dec and took it out the same
+   afternoon because nothing on calendar@mosaic.org filled it and it sat blank
+   above everything that mattered. As a word beside the month name it works,
+   and it needs no new table: an entry named "Focus: Culture" on the shared
+   calendar is the whole mechanism. A focus is NOT a bar — it is dropped from
+   the rows, or it would draw a one-day chip in Mosaic LA as well. */
+const RM_FOCUS=/^\s*focus\s*[:\u2013\u2014-]\s*(.+)$/i;
+const rmFocusOf=e=>{const m=RM_FOCUS.exec(rawT(e));return m?m[1].trim():'';};
+function focusFor(y,mo){
+  const hit=EVENTS.find(e=>e.cal&&rmFocusOf(e)&&D(e.date).getFullYear()===y&&D(e.date).getMonth()===mo);
+  return hit?rmFocusOf(hit):'';
+}
 /* THE ROADMAP DROPS THE "?" (Hannita, 1 Dec: "wherever there was a question
    mark, we don't need the question mark on this roadmap view... when I click
    on something, it should just have the pending tag in the box"). The "?" in
@@ -4361,7 +4428,13 @@ const rmT=e=>rawT(e).replace(/\s*\?\s*$/,'').replace(/\?(\s*[\u2014-]\s*)/,'$1')
    and the roadmap asks its own question: anything that lands in a named
    category row (Arena, ERM, MSC, New York, Speakers, Rhythms) is roadmap
    work whatever lane it came in on. Only Mosaic and Others can be noise. */
-const RM_NAMED=new Set(['arena','erm','msc','nyc','global','campuses','speakers']);
+const RM_NAMED=new Set(['arena','erm','msc','nyc','global','campuses','speakers','meetings']);
+/* The standing cadence. Checked BEFORE the campus and ERM rules on purpose:
+   "NYC Team Leads" has New York in it and "Executive Meeting · ERM · ACM"
+   has Erwin in it, and neither is New York's work or a trip. "Team Night" is
+   deliberately absent — that is a gathering, and Hannita filed the January
+   one under MSC. */
+const RM_MEET=/\b(executive meeting|campus leads|creative leads|team leads|leads meeting|team huddle|staff meeting|leadership meeting|unstoppable force)\b/i;
 const rmIsHoliday=e=>RM_HOLIDAY.test(rawT(e));
 /* FIVE PERSONAL DATES STAY ON THE ROADMAP, and only these five (Hannita,
    1 Dec: "the only birthdays and like personal things that we need... is
@@ -4396,7 +4469,9 @@ const rmIsStaff=e=>!RM_HOLIDAY.test(rawT(e))&&!RM_CITY.test(rawT(e))&&!rmIsPerso
    chips said they were filtered. Same `shown()` the Month and List views use,
    and merge FIRST so a card is judged on all of its parts. Codex, 1 Dec. */
 function rmCards(){
-  const base=mergeCards(EVENTS.filter(e=>e.date&&laneOf(e)),{loose:true})
+  // A "Focus: Culture" entry is the month's HEADER, never a bar — see
+  // RM_FOCUS. Dropped here so it cannot also draw a one-day chip.
+  const base=mergeCards(EVENTS.filter(e=>e.date&&laneOf(e)&&!rmFocusOf(e)),{loose:true})
          .filter(c=>(c.parts||[c]).some(shown));
   // Hidden entries are NOT dropped here: roadmapBody filters them, so it can
   // count them first. Dropping them here made the printed count always zero —
@@ -5443,6 +5518,91 @@ function rmRangeGrid(from,to,cards,opts){
       rows.map(r=>'<div class="rm-row'+(S.rmRow&&r.key!==S.rmRow?' rm-dim':'')+'">'+r.name+r.body+'</div>').join('')+
     '</div>';
 }
+/* THE OVERVIEW: the period's months side by side, the categories down the
+   page (Hannita, 2 Dec, from the roadmap Carlos built — "I'm curious if we can
+   have this version available as well"). It is the SAME nine rows and the same
+   cards the Roadmap draws, read the other way up: no day columns, no drag, no
+   zoom. That is the point of it — it is the shape that fits a screen and a
+   sheet of paper, where the day grid is the shape that answers "when".
+   Nothing here is a second source: it calls rmCards() and rmRow() like
+   everything else, so a date approved on the Calendar moves here too. */
+function overviewBody(){
+  const r=curRange(), from=D(r.from), to=D(r.to);
+  // Every month the period touches, in order.
+  const months=[];
+  for(let d=new Date(from.getFullYear(),from.getMonth(),1);d<=to;d=new Date(d.getFullYear(),d.getMonth()+1,1))
+    months.push({y:d.getFullYear(),m:d.getMonth()});
+  if(!months.length)return '<div class="empty">No months in this period.</div>';
+  const inState=c=>S.state==='all'||(S.state==='pending'?isPendingE(c):!isPendingE(c));
+  const cards=rmCards()
+    .filter(c=>D(c.dateEnd||c.date)>=from&&D(c.date)<=to)
+    .filter(c=>!rmIsStaff(c)&&!rmIsHidden(c))
+    .filter(inState)
+    .filter(c=>!S.rmRow||rmRow(c)===S.rmRow)
+    .filter(c=>!(S.rmHideRows&&S.rmHideRows.has(rmRow(c))));
+  /* A MEETING RHYTHM IS ONE ENTRY A MONTH, NOT ONE A WEEK. The Executive
+     Meeting is twelve Outlook entries a quarter and the Team Huddle is
+     thirteen; drawn one per occurrence they would bury every other row, which
+     is the Sunday Gathering problem by another name. Collapsed to the first in
+     each month with its cadence underneath — which is how Carlos's roadmap
+     reads it, and what makes it a RHYTHM rather than a list. */
+  const cadence=ds=>{
+    if(ds.length<2)return '';
+    const gaps=ds.slice(1).map((d,i)=>Math.round((D(d)-D(ds[i]))/864e5));
+    const g=gaps.sort((a,b)=>a-b)[Math.floor(gaps.length/2)];
+    return g<=1?'Daily':g<=8?'Weekly':g<=16?'Every other week':g<=24?'Twice a month':'Monthly';
+  };
+  const cellOf=(rowKey,mon)=>{
+    let mine=cards.filter(c=>rmRow(c)===rowKey&&(()=>{
+      const a=D(c.date), b=D(c.dateEnd||c.date);
+      // a run that touches this month belongs to it
+      const first=new Date(mon.y,mon.m,1), last=new Date(mon.y,mon.m+1,0);
+      return b>=first&&a<=last;
+    })());
+    mine.sort((a,b)=>D(a.date)-D(b.date));
+    if(rowKey==='meetings'){
+      const by={};
+      mine.forEach(c=>{const k=spkKey(rmT(c))||rmT(c);(by[k]=by[k]||[]).push(c);});
+      mine=Object.keys(by).map(k=>{
+        const g=by[k]; const lead=g[0];
+        return Object.assign({},lead,{ovNote:cadence(g.map(x=>x.date)),ovCount:g.length});
+      }).sort((a,b)=>D(a.date)-D(b.date));
+    }
+    return mine;
+  };
+  const day=c=>{
+    const a=D(c.date), b=D(c.dateEnd||c.date);
+    const inMon=d=>d.getMonth();
+    const n=x=>String(x.getDate()).padStart(2,'0');
+    return same(a,b)?n(a):(a.getMonth()===b.getMonth()?n(a)+'–'+n(b):n(a)+' →');
+  };
+  const chip=(c,rowKey)=>{
+    const hue=(RM_ROWS.find(x=>x[0]===rowKey)||[])[2]||'#888';
+    const f=rowFill(hue);
+    const note=c.ovNote?'<small>'+esc(c.ovNote)+'</small>':'';
+    return '<button class="ov-ev" data-ev="'+esc(c.evId||c.id)+'" '+
+      'style="--c:'+hue+';background:'+f.bg+';color:'+f.ink+'" '+
+      'aria-label="'+esc(rmT(c)+(c.ovNote?' — '+c.ovNote:''))+'">'+
+      '<span class="ov-d">'+esc(day(c))+'</span>'+esc(rmT(c))+note+'</button>';
+  };
+  const head='<div class="ov-months" style="--n:'+months.length+'">'+
+    months.map(mo=>{const f=focusFor(mo.y,mo.m);
+      return '<div class="ov-m"><small>'+esc(MON[mo.m].toUpperCase())+' '+mo.y+'</small>'+
+        '<strong>'+esc(f||'—')+'</strong></div>';}).join('')+'</div>';
+  const rows=RM_ROWS.filter(([k])=>!(S.rmHideRows&&S.rmHideRows.has(k))&&(!S.rmRow||S.rmRow===k))
+    .map(([k,label,hue])=>{
+      const cells=months.map(mo=>cellOf(k,mo));
+      if(!cells.some(c=>c.length))return '';
+      return '<section class="ov-sec"><h2 style="--c:'+hue+'">'+esc(label)+'</h2>'+
+        '<div class="ov-row" style="--n:'+months.length+'">'+
+        cells.map(list=>'<div class="ov-cell">'+list.map(c=>chip(c,k)).join('')+'</div>').join('')+
+        '</div></section>';
+    }).join('');
+  const total=cards.length;
+  return '<div class="ov-wrap">'+head+(rows||'<div class="empty">Nothing on the roadmap in this period.</div>')+'</div>'+
+    '<div class="ov-foot">'+total+' on the roadmap · '+esc(fmtRange(r.from,r.to))+
+    '. A focus is set by naming an entry "Focus: Culture" on the shared calendar.</div>';
+}
 function roadmapBody(){
   const r=curRange(), from=D(r.from), to=D(r.to);
   const inRow=c=>(!S.rmRow||rmRow(c)===S.rmRow)&&!(S.rmHideRows&&S.rmHideRows.has(rmRow(c)));
@@ -5530,8 +5690,8 @@ function pageCalendar(){
      cannot grant anything: the line below already bounces it to Month. */
   if(!S.viewPicked)S.view=calendarView()||(isPhone()?'list':'month');
   const canRoad=allowedSections().includes('roadmap');
-  if(S.view==='roadmap'&&!canRoad)S.view='month';
-  if(S.view!=='list'&&S.view!=='roadmap')S.view='month';
+  if((S.view==='roadmap'||S.view==='overview')&&!canRoad)S.view='month';
+  if(S.view!=='list'&&S.view!=='roadmap'&&S.view!=='overview')S.view='month';
   const head='<div class="page-head calhead"><div class="calttl"><h1>Calendar</h1>'+
     /* SAY WHEN OUTLOOK WAS LAST READ. Without it there is no way to tell a
        live page from a stale one, and "is it synced?" becomes a question
@@ -5545,8 +5705,18 @@ function pageCalendar(){
        range below, its own control (Paola, 1 Dec). */
     '<span class="seg">'+
     (canRoad?'<button data-view="roadmap" class="'+(S.view==='roadmap'?'on':'')+'">Roadmap</button>':'')+
+    /* OVERVIEW: the months side by side, categories down the page (Hannita,
+       2 Dec, from Carlos's 2027 roadmap). It rides on the Roadmap's own
+       permission — it is the same nine rows and the same cards, read the
+       other way up — so it is offered exactly where the Roadmap is. */
+    (canRoad?'<button data-view="overview" class="'+(S.view==='overview'?'on':'')+'">Overview</button>':'')+
     '<button data-view="month" class="'+(S.view==='month'?'on':'')+'">Month</button>'+
     '<button data-view="list" class="'+(S.view==='list'?'on':'')+'">List</button></span>'+
+    /* PRINT / PDF beside the views, not inside the Roadmap's own toolbar: the
+       Overview is the view somebody actually prints, and the browser's own
+       dialog is where "Save as PDF" lives, so one button is both of the
+       things that were asked for (Hannita, 2 Dec). */
+    '<button class="btn-ghost calprint" data-rmprint="1" title="Print, or save as PDF — landscape">Print / PDF</button>'+
     '<span class="calnav"><button class="btn-ghost" data-nav="-1" aria-label="Earlier">'+ic('left','width:15px;height:15px')+'</button>'+
     '<label class="tf"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>'+
       '<select data-timeframe="1" aria-label="Time range">'+timeOptions()+'</select>'+
@@ -5567,6 +5737,9 @@ function pageCalendar(){
   if(S.view==='roadmap'){
     // the address is wantPath()'s job — see render()
     return head+(DATA_ERR?'<div class="banner">'+ic('info')+'<div>'+esc(DATA_ERR)+'</div></div>':'')+note+roadmapBody();
+  }
+  if(S.view==='overview'){
+    return head+(DATA_ERR?'<div class="banner">'+ic('info')+'<div>'+esc(DATA_ERR)+'</div></div>':'')+note+overviewBody();
   }
   const body=approvalTiles()+(S.view==='list'?listView():monthView());
   return head+(DATA_ERR?'<div class="banner">'+ic('info')+'<div>'+esc(DATA_ERR)+'</div></div>':'')+note+body+legend();
@@ -9299,7 +9472,7 @@ document.addEventListener('click',e=>{
      [data-newmenu]/[data-newthing] the New menu, [data-new-event] opens the
      new-event drawer from Home. Every one of them has to be here or its buttons
      are simply dead. */
-  const t=e.target.closest('[data-go],[data-view],[data-nav],[data-filter],[data-ev],[data-day],[data-task],[data-new],[data-new-event],[data-pick],[data-everyone],[data-tl],[data-back],[data-logout],[data-preview],[data-previewexit],[data-previewgo],[data-pickertoggle],[data-pickerrole],[data-profile],[data-fb],[data-newuser],[data-gp],[data-fp],[data-mp],[data-user],[data-dir],[data-dirinvite],[data-pinv],[data-pinvsend],[data-pinvdel],[data-adtab],[data-theme],[data-newcampus],[data-editcampus],[data-addloc],[data-deactivateloc],[data-addtime],[data-rmtime],[data-toggleinactivecampus],[data-toggleusers],[data-newmenu],[data-newthing],[data-rmmonth],[data-rmzoom],[data-rmrow],[data-rmhide],[data-cardlist],[data-cardback],[data-closeout],[data-state],[data-colorby],[data-approve],[data-calsave],[data-pickday],[data-erwinretry],[data-toerwin],[data-addnote],[data-period],[data-fpanel],[data-frow],[data-fopt],[data-fx],[data-mtoggle],[data-legend],[data-addcal],[data-addcalopen],[data-cedit],[data-ceditsave],[data-ceditcancel]');
+  const t=e.target.closest('[data-go],[data-view],[data-nav],[data-filter],[data-ev],[data-day],[data-task],[data-new],[data-new-event],[data-pick],[data-everyone],[data-tl],[data-back],[data-logout],[data-preview],[data-previewexit],[data-previewgo],[data-pickertoggle],[data-pickerrole],[data-profile],[data-fb],[data-newuser],[data-gp],[data-fp],[data-mp],[data-user],[data-dir],[data-dirinvite],[data-pinv],[data-pinvsend],[data-pinvdel],[data-adtab],[data-theme],[data-newcampus],[data-editcampus],[data-addloc],[data-deactivateloc],[data-addtime],[data-rmtime],[data-toggleinactivecampus],[data-toggleusers],[data-newmenu],[data-newthing],[data-rmmonth],[data-rmzoom],[data-rmprint],[data-rmrow],[data-rmhide],[data-cardlist],[data-cardback],[data-closeout],[data-state],[data-colorby],[data-approve],[data-calsave],[data-pickday],[data-erwinretry],[data-toerwin],[data-addnote],[data-period],[data-fpanel],[data-frow],[data-fopt],[data-fx],[data-mtoggle],[data-legend],[data-addcal],[data-addcalopen],[data-cedit],[data-ceditsave],[data-ceditcancel]');
   if(!t) return;
   /* The New menu on Home. It has to come before data-new below, and be its own
      attribute: data-new is the Calendars drawer, and one of these buttons
@@ -9307,6 +9480,9 @@ document.addEventListener('click',e=>{
   if(t.dataset.rmmonth!==undefined){ S.rmMonth=+t.dataset.rmmonth; render(); return; }
   if(t.dataset.rmrow!==undefined){ S.rmRow=S.rmRow===t.dataset.rmrow?'':t.dataset.rmrow; render(); return; }
   if(t.dataset.rmhide){ rmHideClick(t); return; }
+  // Print / PDF — the browser's own dialog, which is also where "Save as PDF"
+  // lives, so one button is both of the things that were asked for.
+  if(t.dataset.rmprint){ window.print(); return; }
   if(t.dataset.rmzoom){
     const z=t.dataset.rmzoom;
     /* A FULL STEP PER PRESS. 1.25 was four presses to double; at a quarter's
