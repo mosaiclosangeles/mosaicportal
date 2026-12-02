@@ -1390,6 +1390,60 @@ await step('Fit puts the whole period on screen, and zoom out can reach it',asyn
   if(!(r.out.z<r.fit.z))throw new Error('zoom out stopped at '+r.out.z+' — it cannot reach a fit');
 });
 
+/* A BOARD ITEM IS EDITABLE TOO (Hannita, 2 Dec, on Jesus 2027: "i still
+   don't see the option to edit things", then "can you please make sure that
+   the board cards get the pencil, for admins"). It writes through
+   board_edit_field() in the board's own database — the same shape as the
+   board_set_status() that "Close it out" already uses. */
+await step('a board item gets the pencil, and saves through the board',async()=>{
+  const r=await p.evaluate(async()=>{
+    ME.role='admin'; ME.preview=null;
+    S.range=qRange(2027,1);
+    EVENTS.push({id:'pm:board-item-1:2027-02-10',type:'event',title:'Jesus 2027',
+      boardId:'board-item-1',campus:'LA',date:'2027-02-10',dateEnd:'2027-02-10',desc:''});
+    render(); openCard('pm:board-item-1:2027-02-10');
+    const pencil=!!document.querySelector('#cardWrap h1 .cedit');
+    if(!pencil)return {pencil:false};
+    document.querySelector('#cardWrap h1 .cedit').click();
+    const box=document.getElementById('ceditIn');
+    if(!box)return {pencil:true,box:false};
+    box.value='Jesus 2027 — Spring';
+    window.__writes.length=0;
+    document.querySelector('[data-ceditsave]').click();
+    await new Promise(r=>setTimeout(r,300));
+    const w=window.__writes.filter(x=>x.op==='rpc');
+    const title=(document.querySelector('#cardWrap h1')||{}).textContent||'';
+    closeCard(); EVENTS=EVENTS.filter(e=>e.id!=='pm:board-item-1:2027-02-10'); render();
+    return {pencil:true,box:true,writes:w,title:title.trim()};});
+  if(!r.pencil)throw new Error('a board item is offered no pencil');
+  if(!r.box)throw new Error('the pencil opened no editor');
+  const w=(r.writes||[]).find(x=>x.table==='rpc:board_edit_field');
+  if(!w)throw new Error('nothing was written to the board: '+JSON.stringify(r.writes));
+  if(w.patch.p_item_id!=='board-item-1')throw new Error('wrong item: '+w.patch.p_item_id);
+  if(w.patch.p_field!=='title'||w.patch.p_value!=='Jesus 2027 — Spring')
+    throw new Error('wrong field or value: '+JSON.stringify(w.patch));
+  if(!/Spring/.test(r.title))throw new Error('the card still shows the old title: '+r.title);
+});
+await step('a board edit that the database cannot do says exactly what is missing',async()=>{
+  const r=await p.evaluate(async()=>{
+    window.__rpcFail={board_edit_field:true};
+    EVENTS.push({id:'pm:board-item-2:2027-02-11',type:'event',title:'Another Board Thing',
+      boardId:'board-item-2',campus:'LA',date:'2027-02-11',dateEnd:'2027-02-11',desc:''});
+    render(); openCard('pm:board-item-2:2027-02-11');
+    document.querySelector('#cardWrap h1 .cedit').click();
+    document.getElementById('ceditIn').value='Nope';
+    document.querySelector('[data-ceditsave]').click();
+    await new Promise(r=>setTimeout(r,300));
+    const note=(document.getElementById('ceditNote')||{}).textContent||'';
+    const still=!!document.getElementById('ceditIn');
+    window.__rpcFail=null; closeCard();
+    EVENTS=EVENTS.filter(e=>e.id!=='pm:board-item-2:2027-02-11'); render();
+    return {note,still};});
+  if(!/switched on yet/.test(r.note))
+    throw new Error('the failure says nothing a person can act on: '+r.note);
+  if(!r.still)throw new Error('a failed save closed the editor and lost what was typed');
+});
+
 /* THE NAME STARTS INSIDE THE BAR (Hannita, 2 Dec: "the Only Spirit text to
    the right of the green box, it could have fit inside... the first Sunday
    one is perfect because I can see the start of that inside of that box").

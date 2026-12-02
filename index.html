@@ -1566,7 +1566,16 @@ body.rm-full main,body.rm-full #main{padding:10px 14px}
   font-family:var(--sans);font-size:12.5px;font-weight:600;color:var(--text);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   background:none;border:0;text-align:left;cursor:pointer}
-.rm-lab:hover{text-decoration:underline;text-underline-offset:3px}
+/* HOVER SHADES IT, IT DOES NOT BLANK IT (Hannita, 2 Dec: "can the box not go
+   fully blank and maybe just have like a lighter color... to identify which
+   one I'm hovering over, but I shouldn't just have it go blank"). A label is
+   a transparent button, so hovering one and reading the dark hover card ON
+   TOP of it looked exactly like the text being replaced by the card. It gets
+   a light wash of its own row's colour now, and the card is placed beside the
+   thing it describes rather than over it (rmTipShow). */
+.rm-lab:hover{text-decoration:underline;text-underline-offset:3px;
+  background:color-mix(in srgb, var(--c) 14%, transparent);border-radius:5px}
+.rm-ev:hover{filter:brightness(1.1);box-shadow:0 0 0 2px color-mix(in srgb, var(--c) 45%, #fff)}
 /* 🐛 NOT overflow:hidden. The day headers and the lanes are both nested grids
    that overflow their cell — 90 columns at 30px+ is wider than the container —
    but only the rows were clipped, so from the end of the first screenful
@@ -1575,7 +1584,6 @@ body.rm-full main,body.rm-full #main{padding:10px 14px}
    and nothing has to escape it. */
 .rm-rowbody{min-width:0}
 .rm-corner-top{height:28px;box-sizing:border-box}
-.rm-ev:hover{filter:brightness(1.08)}
 /* touch-action:none only once a drag has actually started — leaving it on
    every bar stopped a pinch-zoom from working anywhere near one. */
 .rm-ev.can-drag{cursor:grab}
@@ -4336,9 +4344,16 @@ function rmTipShow(el,x,y){
     _rmTipEl.appendChild(sub);
   }
   const r=_rmTipEl.getBoundingClientRect();
-  // flip above / to the left near an edge, so it is never half off screen
-  let left=x+14, top=y+18;
-  if(left+r.width>innerWidth-8)left=Math.max(8,x-r.width-14);
+  /* BESIDE THE BAR, NOT ON IT (Hannita, 2 Dec: "I shouldn't just have it go
+     blank"). Anchored at the cursor it sat ON the thing it was describing —
+     and a label is a transparent button, so the dark card over it read as the
+     name being replaced by the card. It hangs under the element's own box
+     now, flipping above when there is no room below, and only then is it
+     nudged to stay on screen. */
+  const box=el&&el.getBoundingClientRect?el.getBoundingClientRect():null;
+  let left=x+14, top=box?box.bottom+8:y+18;
+  if(box&&top+r.height>innerHeight-8)top=Math.max(8,box.top-r.height-8);
+  if(left+r.width>innerWidth-8)left=Math.max(8,innerWidth-8-r.width);
   if(top+r.height>innerHeight-8)top=Math.max(8,y-r.height-14);
   _rmTipEl.style.left=left+'px'; _rmTipEl.style.top=top+'px';
 }
@@ -4868,7 +4883,15 @@ function rmRangeGrid(from,to,cards,opts){
            name against the bar it would sit in, at the zoom actually on
            screen. A holiday tag takes its own room first. */
         const hol0=rmIsHoliday(e), t0=rmT(e)||'(no title)';
-        const need=t0.length*6.8+14+(hol0?72:0);
+        /* THE BADGE IS NOT PART OF THE NAME (Hannita, 2 Dec: "you did not do
+           it for the holidays... just the black box next to it that says US
+           holiday, that can stay outside, but the actual title, like New
+           Year's Day, should be written inside of the box"). It used to
+           reserve 72px INSIDE the bar for the badge, so a one-day holiday
+           could never hold its own name and both went outside together. The
+           badge is a tag about the day, not what the day is called, so it
+           goes beside and the name gets the whole bar. */
+        const need=t0.length*6.8+14;
         const wide=(b-a+1)*cw>=need;
         const hol=rmIsHoliday(e);
         const t=rmT(e)||'(no title)';
@@ -4924,18 +4947,22 @@ function rmRangeGrid(from,to,cards,opts){
            characters. */
         const span=(b-a+1)*cw;
         const READ_MIN=46;                   // a few characters and an ellipsis
-        const inside=wide||span>=READ_MIN+(hol0?72:0)||gap<=0;
+        const inside=wide||span>=READ_MIN||gap<=0;
         const bar='<button class="rm-ev'+(wide?'':' chip')+(inside&&!wide?' squeeze':'')+grab+busy+'" data-ev="'+esc(e.evId||e.id)+'"'+
           (e.rmSpeaker?' data-spk="1"':'')+(e.rmTrip?' data-trip="1"':'')+tip+
-          ' style="--c:'+hue+';grid-column:'+a+' / '+(b+1)+'">'+(inside?'<span>'+tag+esc(t)+'</span>':'')+'</button>';
+          ' style="--c:'+hue+';grid-column:'+a+' / '+(b+1)+'">'+(inside?'<span>'+esc(t)+'</span>':'')+'</button>';
         /* The name beside a chip is a BUTTON, not a span (Hannita, 1 Dec:
            "if I click it on the phone, I want to be able to see the view of
            the name"). It is the half of a short entry that carries the name,
            and when the gap is narrow the name is clipped — so on a phone,
            where there is no hover to fall back on, tapping it has to open the
            card the same way tapping the chip does. */
-        const lab=(!inside&&gap>0)
-          ? '<button class="rm-lab" data-ev="'+esc(e.evId||e.id)+'" style="grid-column:'+(b+1)+' / '+next+'"'+tip+'>'+tag+esc(t)+'</button>'
+        /* What is left to say beside the bar: the holiday badge always (it
+           is a tag about the day, never its name), and the name only when the
+           bar could not hold it. */
+        const besides=(hol?tag:'')+(inside?'':esc(t));
+        const lab=(besides&&gap>0)
+          ? '<button class="rm-lab" data-ev="'+esc(e.evId||e.id)+'" style="--c:'+hue+';grid-column:'+(b+1)+' / '+next+'"'+tip+'>'+besides+'</button>'
           : '';
         return bar+lab;
       }).join('')+'</div>';
@@ -7436,9 +7463,23 @@ document.addEventListener('dblclick',e=>{
 });
 function cardEditPart(card){
   if(!(ME.role==='admin'&&!ME.preview))return null;
-  if(!CAL_RIGHTS.can_edit)return null;
   const parts=card.parts||[card];
-  return parts.find(x=>x.graphId&&(x.cal==='mosaic'||x.cal==='erwin')&&!x.private)||null;
+  const out=CAL_RIGHTS.can_edit
+    ? parts.find(x=>x.graphId&&(x.cal==='mosaic'||x.cal==='erwin')&&!x.private)
+    : null;
+  if(out)return out;
+  /* THE BOARD'S OWN ITEM, where there is no Outlook entry to edit (Hannita,
+     2 Dec, on Jesus 2027: "i still don't see the option to edit things" —
+     most of what people open IS a board item). It writes through
+     board_edit_field(), a function in the board's database that does exactly
+     what the board's own `edit` op does and MERGES, so a title saved here
+     leaves a status or owner already saved against that item alone. The same
+     shape as board_set_status(), which "Close it out" already uses, and for
+     the same reason: the board's save is read-replay-PATCH behind a version
+     guard, and a second copy of that protocol here is two things to keep in
+     step. */
+  const bp=parts.find(x=>String(x.id||'').startsWith('pm:')&&pmId(x));
+  return bp?Object.assign({},bp,{board:pmId(bp)}):null;
 }
 /* The title as Outlook HOLDS it, "?" and all, because that is what is being
    edited. The card shows rmT()'s cleaned-up version on the Roadmap, and
@@ -8252,12 +8293,26 @@ async function cardEditSave(field,btn){
   const box=document.getElementById('ceditIn'); if(!box)return;
   const card=cardOf(S.eventId)||EVENTS.find(x=>x.id===S.eventId);
   const part=card&&cardEditPart(card);
-  if(!part||!part.graphId)return;
+  if(!part||(!part.graphId&&!part.board))return;
   const val=box.value;
   const note=document.getElementById('ceditNote');
   btn.disabled=true; const was=btn.textContent; btn.textContent='Saving…';
   if(note){note.textContent='';note.style.color='';}
   try{
+    if(part.board){
+      /* THE BOARD'S FIELD NAMES, not the card's. The card calls it a
+         description; the board's own drawer writes `description`, and a key
+         the board does not read would be stored and silently ignored — which
+         looks exactly like a save. */
+      await pmRpc('board_edit_field',{p_item_id:part.board,
+        p_field:(field==='title'?'title':'description'),p_value:val});
+      const i2=EVENTS.findIndex(x=>x.id===part.id);
+      if(i2>=0)EVENTS[i2]=Object.assign({},EVENTS[i2],field==='title'?{title:val}:{desc:val});
+      S.cardEdit=null;
+      if(S.cardOpen){document.getElementById('cardBody').innerHTML=pageEvent();loadNotes();}
+      if(onCalPage())render();
+      return;
+    }
     const body={action:'update',id:part.graphId,cal:part.cal};
     if(field==='title')body.title=val; else body.notes=val;
     const r=await calInvoke(body);
@@ -8273,7 +8328,16 @@ async function cardEditSave(field,btn){
   }catch(err){
     btn.disabled=false; btn.textContent=was;
     const n2=document.getElementById('ceditNote');
-    if(n2){n2.textContent="Couldn't save — "+String(err.message||err).slice(0,300);n2.style.color='var(--red-d)';}
+    /* SAY WHAT IS ACTUALLY WRONG. PostgREST answers a missing function with
+       PGRST202 and a paragraph of its own; printing that at somebody who
+       typed a title tells them nothing they can act on. The board's editing
+       function is applied by hand, once, so until it is this is the one
+       failure worth naming. */
+    const raw=String(err&&err.message||err);
+    const msg=/PGRST202|Could not find the function/i.test(raw)
+      ? "Editing the planning board isn't switched on yet — board_edit_field() has to be applied to the board's database once."
+      : "Couldn't save — "+raw.slice(0,300);
+    if(n2){n2.textContent=msg;n2.style.color='var(--red-d)';}
   }
 }
 /* NOTES, KEPT AS A LOG (Hannita, 30 Nov). One key per event: Outlook's own id
