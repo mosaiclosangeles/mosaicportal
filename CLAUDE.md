@@ -746,3 +746,27 @@ thorough check than actually happened.
   A module-level set that a function both clears and reads cannot be
   re-entered; `RM_TRIP_OF` is filled where the bars are built and only read
   from the card.
+
+- **A copy's name does not always start the same way** (Hannita, 1 Dec: "I
+  still see tonight in both Irwin Calendar row and the Mosaic LA row...
+  consolidate that in the roadmap to only show in the Mosaic LA row"; and
+  "it should just be 1 El Salvador trip, because they're all saying the same
+  thing"). `rmTitleLink` anchored the shorter name to the FRONT of the longer
+  one, so "Team Night" never joined "Mosaic Team Night" — the word they share
+  is at the end. It now matches anywhere, with a HIGHER FLOOR off the front:
+  3 characters at the start (unchanged, so nothing that merged stops), 8
+  inside, because loosening the anchor without that is how "nyc" would reach
+  "Mosaic NYC Launch".
+  A third case has no shared name at all: "El Salvador — Erwin and Kim" and
+  "El Salvador with Compassion" share only an OPENING. Three things together
+  make that safe — the same start AND end, BOTH multi-day, and eight
+  characters of shared opening ending on a word boundary. The multi-day test
+  is the one that matters: without it "Arena Call Business Focus" and "Arena
+  Call Ministry Focus" share ten characters on one day and are two different
+  calls. The test asserts all three guards, not just the merges.
+- **Duplicate entries on ONE calendar are a DATA fix, not a code one.**
+  `mergeCards` deliberately leaves same-calendar duplicates alone, so three
+  Team Night entries and two El Salvador entries could never be merged by a
+  rule. Consolidated on the calendar 1 Dec: the extra Team Night and the
+  extra El Salvador row were deleted and their detail folded into the entry
+  that stayed, including that the El Salvador trip is with Compassion.

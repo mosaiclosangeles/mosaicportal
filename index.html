@@ -2755,7 +2755,44 @@ function rmTitleLink(list){
     if(RM_CITY.test(rawT(a))!==RM_CITY.test(rawT(b)))return;
     const [shortN,longN]=na.length<=nb.length?[na,nb]:[nb,na];
     if(shortN.length<3)return;
-    if(!new RegExp('^'+shortN.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(\\s|$)').test(longN))return;
+    /* 🐛 THE SHORTER NAME MAY SIT ANYWHERE IN THE LONGER ONE, not only at the
+       front. This was anchored with '^', so "Team Night" on the Mosaic
+       calendar and "Mosaic Team Night" on Erwin's drew two bars in two rows
+       for ONE evening — the prefix is "mosaic", and the name we share is at
+       the end. Whoever copies an event by hand puts their own word in front
+       of it as often as after, and the comment above has always said
+       "contains".
+       THE FLOOR IS HIGHER OFF THE FRONT, and that is the whole guard. A
+       prefix match keeps its old floor of 3, so nothing that merges today
+       stops merging. An interior match needs 8 characters — the number this
+       rule has always been documented as using — because loosening the
+       anchor without it is how "nyc" would reach "mosaic nyc launch" and
+       swallow a gathering into the wrong card. "team night" is 10. */
+    const esc1=shortN.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+    const atFront=new RegExp('^'+esc1+'(\\s|$)').test(longN);
+    const inside=shortN.length>=8&&new RegExp('(^|\\s)'+esc1+'(\\s|$)').test(longN);
+    /* ONE TRIP, TWO NAMES. Neither of these contains the other — "El Salvador
+       — Erwin and Kim" on the Mosaic calendar and "El Salvador with
+       Compassion" on Erwin's — so both tests above refuse, and the same five
+       days drew two bars in ERM Travel (Hannita, 1 Dec: "it should just be 1
+       El Salvador trip, because they're all saying the same thing").
+       What they share is the OPENING, and three things together make that
+       safe enough to act on:
+         - the same START and the same END, not merely the same day;
+         - BOTH multi-day. This is the guard that matters. Without it
+           "Arena Call Business Focus" and "Arena Call Ministry Focus" share
+           ten characters on one day and are two different calls;
+         - eight characters of shared opening, ending on a word boundary. */
+    const sameRun=(a.dateEnd||a.date)===(b.dateEnd||b.date)
+      && (a.dateEnd||a.date)!==a.date;
+    let opening=false;
+    if(sameRun&&!atFront&&!inside){
+      let i=0; while(i<na.length&&i<nb.length&&na[i]===nb[i])i++;
+      const head=na.slice(0,i).replace(/\s+\S*$/,'');   // back off to a whole word
+      opening=head.length>=8
+        && new RegExp('^'+head.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(\\s|$)').test(nb);
+    }
+    if(!atFront&&!inside&&!opening)return;
     pairs.push([a,b]);
   }));
   return pairs;

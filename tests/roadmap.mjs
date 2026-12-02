@@ -1554,6 +1554,43 @@ await step('hiding a trip hides the trip, not its nights',async()=>{
     S.range=qRange(2027,1);render();});
 });
 
+/* "Mosaic Team Night" on Erwin's calendar and "Team Night" on the Mosaic one
+   are ONE evening (Hannita, 1 Dec: "I still see tonight in both Irwin Calendar
+   row and the Mosaic LA row... consolidate that in the roadmap to only show in
+   the Mosaic LA row"). The cross-calendar rule was anchored to the FRONT of
+   the longer name, and the word they share is at the end. */
+await step('a shared name joins two copies, and short words still cannot',async()=>{
+  const r=await p.evaluate(()=>{
+    const mk=(id,cal,title,d,e)=>({id,cal,type:cal==='erwin'?'erwin':'other',
+      title,date:d,dateEnd:e||d,allDay:true,graphId:id});
+    const joins=(A,B)=>rmTitleLink([A,B]).length>0;
+    return {
+      // the ask: the shared name sits at the END of the longer one
+      teamNight:joins(mk('a','mosaic','Team Night?','2027-01-31'),
+                      mk('b','erwin','Mosaic Team Night','2027-01-31')),
+      // one trip, two names, neither containing the other
+      salvador:joins(mk('c','mosaic','El Salvador — Erwin and Kim','2027-02-22','2027-02-26'),
+                     mk('d','erwin','El Salvador with Compassion','2027-02-22','2027-02-26')),
+      // GUARD 1: a 3-letter name must not reach inside a longer one
+      nyc:joins(mk('e','mosaic','NYC?','2027-01-26'),
+                mk('f','erwin','Mosaic NYC Launch','2027-01-26')),
+      // GUARD 2: two different calls on ONE day are not one trip
+      arena:joins(mk('g','mosaic','Arena Call Business Focus','2027-01-05'),
+                  mk('h','erwin','Arena Call Ministry Focus','2027-01-05')),
+      // GUARD 3: a shared opening over DIFFERENT runs is two things
+      houses:joins(mk('i','mosaic','Mosaic Team Houses','2027-01-04','2027-01-30'),
+                   mk('j','erwin','Mosaic Team Retreat','2027-01-04','2027-01-12')),
+      // and the old behaviour, unchanged
+      prefix:joins(mk('k','mosaic','Only Spirit','2027-01-03'),
+                   mk('l','erwin','Only Spirit Tour','2027-01-03'))};});
+  if(!r.teamNight)throw new Error('"Team Night" did not join "Mosaic Team Night"');
+  if(!r.salvador)throw new Error('the two El Salvador entries did not join');
+  if(!r.prefix)throw new Error('the existing prefix rule stopped working');
+  if(r.nyc)throw new Error('a 3-letter name reached inside a longer one');
+  if(r.arena)throw new Error('two different Arena calls on one day were merged');
+  if(r.houses)throw new Error('a shared opening over different date runs was merged');
+});
+
 /* The rule that saves a real event from being read as somebody's hotel. */
 await step('a trip never swallows a shared event or another trip',async()=>{
   const r=await p.evaluate(()=>{
