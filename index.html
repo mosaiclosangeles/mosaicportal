@@ -1380,9 +1380,13 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
    onto 3 Feb wrote 2 Feb. One width, set here, and nothing can drift.
    It is a px width rather than max-content so browser zoom scales it with the
    text inside it, which is what stopped "Q1 2027" clipping in the first place. */
-.rm-frz{position:sticky;left:0;z-index:5;flex:0 0 190px;width:190px;
+/* ONE NUMBER FOR THE FROZEN COLUMN'S WIDTH. Three different cells use it and
+   the month label sticks just past it, so it lives in --frz rather than being
+   written out four times and drifting. */
+.rm-wrap{--frz:190px}
+@media (max-width:860px){.rm-wrap{--frz:120px}}
+.rm-frz{position:sticky;left:0;z-index:5;flex:0 0 var(--frz);width:var(--frz);
   box-sizing:border-box;background:var(--surface)}
-@media (max-width:860px){.rm-frz{flex-basis:120px;width:120px}}
 /* Above .rm-frz (5) and above anything in the date panes beside it: the
    corner is the one cell that has to cover BOTH directions of scroll. */
 .rm-corner{position:sticky;left:0;top:0;z-index:7;background:#202020;color:#fff;font-weight:700;
@@ -1408,8 +1412,24 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
 /* NOT overflow:hidden on the cell: an overflow container is a scroll container,
    and a sticky child of one sticks to IT rather than to the page's scroller —
    so the label never moved. The clipping lives on the span instead. */
-.rm-mcell>span{position:sticky;left:0;display:inline-block;max-width:100%;
+/* 🐛 AND IT STICKS BESIDE THE FROZEN COLUMN, NOT UNDER IT. `left:0` is the
+   left edge of the SCROLLER, and the first 190px of that scroller is the
+   frozen column sitting on top at z-index 7 — so scrolling into mid-January
+   slid "JANUARY 2027" leftwards until it disappeared behind the black "2027"
+   corner, which is the one place it cannot be read. The offset has to be the
+   frozen column's own width, kept in --frz so the cell and the column cannot
+   drift apart, and the narrow-screen value overrides both together. */
+.rm-mcell>span{position:sticky;left:var(--frz);display:inline-block;max-width:100%;
   overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
+/* The nights inside a trip. Each is a button, because the grouping must not
+   be one-way: a part opens its own card the way it would from the Calendar. */
+.tripbox{display:block}
+.triplist{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
+.tripitem{display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;
+  background:none;border:0;padding:5px 6px;border-radius:6px;cursor:pointer;font:inherit;color:inherit}
+.tripitem:hover{background:var(--fill)}
+.tripitem .w{flex:0 0 108px;color:var(--text2);font-size:12px;white-space:nowrap}
+.tripitem .n{font-size:13px}
 .rm-corner-top{background:#202020}
 /* FULL SCREEN: the roadmap takes the window, and everything around it stands
    down. The grid's own max-height is relative to the viewport, so it grows
@@ -3832,8 +3852,95 @@ function rmCards(){
   // the speakers are worked out first, because doing so decides which records
   // they absorb — those drop out of their own rows rather than drawing twice
   const spk=rmSpeakerCards(base);
-  return base.filter(c=>!RM_FOLDED.has(c.id)).concat(spk);
+  const kept=base.filter(c=>!RM_FOLDED.has(c.id));
+  // a trip is one bar with its own days inside it, so it is worked out last,
+  // on what is actually left to draw
+  const trips=rmTripCards(kept);
+  return kept.filter(c=>!RM_TRIPPED.has(c.id)).concat(spk,trips);
 }
+/* A TRIP IS ONE BAR, NOT TEN (Hannita, 1 Dec: "everything is just in one line,
+   like South Carolina or year-end trip to South Carolina, and then in that is
+   like all the calendar details. But it should just be like one item that goes
+   through all the days"). ERM Travel was a scatter of chips — a hotel, two
+   dinners, a flight, an event — none of which is the thing anybody is looking
+   for, which is "he is in South Carolina that week".
+
+   THE RULE IS CONTAINMENT, NOT ADJACENCY, and that is the whole design.
+   Clustering by "these dates touch" would have merged the South Carolina trip
+   into the Arizona one the moment they sat a day apart, and a roadmap that
+   invents a two-week trip out of two real ones is worse than the scatter.
+   So a trip must be ANCHORED by a real multi-day entry, and only the entries
+   whose dates fall INSIDE that entry's span join it. Nothing else moves.
+
+   NOTHING IS LOST, which is the rule this file states twice. Every part is
+   carried on the card under "On this trip", with its own dates, and a trip
+   that absorbed nothing is left exactly as it was rather than being relabelled.
+   It is also NOT DRAGGABLE: a trip is several separate Outlook events, so
+   moving the bar would move one of them and silently strand the rest — the
+   same reason a card that cannot be moved whole is not draggable either.
+
+   ERM TRAVEL ONLY. Mosaic LA's week is not a trip, and a rule that grouped
+   every row would turn 21 Days of Prayer into an umbrella over every Sunday
+   inside it. */
+const RM_TRIPPED=new Set();
+const RM_TRIP_ROWS=new Set(['erm']);
+const rmDays=c=>Math.round((D(c.dateEnd||c.date)-D(c.date))/86400000)+1;
+function rmTripCards(cards){
+  RM_TRIPPED.clear(); RM_TRIP_OF.clear();
+  const out=[];
+  /* 🐛 A HIDDEN ENTRY TAKES PART IN NOTHING. roadmapBody applies the hidden
+     list AFTER the bars are built, so a trip that had already swallowed its
+     nights took them off the roadmap with it — hiding ONE name removed three
+     entries, with no count and no trace, which is the "a row that quietly
+     disappears reads as this is everything" failure this file is warned
+     about three times over. Leaving hidden entries out of the grouping
+     entirely means hiding the trip hides exactly the trip, and its nights
+     draw as themselves. */
+  const here=cards.filter(c=>RM_TRIP_ROWS.has(rmRow(c))&&!rmIsHidden(c));
+  // longest first, so the trip wins the entries rather than a night inside it
+  const anchors=here.filter(c=>rmDays(c)>=2).sort((a,b)=>rmDays(b)-rmDays(a));
+  anchors.forEach(a=>{
+    if(RM_TRIPPED.has(a.id))return;          // already inside a longer trip
+    const s=D(a.date), e=D(a.dateEnd||a.date);
+    /* 🐛 CONTAINMENT ALONE IS STILL TOO GREEDY. A long ERM entry swallowed a
+       real NYC gathering that merely happened to fall inside it — the trip
+       ate an event that was nothing to do with travel, which is the same
+       disappearing-row failure as the speaker fold. Three more tests, each
+       for a reason:
+       - ONE DAY ONLY. A hotel, a dinner, a flight is a day. Another
+         multi-day entry is its own thing, not a detail of this one.
+       - THE SAME CALENDAR as the anchor. A trip's parts are kept where the
+         trip is kept.
+       - NOT A CARD THAT MERGED ACROSS CALENDARS. Two calendars carrying one
+         entry means somebody put it on both on purpose — that is a shared
+         event, never a night inside somebody's trip. This is what the NYC
+         gathering was, and it is the test that saves it. */
+    const inside=here.filter(o=>o.id!==a.id&&!RM_TRIPPED.has(o.id)
+      &&D(o.date)>=s&&D(o.dateEnd||o.date)<=e
+      &&rmDays(o)===1
+      &&(o.cal||'')===(a.cal||'')
+      &&(o.parts||[o]).length===1);
+    if(!inside.length)return;                // nothing to gather: leave it be
+    inside.forEach(o=>RM_TRIPPED.add(o.id));
+    RM_TRIPPED.add(a.id);
+    const trip=[a].concat(inside).sort((x,y)=>D(x.date)-D(y.date));
+    RM_TRIP_OF.set(a.id,trip);
+    out.push({id:'trip:'+a.id, evId:a.id, rmTrip:true,
+      title:rmT(a), date:a.date, dateEnd:a.dateEnd||a.date,
+      type:a.type, cal:a.cal, campus:a.campus,
+      trip, parts:null});
+  });
+  return out;
+}
+/* 🐛 WHAT A TRIP GATHERED IS REMEMBERED, NOT RECOMPUTED. The first version
+   asked rmCards() again — which CLEARS RM_FOLDED and RM_TRIPPED at the top of
+   every call. The card is drawn inside render(), so opening a card re-entered
+   rmCards() while roadmapBody was still reading those very sets, and cards
+   vanished from rows that had nothing to do with trips. A module-level set
+   that a function both clears and reads cannot be re-entered; the map is
+   filled once, where the bars are built, and read here. */
+const RM_TRIP_OF=new Map();
+function tripFor(id){ return RM_TRIP_OF.get(id)||null; }
 /* LA SPEAKERS WAS EMPTY (Hannita, 1 Dec: "Speakers are not showing"), and the
    reason is that nothing on calendar@mosaic.org is NAMED after a speaker —
    rmRow only ever matched a title with the word "speaker" in it, which is
@@ -4213,6 +4320,10 @@ function rmCanDrag(e){
      the bar is not draggable, and because this is the one rule both the
      cursor and the drag ask, it cannot look draggable either. */
   if(e.rmSpeaker)return false;
+  /* A trip is several separate Outlook events gathered into one bar, so a
+     drag could only ever move the anchor and would strand the nights inside
+     it on the old dates. Same rule as a card that cannot be moved whole. */
+  if(e.rmTrip)return false;
   return (e.parts||[e]).some(x=>x.graphId&&!x.recurring&&!x.private);
 }
 /* The copies this cannot write: the planning board's own entry, a private one
@@ -4227,7 +4338,15 @@ function rmDragStart(ev,btn){
      speaker bar carries its gathering's id so clicking it opens that card.
      Without this the lookup resolved to the gathering and dragging a
      speaker's name moved the Sunday Gathering under it. */
-  if(btn.dataset.spk)return;
+  /* 🐛 AND THE SAME FOR A TRIP, FOR A SHARPER REASON. The trip bar's data-ev
+     is the ANCHOR's id, and rmCards() has just removed the anchor into the
+     trip — so `find(x=>x.id===id)` missed and fell through to the raw EVENTS
+     row, on which rmCanDrag happily returns true. The rmTrip guard in
+     rmCanDrag was never consulted, and a sideways drag wrote a new date to
+     the anchor in Outlook and left the hotel and the dinners on the old
+     ones. A guard that the lookup can walk around is not a guard; the BAR
+     has to say what it is, the way the speaker bar does. */
+  if(btn.dataset.spk||btn.dataset.trip)return;
   const id=btn.dataset.ev;
   const e=rmCards().find(x=>x.id===id)||EVENTS.find(x=>x.id===id);
   if(!rmCanDrag(e))return;
@@ -4520,7 +4639,7 @@ function rmRangeGrid(from,to,cards,opts){
            bar that says nothing at all. */
         const inside=wide||gap<=0;
         const bar='<button class="rm-ev'+(wide?'':' chip')+(inside&&!wide?' squeeze':'')+grab+busy+'" data-ev="'+esc(e.evId||e.id)+'"'+
-          (e.rmSpeaker?' data-spk="1"':'')+tip+
+          (e.rmSpeaker?' data-spk="1"':'')+(e.rmTrip?' data-trip="1"':'')+tip+
           ' style="--c:'+hue+';grid-column:'+a+' / '+(b+1)+'">'+(inside?'<span>'+tag+esc(t)+'</span>':'')+'</button>';
         /* The name beside a chip is a BUTTON, not a span (Hannita, 1 Dec:
            "if I click it on the phone, I want to be able to see the view of
@@ -6860,6 +6979,40 @@ function pendingBox(card){
    is on, by name; for the strategic group a + offers the ones it is not on —
    the Mosaic Calendar or Erwin's, either way round. Adding makes a copy; nobody
    is emailed. Approving a proposed date (the box above) updates every copy. */
+/* WHAT THE TRIP GATHERED. The roadmap draws a trip as one bar, so the nights,
+   dinners and flights inside it are off the chart — and a detail that is
+   neither on the bar nor on the card is a detail that has been deleted as far
+   as anybody reading can tell. Each part keeps its own dates and opens its own
+   card, so nothing about the grouping is one-way. */
+function tripBox(e){
+  /* ON THE ROADMAP ONLY. The grouping is a Roadmap idea, and RM_TRIP_OF is
+     filled where the Roadmap's bars are built — so on Month or List it would
+     be answering from whatever the Roadmap last drew, which is stale the
+     moment anything changes. The Calendar shows each entry as itself. */
+  if(S.view!=='roadmap')return '';
+  const parts=e&&tripFor(e.id);
+  if(!parts||parts.length<2)return '';
+  const row=p=>{
+    /* 🐛 fmtRange TAKES THE STRINGS, NOT DATES. It calls D() on what it is
+       given, and D() is `s.split('-')` — so passing Date objects threw
+       `s.split is not a function` on the FIRST row of every trip (the anchor
+       is multi-day by construction, so this branch always ran). pageEvent()
+       threw before the dialog was written, so clicking a trip bar did
+       nothing at all and the nights were off the chart with nowhere to read
+       them — the feature's whole promise, dead on arrival. The tests read
+       the trip off the data and never rendered this box, which is exactly
+       how it shipped. */
+    const s=p.date, en=p.dateEnd||p.date;
+    const when=s===en?fmt(D(s)):fmtRange(s,en);
+    return '<li><button class="tripitem" data-ev="'+esc(p.id)+'">'+
+      '<span class="w">'+esc(when)+'</span>'+
+      '<span class="n">'+esc(rmT(p)||'(no title)')+'</span></button></li>';
+  };
+  return '<div class="liveson tripbox"><span class="lo-k">On this trip</span>'+
+    '<ul class="triplist">'+parts.map(row).join('')+'</ul>'+
+    '<div class="nf-note">Grouped on the Roadmap because these fall inside '+
+      esc(rmT(e)||'this trip')+'. Each is its own entry on the calendar.</div></div>';
+}
 function livesOnBox(card){
   const parts=card.parts||[card];
   const names=calendarsOf(card).split(' · ').filter(Boolean);
@@ -6979,7 +7132,7 @@ function pageEvent(){
       // The detail line often already names the campus — a booking's does —
       // and "Los Angeles · 8:00 AM · Los Angeles" reads like a mistake.
       (facts.campus&&placeOf(e.detail).indexOf(facts.campus)<0?' · '+esc(facts.campus):'')+'</div>'+
-    pendingBox(card)+livesOnBox(card)+
+    pendingBox(card)+tripBox(e)+livesOnBox(card)+
     '<div class="ecard"><div>';
 
   if(e.desc||e.type==='event')
