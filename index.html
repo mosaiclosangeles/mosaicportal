@@ -7108,6 +7108,13 @@ async function submitNewEvent(){
   errEl.textContent='';
   if(!title){errEl.textContent='Please enter a title.';return;}
   if(!date){errEl.textContent='Please pick a date.';return;}
+  const dateEnd=document.getElementById('neDateEnd').value||null;
+  if(dateEnd&&dateEnd<date){errEl.textContent='End date must be on or after start date.';return;}
+  let ownerName=ME&&ME.name?ME.name:null;
+  try{
+    const rows=await pmGet('board_owners?select=owner_name&email=eq.'+encodeURIComponent((ME.email||'').toLowerCase()));
+    if(rows&&rows[0]&&rows[0].owner_name)ownerName=rows[0].owner_name;
+  }catch(_){}
   btn.disabled=true;btn.textContent='Saving…';
   const item={
     id:neId(),
@@ -7116,10 +7123,10 @@ async function submitNewEvent(){
     scope:document.getElementById('neLevel').value,
     campus:document.getElementById('neCampus').value.trim()||null,
     date,
-    dateEnd:document.getElementById('neDateEnd').value||null,
+    dateEnd,
     status:'Not started',
     description:document.getElementById('neDesc').value.trim()||null,
-    owners:ME&&ME.name?[ME.name]:[],
+    owners:ownerName?[ownerName]:[],
     review:false
   };
   // Read current planning board state, apply create mutation, write back
