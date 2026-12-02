@@ -4105,6 +4105,14 @@ async function setRoadmapHidden(e,on){
 const rmSaving=e=>(e?(e.parts||[e]):[]).some(x=>RM_SAVING.has(x.id));
 function rmCanDrag(e){
   if(!CAL_RIGHTS.can_edit||!e||rmSaving(e))return false;
+  /* 🐛 A SPEAKER BAR IS NOT ITS GATHERING. An LA Speakers entry is DERIVED
+     from the board's `speaker` field, and it carries the gathering's parts,
+     so every test below passed and the bar was draggable — dragging "Eric
+     Johnson" would have moved the Sunday Gathering itself. Where a speaker is
+     set is the board's question (set it there and the name moves here), so
+     the bar is not draggable, and because this is the one rule both the
+     cursor and the drag ask, it cannot look draggable either. */
+  if(e.rmSpeaker)return false;
   return (e.parts||[e]).some(x=>x.graphId&&!x.recurring&&!x.private);
 }
 /* The copies this cannot write: the planning board's own entry, a private one
@@ -4115,7 +4123,13 @@ function rmDragStart(ev,btn){
      is what the bar draws — looking the id up in EVENTS returns only the lead
      copy, with no `parts`, so a drag wrote one of an event's two copies and
      left the other behind. */
-  const id=btn.dataset.ev, e=rmCards().find(x=>x.id===id)||EVENTS.find(x=>x.id===id);
+  /* 🐛 THE BAR SAYS WHETHER IT IS A DERIVED ONE, because data-ev cannot: a
+     speaker bar carries its gathering's id so clicking it opens that card.
+     Without this the lookup resolved to the gathering and dragging a
+     speaker's name moved the Sunday Gathering under it. */
+  if(btn.dataset.spk)return;
+  const id=btn.dataset.ev;
+  const e=rmCards().find(x=>x.id===id)||EVENTS.find(x=>x.id===id);
   if(!rmCanDrag(e))return;
   const r=btn.getBoundingClientRect(), edge=Math.min(14,r.width/3);
   RMDRAG.on=e; RMDRAG.btn=btn; RMDRAG.x0=ev.clientX; RMDRAG.moved=false; RMDRAG.shift=0;
@@ -4379,7 +4393,16 @@ function rmRangeGrid(from,to,cards,opts){
         const tip=esc(t)+(hol?' — US holiday':'')+
           (busy?'\nSaving…':grab?'\nDrag to move · drag an end to change its length':'');
         const tag=(hol?'<b class="rm-tag hol">US HOLIDAY</b>':'');
-        const bar='<button class="rm-ev'+(wide?'':' chip')+grab+busy+'" data-ev="'+esc(e.evId||e.id)+'" aria-label="'+tip+'"'+
+        /* 🐛 data-ev CANNOT SAY WHICH BAR THIS IS. A speaker bar carries the
+           GATHERING's id so that clicking it opens that gathering's card —
+           which means the gathering's own bar and the speaker bar read off it
+           carry the SAME data-ev, and nothing downstream could tell them
+           apart. Dragging "Dana Ruiz" therefore resolved to the Sunday
+           Gathering and moved it. (Folding does not save us: it only fires
+           when the person's name is in the title, which it usually is not.)
+           data-spk marks the derived one, so the drag can refuse it. */
+        const bar='<button class="rm-ev'+(wide?'':' chip')+grab+busy+'" data-ev="'+esc(e.evId||e.id)+'"'+
+          (e.rmSpeaker?' data-spk="1"':'')+' aria-label="'+tip+'"'+
           ' style="--c:'+hue+';grid-column:'+a+' / '+(b+1)+'">'+(wide?'<span>'+tag+esc(t)+'</span>':'')+'</button>';
         /* The name beside a chip is a BUTTON, not a span (Hannita, 1 Dec:
            "if I click it on the phone, I want to be able to see the view of

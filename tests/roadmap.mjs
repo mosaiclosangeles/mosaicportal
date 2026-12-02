@@ -1068,6 +1068,45 @@ await step('a speaker is one entry, not one per record',async()=>{
   await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>e.id!=='cal:ej');render();});
 });
 
+/* 🐛 The other half of folding: a speaker bar carries the GATHERING's id in
+   data-ev, and the gathering is folded out of rmCards(), so the drag's lookup
+   missed and fell through to EVENTS.find — a lead copy with no `parts`.
+   Dragging "Dana Ruiz" would have moved the Sunday Gathering, and moved only
+   one of its two calendar copies while reporting a clean save. A speaker is
+   the board's field; it is not draggable here at all. */
+await step('a speaker entry cannot be dragged, and does not look like it can',async()=>{
+  const r=await p.evaluate(()=>{
+    CAL_RIGHTS.can_edit=true;
+    EVENTS.push({id:'cal:dr1',graphId:'dr1',cal:'mosaic',type:'cal',title:'Sunday Gathering',
+      date:'2027-01-24',dateEnd:'2027-01-24',allDay:true,desc:'Speaker: Dana Ruiz.'});
+    EVENTS.push({id:'cal:dr2',graphId:'dr2',cal:'erwin',type:'cal',title:'Sunday Gathering',
+      date:'2027-01-24',dateEnd:'2027-01-24',allDay:true});
+    render();
+    const cards=rmCards();
+    const spk=cards.find(c=>c.rmSpeaker&&/Dana Ruiz/i.test(c.title||''));
+    if(!spk)return {err:'no speaker entry was built'};
+    // the bar on screen, and what a drag started on it would resolve to
+    const bar=[...document.querySelectorAll('.rm-ev')]
+      .find(b=>b.dataset.ev===(spk.evId||spk.id));
+    // the speaker bar and the gathering's own bar share a data-ev, so the
+    // bar itself has to say which it is, or the drag cannot tell them apart
+    const spkBar=[...document.querySelectorAll('.rm-ev[data-spk]')]
+      .find(b=>/Dana Ruiz/i.test(b.getAttribute('aria-label')||''));
+    RMDRAG.on=null;
+    if(spkBar)rmDragStart({clientX:0,clientY:0,preventDefault(){},pointerId:1},spkBar);
+    return {canDrag:rmCanDrag(spk),
+      marked:!!spkBar,
+      startedADrag:!!RMDRAG.on,
+      sharesId:!!(bar&&spkBar&&bar!==spkBar&&bar.dataset.ev===spkBar.dataset.ev),
+      barGrabs:spkBar?spkBar.classList.contains('can-drag'):null};});
+  if(r.err)throw new Error(r.err);
+  if(!r.marked)throw new Error('the speaker bar is not marked, so nothing can tell it from its gathering');
+  if(r.canDrag)throw new Error('the speaker entry is draggable — dragging it would move the gathering');
+  if(r.startedADrag)throw new Error('a drag began on the speaker bar; it would have moved the gathering');
+  if(r.barGrabs)throw new Error('the bar still shows a drag cursor it will not honour');
+  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>!/^cal:dr/.test(e.id));render();});
+});
+
 console.log('--- nothing says pending, but the filter still works ---');
 // Hannita, 1 Dec: "we don't need anything to say pending because everything is
 // pending". The MARKS go; the Calendar's own Everything / Still pending /
