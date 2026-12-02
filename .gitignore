@@ -1,0 +1,8 @@
+# Built by the test harness from index.html — see tests/README.md
+tests/portal.html
+# Screenshots drive-portal.mjs writes on each run
+tests/*.png
+/portal-calendar.png
+/portal-facilities.png
+# Python bytecode from scripts/
+__pycache__/

@@ -18,6 +18,16 @@ the **Goals and Facilities sub-menus**, which are hand-written lists in
 `GOALS_NAV` and `FAC_NAV` — a page added inside either app has to be added
 there too, or it will not appear in the portal.
 
+**The Metrics sub-menu is a hand-written copy of Metrics' own tabs**, in
+`METRICS_NAV`, and `metricsNavItems()` filters it by `METRICS_ROLE_TABS` — a
+deliberate duplicate of `ROLE_TABS` in mosaic-metrics. Two things follow: a tab
+added inside Metrics has to be added here too or it will not appear in the
+portal, and a tab a role cannot see must not be offered here either. Metrics
+bounces a role to Overview rather than erroring, which is worse than an error —
+the tab reads as clicked and quietly is not the page that was asked for. The
+same is true of the view the frame is sent: `pageEmbed('numbers')` falls back
+to Overview rather than asking for a view the rail does not offer.
+
 **Adding a section takes four edits, not one.** Facilities shipped broken
 because only three were made: the rail entry, the sub-menu and the embed URL
 were there, and the router was not, so clicking Facilities fell through the
@@ -49,12 +59,563 @@ spends a token the first already spent, gets a 400 and drops its session —
 which is precisely how Facilities came to show a password box inside a portal
 the person had just signed into. The portal is the only client that refreshes.
 
-**Facility bookings are a fifth calendar source.** `loadFacilities()` reads
+**The calendar has three sources, and they are not the item types.**
+`SOURCES` (Mosaic Calendar / Staff / Facilities) is a filter chip over one or
+more item types — Staff covers both `other` and `away`, and `comms` maps to no
+source at all, so it never draws. Filter through `shown(e)`, never through
+`S.filters.has(e.type)`, or the rows Loyda asked to be folded together come
+apart again. `tests/drive-portal.mjs` asserts the three by name.
+
+**A comm belongs to an event by its own reference, and only otherwise by
+subject.** `comm_events.board_item_id` now exists — the comms app sets it when
+a message is started from a planning card — and `commLink()` prefers it: set,
+it is the whole answer, with no window and no word matching, and the comm
+belongs to that item and no other. That is the upstream fix the paragraph below
+was waiting for; it arrived on 10 Sep and this note was stale for a day, which
+is its own lesson about keeping the record with the code.
+
+**A message can now be linked to several events** (5 Nov): `board_item_ids`
+(text[]) holds every one and `board_item_id` only the first, so the portal reads
+the array and a comm shows under each event in it — reading `board_item_id`
+would hide it from all but the first. An empty array is "nobody has said", as
+null was, and falls through to the inference below.
+
+The inference still runs, and still matters, because nothing was backfilled:
+every message written before the column existed carries null, and guessing
+which of those 242 rows belonged to which event would have attached the wrong
+email to an event and read as fact.
+
+**How that inference works, for the rows with no reference.** `commRelated()`
+asks whether every distinctive word in the *comm's* name appears in the event's
+(`subjectWords()` strips the channel and timing words — email, text, promo,
+weekday names — and stems plurals), and `commWindow()` limits it to the item's
+own Kick-Off→Debrief runway from the mirror, or ±21 days without one. It reads
+one way on purpose: a comm is named more narrowly than the event it serves, so
+"Bible Studies" reaches "Regional Bible Studies" but "ERM Text" reaches neither
+Team Huddle nor Men's Camp. Same-day was the first rule and it hung two ERM
+sends off a staff birthday; exact title was the second and matched almost
+nothing. As `board_item_id` gets filled in, this matters less and less — but it
+must keep working, because it is the only thing that speaks for every message
+already written.
+
+**The calendar has two views, and an entry opens a card over them.** Month is
+where it opens; List is the same month read down the page. Both draw from
+`evOn()`, so a day cannot show one thing in the grid and another in the list.
+Clicking an entry calls `openCard()` — a centred dialog over whatever you were
+reading, closed by its ×, the scrim or Escape. It is deliberately **not** a
+section: `pageEvent()` renders into the overlay, there is no URL for it and no
+history entry, because the page behind it has not changed. The old full-page
+`event` section (and its Back button) is gone; so is the week grid, which
+Loyda's review called "really off", and which was a second grid to keep in
+step with the first.
+
+**Home's cards are numbers you can open.** A card with a list carries
+`data-cardlist`; clicking it calls `openList()`, which draws the items behind
+the number in the SAME dialog `openCard()` uses, so picking a row swaps the
+contents for the full record rather than stacking a second thing over the
+first — and the record carries a way back to the list it came from. What each
+card counts is read at click time by `cardListOf()`, never stored, so the list
+and the number printed above it cannot disagree; the test asserts they match.
+That is also why `CLOSEOUT` is the items and not a tally. Click, not hover: a
+hover panel is unreachable on a phone, which is where these get read.
+
+**A card is a `<button>`, and a button centres its own contents.** So the
+shorter a card's text, the further down the card its title sat — four cards in
+a row starting at four different heights. `text-align:left` fixed the
+horizontal half of that years ago and left the vertical half in place, which is
+why it read as a mystery rather than a rule. `.card` is a flex column from
+`flex-start` now, and `.card .k` reserves two lines (`min-height:2.9em`, two
+lines at the body's 1.45) so a title that wraps does not push its number below
+the others'. `tests/drive-portal.mjs` asserts all four share one title top and
+one number top.
+
+**"Waiting on you" is yours; a campus's missing numbers are the campus's.**
+It once counted every flagged item on the board for everyone, so the number read
+the same for all of us. `waitingOnMe()` counts what the signed-in person OWNS and
+what is still outstanding on it: a Sunday inside six weeks with no speaker, an
+item flagged for review, and a Sunday whose attendance was never entered.
+`closeOutList()` is the other half — a campus pastor sees their campus's pending
+numbers even where somebody else owns the item, because Alisah does not own the
+Bible studies and Andres does, so it is waiting on *him* while the numbers are
+still missing at *her* campus. The same Sunday therefore reads one way to its
+owner and the other to the campus, and never both to one person. Those rows carry
+`noClose`: closing one out would mark the board Complete with the attendance it
+is waiting for still missing.
+
+**An admin is looking at Mosaic, not at their own plate.** `seesAll()` —
+`role==='admin'` and not previewing another role — makes Home count the whole
+board, because the person who builds these apps owns nothing on one and owner
+scoping answered her Home with three empty cards. The titles change with the
+scope: "On Mosaic's plate this week" and "Waiting on someone", never "Waiting on
+you" over thirty items that are Andres's. Previewing a role turns it off, which
+is the whole point of previewing.
+
+**Who may close something out: an admin, or the item's owner.** `canCloseOut()`
+is the one rule, asked by both the card and the inline button in the list, and a
+card that cannot offer it says who owns the item instead of leaving a gap. It is
+the UI honouring the rule, **not a boundary** — `board_set_status()` is granted
+to `anon` because the planning board itself has no sign-in, so anyone who can
+reach the board can still change a status there. Say that rather than implying
+the button is a lock.
+
+**Who you are on the board comes from `board_owners.email`**, the mapping the
+Monday digest is keyed on, so Home and the digest cannot disagree about whose
+work this is. First-name matching is not merely loose, it is wrong — "Aaron" and
+"Aaron Weits" are one person and "ACM" is another — and survives only as the
+fallback for somebody not mapped yet. Anyone it gets wrong is fixed by mapping
+them, not by guessing harder.
+
+**An absence may only be claimed from a read that succeeded.** `METRICS_LOADED`
+gates every attendance check; an empty `METRICS_DATES` from a failed fetch would
+accuse every owner on the board of missing a week they filed on time. The same
+reason the test stub now answers the `campuses` table: it returned `[]`, so
+`campusIdOf()` answered null for everything and every campus-keyed assertion
+passed by not running.
+
+**Facilities work is on "Waiting on you" too.** Hannita, 2 Oct: the repairs
+somebody is overseeing and the rentals coming up belong on Home with everything
+else. `loadFacWork()` reads open requests from `v_fac_requests` and their
+`fac_repairs` rows with the person's own session, and `facWorkRows()` turns them
+into three kinds: a **repair** you reported (`requested_by`/`requested_for` is
+your id — not a board name, so it reaches somebody who owns nothing on the
+board) with its next step in the bot's words; a room request **waiting on a
+decision**; and an outside **rental** inside six weeks with checklist steps
+open. The last two, and a repair quote nobody has answered, go to whoever
+`can('facilities','approve')`. A failed read leaves `FAC_WORK` null and adds
+nothing. These rows carry `go`/`item` rather than `evId`: a repair often has no
+date and no portal card, so the row opens the request itself in Facilities via
+`?request=<id>` — which "Open in Facilities" on an event card now sends too.
+
+**Location and time are not checked, and that is deliberate.** The board's drawer
+holds title, dates, time, speaker and description — there is no location field at
+all, and the mirror's `location` column is filled for 3 items of 261. Time exists
+but the board labels it optional and 87 of 87 upcoming items leave it blank.
+Either check would flag the whole board and teach everyone to ignore the card.
+
+**Worth a look is the Monday digest's own ranking, not a second opinion.**
+`priorities_for()` in the board's database is what the Slack digest is built
+from — it decides the sections, the order and the reason on every row — so the
+portal calls the same function rather than working out its own version. Home
+and the Monday post disagreeing about what needs attention is exactly how the
+competing digest template happened on 13 Aug. The prose stays in the Slack
+digest; what crosses over is the ranking, the section and the board's own
+`why`. It is keyed on a Slack id, so the signed-in person is resolved through
+`board_owners.email`; anybody not mapped there falls back to the flagged list,
+which is what everyone had before.
+
+**A merged card's board id lives on the board's part, not on the lead.** A card
+leads with whichever part ranks first — for Men's Camp that is the shared
+calendar's copy — so reading `pmId()` off the lead sent Planning an empty id
+and opened it on its front page. `boardPart()` finds the `pm:` part; use it
+anywhere the board's own id is needed.
+
+**A home campus is a preference; `campus_id` is a permission.** Metrics scopes
+what a person may SEE by `profiles.campus_id`, which is an admin's to set, so
+the campus somebody picks for themselves had to be its own column
+(`home_campus_id`) — otherwise setting your own default would re-scope your own
+access. It only ever fills a form in. RLS could not restrict which columns a
+self-update touches, so `profiles_self_update` is paired with a trigger that
+puts role, campus, access and archived-state back for anyone but an admin; the
+trigger skips writes with no `auth.uid()`, so the service role and the edge
+functions still work.
+
+**A location that is a link is "Online", and a link is followable.** Outlook
+keeps the meeting URL in the location field, so an Arena call arrived with a
+70-character Zoom address standing where the room should be — in the card's
+subtitle, in the list, and a third time under Where, none of them clickable.
+`placeOf()` answers where it is (a hybrid location keeps its room and gains
+"· Online"), `meetLink()` answers how to get in, and `linkify()` — escape
+first, then anchor — makes any address left in the text followable. The URL is
+never dropped from the data, only from the place: a card that quietly lost the
+only way into the meeting would be worse than an ugly one. Hannita, 10 Sep.
+
+**A web address does not always carry its scheme.** The staff Zoom is booked in
+Outlook as `www.mosaic.org/teammeeting`, and `URL_RX` only matched `https?://`,
+so it was neither linkified nor read as Online — it sat in the card as plain
+grey text three times over. The pattern now also takes `www.` and **nothing
+looser on purpose**: a bare `something.org` branch would catch the domain half
+of every email address. Two consequences worth knowing. `hrefOf()` exists
+because a scheme-less `href` is a RELATIVE link — `href="www.mosaic.org/x"`
+resolves to `portal.mosaic.org/www.mosaic.org/x` — so anywhere a link is built
+by hand (the Join button does) it has to go through it, not just `linkify()`.
+And `meetLink()` falls back to a lone URL whose host is not a known vendor,
+because Mosaic's own redirect will never be on an allowlist and `placeOf()` has
+already hidden the address behind "Online" — except a link to one of our own
+apps, which `ourApp()` reads off `SECTIONS`: a facilities request URL is a
+record of the booking, not a door into a meeting.
+
+**An embedded app can ask the portal to move, and the ask has two halves.**
+`mosaic-can-navigate` is answered with `mosaic-navigate-ok` at load time, and
+`mosaic-navigate` moves the section and replies `mosaic-navigated`. Both
+matter: a frame cannot tell whether the portal listens, and finding out by
+trying is worse than it sounds — the answer arrives after the click, and a
+`window.open` from a frame with no user gesture behind it is silently blocked,
+so the facilities card renders a button or a plain link depending on the reply.
+`NAV_ALLOWED` lists the sections that may be arrived at this way and the fields
+each may carry; **Planning belongs in it** — it is the section the facilities
+event card actually asks for, and leaving it out sends that click to a new tab,
+which is the thing Hannita asked to be rid of. A bare move (no page, no params)
+books no form: defaulting it to `page=new` landed people on the board's
+new-item form when all they clicked was the name of the app they were reading.
+
+**The portal answers for the apps a frame cannot read.** A planning card shows
+what is booked and what was counted for its event, in its Connected panel. The
+board cannot read either: both live in the Mosaic Metrics project behind RLS
+keyed to `auth.uid()`, and the board runs on a publishable key with no session.
+So it asks — `mosaic-connected-request` — and `connectedFor()` answers with the
+signed-in person's own session. That is the point rather than a workaround: the
+card shows exactly what THIS person may see, decided by the same policies
+Facilities and Metrics already enforce. Only the fields the panel draws go back;
+a booking carries internal notes and a requester's phone number, and a planning
+card is not where either belongs.
+
+**Closing out writes through the database, not through a second copy of the
+board's save.** The board saves by reading the row, replaying a small op and
+PATCHing behind a `version=eq.N` guard. Reimplementing that protocol in the
+portal would be two writers with two copies of a concurrency rule to keep in
+step — so the "Close it out" button calls `board_set_status()`, a Postgres
+function that does the same change in ONE statement: atomic by definition,
+nothing to race against. It writes exactly what the board's `edit` op writes
+(`edits[id].status`) and MERGES into that item's existing edits, so a title,
+owner or date already saved against it survives. The button never says it
+worked before the database returns — a tick over a failed write is how somebody
+loses an afternoon and finds out on Monday — and only then is the local copy
+marked, because the mirror this page reads is a nightly sync behind.
+
+**Attendance is one campus, and only a Sunday gathering may claim it.** Two
+separate ways a card claimed a number nobody had counted for it. `METRICS` used
+to sum `in_person_total` across every campus on a date, so 6 Sep read 2,373 —
+Los Angeles 1,051 plus Ecuador 811, Mexico 439 and London 72 — and once Home
+started saying "This week's attendance in Mexico" that vagueness became a
+confident wrong answer. `METRICS_BY_CAMPUS` keeps them apart;
+`metricsForCampus()` maps the board's short names onto Metrics' campus ids and
+answers with NOTHING for one it does not know, because a blank panel is honest
+and a stranger's attendance is not. Separately, the card decided "this is a
+Sunday" from the weekday alone — so Kids Training, Choir, Baptisms and Child
+Dedications, which are nested under the gathering and inherit its date, each
+got handed the whole day. The mirror carries `is_sunday` and `parent_id`, so
+`isGathering` reads the board's own answer rather than re-deriving a worse one.
+Hannita caught both on the real card, 11 Sep.
+
+**`wantAttendance` is the board's word, and it is honoured, not re-decided.**
+Attendance has no reference to match on, so it matches on date and campus — and
+an item nested under a Sunday *inherits* that Sunday's date, so Choir, Baptisms
+and Child Dedications all carry the gathering's day and campus. Matching those
+would hand each of them the Sunday's attendance as its own: three cards claiming
+one number, none of which counted them. The board knows about its own nesting,
+so `canOwnAttendance()` there decides and this does not go looking when the
+answer would be wrong. Hannita caught it on the real board, 10 Sep.
+
+**Facility bookings are one of those sources.** `loadFacilities()` reads
 `v_fac_requests` out of the same Supabase project with the signed-in person's
 own session, so RLS decides what they see. It draws `block_start`/`block_end`
 rather than `start_at`/`end_at`: a booking is the room being unavailable, and
 that includes setup and teardown — reading `start_at` would show a 2pm setup
 as a 5pm wedding and leave the room apparently free at three.
+
+## The strategic calendar (Hannita, 30 Nov 2026)
+
+Erwin asked for a 2027 strategic calendar for himself, Aaron, Alisah and
+Carlos. It is the portal's own calendar with more on it, not a new one
+(Hannita: "we're not creating something new").
+
+- **Pending is a "?" in an Outlook title.** Alisah loads ministries' proposed
+  dates onto calendar@mosaic.org as "NYC?", "Team Night?". `pending` comes from
+  `calendar-events`; the All / Approved / Pending filter reads it in `shown()`.
+- **Approve and New write to Outlook**, through `calendar-events`
+  (`action:"approve"` takes the "?" out and swaps the Pending category for
+  Approved, then reads it back; `action:"create"` adds the "?" when proposed).
+  They need the Graph app's `Calendars.ReadWrite`; without it the function
+  says so and nothing changes.
+- **Erwin's own calendar (erwin@mosaic.org) is for the people in
+  `portal_calendar_access`**, asked through `portal_calendar_rights()` by both
+  the page (what to show) and the function (what to read or write). Private
+  entries come back as "Private" with nothing else. Never gate it on
+  `profiles.role`: a Portal admin is not automatically in this group.
+- **Strategic colours: status is the fill, where is the stripe** (Paola,
+  1 Dec, replacing the 30 Nov scheme). **Status**: mustard = pending, a
+  decision still to make (plus a dashed outline and its "?"); green =
+  approved, live (`STAT`, `--st-pend`, `--st-ok`). **Where** is a 4px left
+  stripe, a chip in List and a tag on the card (`WHERE`, `whereKey()`): LA
+  charcoal, NYC royal blue, Chicago bright blue (Paola swapped those two),
+  London aubergine, Mexico red, Ecuador light blue, Online light grey,
+  Erwin's calendar teal (a stand-in, nobody has picked it), Staff dark green,
+  Facilities orange. Phone month dots are the status colour only. The colour
+  key is clickable and shares its switches with the Filter panel's Campus row.
+- **Time is its own control, not a view** (Paola, 1 Dec: "a time filter like
+  in metrics"): Month | List, then a time select (`timeOptions()`) that
+  defaults to Q1 2027 until it ends (`defaultRange()`). A range spanning
+  months draws one foldable month per heading (`S.mOpen`). The approval cards
+  show only the status chosen, both when it is All.
+- **The function's source of record is `supabase/functions/calendar-events`**
+  in this repo. It reads every page of `calendarView`; it used to stop at the
+  first 250 events, which cut off most of 2027.
+- **On a phone the month is dots** (`monthDots()`, by width through
+  `isPhone()`): a dot per entry, an open ring for a proposed one, and the day
+  you tap listed underneath with the same rows as List (`clRow()`). Seven
+  columns of names at 390px read "Ma…", "Le…". The header sticks under the top
+  bar, a sideways swipe moves a month, and every control is at least 34px.
+- **Dark mode is the phone's own setting** (Settings → Appearance defaults to
+  System). The tints and text shades have dark values under `html.dark`, so a
+  new pill or tag should use the tokens, never a hard-coded light colour.
+- **Second round (Hannita and Paola, 30 Nov afternoon):**
+  - **The top is a period button and a Filter button.** The period ("November
+    2026", "Q1 2027", "Next 90 days") opens the time frames, like Metrics;
+    Filter opens a panel of rows (Status, Calendars, Campus, Colours), like
+    Loyda's planning board, with what is chosen shown as chips. List is a
+    range, not a month — the next 90 days by default.
+  - **One event, one card, across calendars**: `mergeCards()` joins Outlook's
+    shared `iCalUId` (with the date) before the title rule. Approve renames
+    every copy (`erwinId`). The card says where an event **Lives on**, with a +
+    to add it to the other calendar, either way (`livesOnBox()`, `copyTo()`,
+    `action:"copy"`; Paola, 1 Dec) — a copy with a `transactionId`, never an
+    invite, and never one of Erwin's private entries.
+  - **Notes** are `portal_event_notes`: read/insert for the strategic group
+    only, author stamped by a trigger, no update or delete — a log.
+  - **Milestones and phases use the board's names and words** (`BOARD_MILESTONES`,
+    `BOARD_PHASES`, copied verbatim). The board renamed them on 23 Nov; rename
+    them there and they must be renamed here.
+  - **Board campus "Global" is church-wide** (`CHURCHWIDE`), not a campus.
+  - **The last calendar load is kept on the device** (`cal-cache-v1:<user>`,
+    seven days, cleared on sign-out) and drawn at once, marked "Updating…".
+  - **"Keep me signed in on this device"** on sign-in (`portal-remember`):
+    unticked, the session lives in sessionStorage only.
+- `tests/strategic-calendar.mjs` covers all of it with made-up events.
+
+## The Executive Roadmap (Erwin's brief via Hannita, 1 Dec 2026)
+
+The year on one horizontal timeline, category rows down the side — "less of a
+calendar, more of a roadmap". It is a second VIEW of calendar@mosaic.org, never
+a second table: item 08 of the brief is one source of truth, so approving a
+date on the Calendar changes it here because there is only one of it.
+
+- **It is a VIEW of the Calendar, not a section** (Hannita, 1 Dec: "the roadmap
+  should not be a separate thing... should be here, as a section like Road Map
+  | Month | List"). `roadmap` stays in `SECTIONS` with `inMenu` ONLY so the
+  per-person permission and its Admin → Users checkbox keep working; the rail
+  does not draw it, `S.view==='roadmap'` draws it, and `/roadmap` redirects to
+  the Calendar on that view. The month it shows is the Calendar's own period —
+  there is one idea of "which dates", not two, so it has no month tabs.
+- **Nobody's role grants it.** `roadmap` carries `restricted:true` and no role
+  preset lists it, so the view is offered only where an admin ticks it for that
+  person (`app_access.roadmap===true`). `PERM_SECTIONS` generates that checkbox
+  from `SECTIONS`, so nothing had to be added by hand.
+- **A LABEL MAY ONLY USE EMPTY SPACE** (Hannita, 1 Dec: "this is so messy",
+  "nothing should have overlapping text"). A short entry is a chip of its real
+  dates and its name is a SEPARATE grid cell spanning exactly the free columns
+  before the next entry in its lane — so two labels cannot overlap, and where
+  there is no gap there is no label and the name is on the hover, the
+  `aria-label` and the card. Spilling labels over each other at January's real
+  density produced "aMCKtDaying".
+- **The row name is FILLED, and the fill and its ink are chosen together.**
+  `rowFill()` takes the better of black and white and, where even that cannot
+  reach 4.5:1, darkens the fill until it does; the left edge keeps the true
+  category colour so the row and the key still match. Seven of the eleven
+  failed 4.5:1 as a flat fill with white on them.
+- **The whole period is ONE grid, running LEFT TO RIGHT** (Hannita, 1 Dec: "i
+  need to be able to move left to right horizontally not vertically"). It drew
+  one grid per month, stacked down the page — which answered Codex's "a quarter
+  must not silently drop February and March" by making the period read
+  DOWNWARDS, the one direction a roadmap must not read in. `rmRangeGrid()`
+  spans every day in the range with a month band across the top, so a quarter
+  is scrolled sideways. Codex's rule still holds and the test still asserts
+  all three months are drawn. It also restores ONE set of day columns, so a
+  bar's position is its date everywhere on the page.
+- **The Filter panel applies here too.** `rmCards()` filters by the same
+  `shown()` the Month and List views use, merging first so a card is judged on
+  all of its parts — otherwise turning every calendar off left every bar on
+  screen while the chips said they were filtered.
+- **Every day cell carries its own date** (`data-d`), and the drag reads that
+  rather than counting columns. A column's position in the page is not its day
+  of the month once there is more than one grid — and it means a drag CAN cross
+  into another month, by dragging down into that month's grid, whenever the
+  period covers both.
+- 🐛 **Which month the pointer is in is the GRID's question, not the header
+  row's.** Each month grid carries one row of day headers at its top, so
+  picking the header row nearest in Y picked the NEXT month's headers for
+  everything below the midpoint between them — about row 6 of 11. February
+  packs 28 columns into January's width, so the same pixel travel is a
+  different number of days: a purely horizontal drag of LA Marathon (the last
+  row) from Jan 10 to Jan 22 wrote Jan 21, and a purely VERTICAL drift across
+  that midpoint shifted the date by ~28 days while the rule is that vertical
+  movement changes nothing. `rmGridAt()` resolves the grid by its own box
+  first. The same mistake made the side of February read as the end of the
+  quarter; only the first grid's left edge and the last grid's right edge are
+  the period's edges.
+- 🐛 **The drag hint has to live outside the thing that scrolls.** It sat at
+  `top:-24px` inside `.rm-wrap`, which is `overflow:auto` — start-side overflow
+  is clipped, so the only message anybody reads while dragging was never on
+  screen, and the test could not tell because it asserted `textContent`. It is
+  a `position:fixed` pill now, `pointer-events:none`, and the test asserts its
+  box is in the viewport.
+- **One decision about the address, in `wantPath()`.** The Roadmap is a view
+  with an address of its own, so `render()` rewrote `/roadmap` to `/calendar`
+  and `pageCalendar()` rewrote it straight back — two `replaceState` calls per
+  render undoing each other. A trackpad pinch is one render per wheel event and
+  Safari caps `replaceState` at about 100 per 30 seconds, so the address would
+  silently stop tracking the view.
+- **A move in flight locks its card.** `render()` replaces the bar the moment
+  the writes go out, and the replacement was draggable again, so two drags
+  could overlap and whichever response landed last decided the date. `RM_SAVING`
+  holds the EVENT ids, because the button does not survive the redraw.
+- **`/roadmap` is the Roadmap view's own address.** Rewriting it to `/calendar`
+  meant a reload came back on Month, so the link and the "Opens on" preference
+  both survived exactly until somebody refreshed.
+- **It scrolls and it zooms.** The grid is its own scrolling area with the days
+  sticky at the top and the category names sticky at the left. `S.rmZoom`
+  scales the day columns; a trackpad pinch arrives as a ctrl+wheel event, and
+  no bar carries `touch-action` until a drag has actually begun, so a phone
+  pinch is still the browser's own.
+- **A US holiday is Other, with its own tag**, and is never hidden as staff
+  noise — a closed office changes what can be planned around it.
+- **The categories are Hannita's, now nine** (1 Dec), verbatim and in her
+  order: LA Speakers · Mosaic LA · Mosaic NYC · Mosaic Global · Mosaic MSC ·
+  Campuses · Arena · ERM Travel · Other. **Focus and Dates were taken out the
+  same afternoon** ("remove dates", "remove focus as well"): both were filled
+  only by naming an entry that way, neither had a single entry on the real
+  calendar, and they sat as two blank rows above everything that mattered.
+  **Mosaic LA takes the
+  rhythms with it** — her own bracket, "this would include Mosaic + Rhythm" —
+  so 21 Days of Prayer sits with the Sundays it serves. **Campuses** is every
+  campus that is not LA or NYC, which have rows of their own.
+- **Which row an entry lands in is derived, not stored** (`rmRow()`), and was
+  checked against the real Jan–Mar 2027 calendar rather than guessed. Order
+  matters and is not arbitrary: Focus, then the city, then ERM/Arena/MSC, then
+  NYC, then speakers, then the other campuses. 🐛 `\bfocus\b` swallowed "Arena
+  Call: Business Focus"; Focus is the month's THEME, written "Focus: Culture",
+  so it anchors to the start of the title.
+- 🐛 **A named row is never staff noise.** `INTERNAL` — the Calendar's own
+  staff-lane test — contains `arena call`, which is right where the question is
+  whether something belongs on the staff lane, and wrong here: it hid every
+  Arena call from the one row they exist for. `INTERNAL` is unchanged and
+  `rmIsStaff()` asks its own question instead, via `RM_NAMED`. Anything landing
+  in Arena, ERM, MSC, New York, Speakers or Rhythms is roadmap work whatever
+  lane it arrived on; only Mosaic and Others can be noise.
+- **Most of the calendar is not roadmap.** Of 31 entries in those six weeks,
+  about 18 were birthdays, PTO, office-closed days and the weekly Team Huddle.
+  So `RM_STAFF` is off by default and the number hidden is PRINTED — rows that
+  quietly disappear read as "this is everything".
+- **A month must fit the screen.** Columns are `fr`, not pixels. The first
+  version used `48px` with Sundays at `120px`, which ran January off the right
+  edge at 1500px — the same complaint Hannita had made about the phone calendar
+  an hour earlier.
+- **Every day is the same width** (Hannita, 1 Dec: "all the days need to be the
+  same size"). Sundays were 1.7fr, which made the grid read as a calendar — the
+  thing this view exists not to be — and made a bar's length say something
+  other than how many days it runs. A Sunday is still marked, by its black
+  header, not by being wider. **Soft grey lines** run down the days, one
+  repeating gradient on `.rm-rowbody` sized by `--days`.
+- **LA Speakers is drawn from the BOARD, not from a title** (Hannita, 1 Dec:
+  "Speakers are not showing"). Nothing on calendar@mosaic.org is named after a
+  speaker, so `rmRow`'s `\bspeaker\b` matched almost nothing and the row was
+  empty. Who is speaking lives in the planning board's own `speaker` field —
+  the same field the Monday digest chases. `rmSpeakerCards()` makes one entry
+  per LA gathering that HAS one, named after the person, on that day. Derived,
+  never stored: set the speaker on the board and the name appears here. A
+  gathering with nobody set adds nothing, because an empty cell is honest and
+  the board already flags it.
+- **Hide from the roadmap, BY NAME** (Hannita, 1 Dec: "have a hide from the
+  roadmap option", right after "we don't need sunday gathering"). The weekly
+  Sunday Gathering filled the Mosaic LA row with the same bar every week;
+  hardcoding that one name would have answered this week and not the next, so
+  the roadmap reads `portal_roadmap_hidden` and the CARD writes to it. By name
+  because "Sunday Gathering" is 13 Outlook entries in a quarter. It is the
+  strategic group's shared list, not per-person — four different roadmaps is an
+  argument about which is right. **Nothing is deleted**: the entry is untouched
+  on the calendar and still shows in Month and List, the button says so, and
+  the count of what is hidden is printed with a way to show it.
+  🐛 The first version filtered them inside `rmCards()`, so the count was taken
+  after they were gone and always read zero — the one failure this mechanism
+  must not have, since a row that quietly disappears reads as "this is
+  everything". `roadmapBody()` filters and counts.
+- **Full screen** (Hannita, 1 Dec: "add fullscreen view button instead"). It
+  asks the browser for real full screen and falls back to filling the window,
+  so the button always does something on an iPad or where the request is
+  refused; `fullscreenchange` drops the class when the browser leaves by
+  itself, or the page would stay stuck wide.
+- 🐛 **An anniversary is staff business too.** `RM_STAFF` had birthdays and PTO
+  but not `anniversary`, and a NAMED row is exempt from the lane test — so
+  "Erwin & Kim's Anniversary (1984)" sat in ERM Travel, the one kind of
+  birthday that still showed (Hannita, 1 Dec: "Roadmap does not need the
+  birthday... also road map does not need ptos"). The title decides first now.
+- **One event on BOTH calendars is one card** (Hannita, 1 Dec: "whatever is in
+  erwin's calendar that is already in mosaic's calendar do not duplicate it").
+  `mergeCards()` already joined on `iCalUId` and then on the exact title, which
+  catches an INVITE. It does not catch a COPY: `action:"copy"` deliberately
+  writes a new event, so the copy has its own uid, and whoever made it by hand
+  rarely types the title character for character — "Only Spirit" and "Only
+  Spirit Tour" drew two bars in two rows on one day. `rmTitleLink()` joins
+  them when, on the same date and ACROSS calendars, one name contains the other
+  as whole words. The 8-character floor is the guard: without it "NYC" would
+  swallow every New York entry on its day. Same-calendar duplicates are left
+  alone — two entries on one calendar are usually two real things.
+- **A wide bar carries its own label; a narrow one cannot.** Three days is
+  ~90px and no title fits, so a short entry draws as a chip of its real dates
+  and prints its name BESIDE itself in body text (`.rm-ev.narrow`), flipping
+  left near the right edge. The first version spilled white text onto a white
+  page, which reads exactly like a clipped label.
+- `tests/roadmap.mjs` covers all of it with made-up events.
+
+- **Dragging a bar moves it in Outlook** (`action:"move"` on `calendar-events`).
+  Dates only: the title, the "?", the categories, the room and the notes are
+  untouched, so dragging a proposed date keeps it proposed. It never changes a
+  ROW — a row is derived from the title, so a vertical drag would have to
+  rename the event to stick, and half-working is worse than not offering it.
+  A timed event keeps its time: the whole entry shifts by whole days. A
+  repeating event is refused server-side, because moving the master moves every
+  date and splitting the series is not undoable. The bar shows where it is
+  going while the write is in flight and **goes back if the write fails** —
+  nothing says "saved" before Outlook confirms.
+  **A cancelled drag is not a drop** — `pointercancel` has its own handler and
+  writes nothing; the browser takes a pointer away for its own reasons (an OS
+  edge gesture, palm rejection, a second finger) and the person let go of
+  nothing. **A card that cannot be moved WHOLE is not draggable at all**: a
+  card can merge the planning board's entry with Outlook's copy and only the
+  Outlook half is writable from here, so moving it would leave the board's on
+  the old date and — since cards group by date — draw one event as two bars.
+  **A copy Outlook refuses goes back on its own**, because every copy is moved
+  on screen before the writes go out, and the message says which one is still
+  on the old date.
+  The flag that stops a drag also opening the card is cleared on every
+  `pointerdown`: a mouse drag often produces no click at all, so a flag left
+  set swallows the next real one.
+- **Others is what the CITY is doing** (Hannita, 1 Dec: "like NYC marathons or
+  LA marathons"). `RM_CITY` is checked FIRST, before the campus and rhythm
+  rules, so "NYC Marathon" is the city and not Mosaic's New York work, and a
+  marathon weekend is never filed as one of Mosaic's own rhythms. A city event
+  is never staff noise. Add one to calendar@mosaic.org and it lands here.
+- **Orange answers one question: is this settled?** (Hannita, 1 Dec, an hour
+  after taking the pending colour out: "mark these in orange for now".) Both
+  hold, because they answer different questions — the BAR's colour says what
+  something is, one of the eleven; orange says the date is not settled, and it
+  appears only as the "?" tag, the dashed outline and the key. It is not a
+  twelfth category and never colours a bar.
+- **An event naming MSC and ERM is MSC.** `rmRow` asks MSC before ERM, because
+  ERM Travel is for ERM's own trips and Hannita filed the Jan 31 Team Night /
+  Commissioning under MSC. Order in `rmRow` is a decision, not an accident.
+- **NOTHING on the roadmap says pending** (Hannita, 1 Dec, hours after asking
+  for the tag: "we don't need anything to say pending because everything is
+  pending"). This went category → tag → nothing in one afternoon, and the last
+  step is the right one: in a year where all 104 entries are proposed, a mark
+  on every bar marks nothing. No tag, no dashed outline, no key entry, no
+  count in the subtitle. **The FILTER stays** — the Calendar's own Everything /
+  Still pending / Approved control still works here, on the same `S.state`, so
+  the two views cannot disagree about one event. A question somebody asks is
+  not the same as a label on the page. The orange "?" note above is therefore
+  spent: it described the middle step.
+- **The left side carries each row's colour** — a solid edge, a dot and a light
+  wash of the hue, never the hue as a flat background: white on that green is
+  2.1:1, the same unreadable row the review caught on the calendar legend a day
+  earlier. Rhythms was moved off Mosaic's exact green, because two rows sharing
+  a colour defeats the point of colour-coding them.
+
+**"Opens on" is a preference, never a permission.** `profiles.default_section`
+is its own column beside `home_campus_id` and for the same reason: `app_access`
+is an admin's record of what somebody may reach, so a preference written into
+it would let a person grant themselves a section by choosing where they land.
+`defaultSection()` checks the choice against `allowedSections()` every time and
+falls back to Home, so a section taken away cannot still be opened by having
+been chosen. A deep link always wins: only a bare `/` honours it.
 
 ## Somebody already decided this — ask before undoing it
 

@@ -1,0 +1,1162 @@
+// The Executive Roadmap (Erwin's brief via Hannita, 1 Dec 2026): the year on
+// one horizontal timeline, category rows down the side, only for the people an
+// admin enables it for — plus the "opens on" preference asked for in the same
+// breath. Every name and date here is made up.
+// Run after building portal.html and starting spa.py (see README.md).
+import {chromium} from '/opt/node22/lib/node_modules/playwright/index.mjs';
+const b=await chromium.launch();
+let bad=0; const errs=[];
+const step=async(n,f)=>{try{await f();console.log('  ok  '+n);}catch(e){console.log('  FAIL '+n+' — '+e.message);bad++;}};
+const Y=2027;
+const ev=(id,title,date,o={})=>Object.assign({id:'cal:'+id,graphId:id,cal:'mosaic',title,date,end:(o.end||date),
+  allDay:true,where:null,notes:null,categories:[],pending:/\?/.test(title),recurring:false,private:false,
+  kind:'cal',link:'https://outlook.example/'+id},o);
+const FIX=[
+  ev('a','21 Days of Prayer',Y+'-01-05',{end:Y+'-01-25'}),
+  ev('b','Arena Call: Business Focus',Y+'-01-12'),
+  ev('c','Arena Community Call',Y+'-01-19'),
+  ev('d','NYC Launch Sunday?',Y+'-01-24'),
+  ev('e','Eric Johnson - Guest speaker',Y+'-01-17'),
+  ev('f','MSC Brazil show',Y+'-01-29',{end:Y+'-01-31'}),
+  ev('g','Vision Sunday',Y+'-01-11',{uid:'UID-VS'}),
+  ev('h','Team Huddle',Y+'-01-13'),
+  ev('i',"Maria's Birthday",Y+'-01-06'),
+  ev('j','Office Closed - Holiday',Y+'-01-01'),
+  ev('k','Leadership Advance?',Y+'-01-20',{end:Y+'-01-22'}),
+  Object.assign(ev('l','ERM Travel: London',Y+'-01-26',{end:Y+'-01-28'}),{id:'erwin:l',cal:'erwin'}),
+  ev('m','LA Marathon',Y+'-01-10'),
+  // the same Vision Sunday, invited onto Erwin's calendar: one event, two rows
+  Object.assign(ev('g2','Vision Sunday',Y+'-01-11'),{id:'erwin:g2',graphId:'g2',cal:'erwin',uid:'UID-VS'}),
+  ev('feb',"Dana's Birthday",Y+'-02-09'),
+  Object.assign(ev('r','Weekly Prayer',Y+'-01-06'),{recurring:true})
+];
+const calls=[];
+const open=async({w=1500,h=980,canEdit=true}={})=>{
+  const p=await b.newPage({viewport:{width:w,height:h}});
+  p.on('pageerror',e=>errs.push('PAGEERROR: '+e.message));
+  await p.exposeFunction('logCall',x=>calls.push(JSON.parse(x)));
+  await p.addInitScript(([fix,canEdit])=>{
+    window.STUB_RIGHTS={see_erwin:true,can_edit:canEdit};
+    window.STUB_CAL=body=>{
+      window.logCall(JSON.stringify(body));
+      if(body.action==='move'){
+        if(body.id==='fail')return {data:{ok:false,error:'Outlook refused the move (409)'},error:null};
+        const src=fix.find(e=>e.graphId===body.id)||{};
+        return {data:{ok:true,event:Object.assign({},src,{date:body.date,end:body.end})},error:null};
+      }
+      return {data:{ok:true,configured:true,complete:true,
+        events:fix.filter(e=>e.cal!=='erwin'||(body.include||[]).includes('erwin')),can_write:true},error:null};
+    };
+  },[FIX,canEdit]);
+  await p.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:8100')?r.continue():r.abort());
+  await p.goto('http://127.0.0.1:8100/calendar',{waitUntil:'domcontentloaded'});
+  await p.waitForFunction(()=>typeof EVENTS!=='undefined'&&EVENTS.length>5,{timeout:12000});
+  await p.evaluate(()=>{ME.app_access={roadmap:true};S.section='calendar';S.view='roadmap';S.viewPicked=true;
+    S.range=monthRange(new Date(2027,0,1));S.rmRow='';S.rmZoom=1;render();});
+  return p;
+};
+
+console.log('--- who may see it ---');
+let p=await open();
+await step('nobody gets the Roadmap from their role — an admin ticks it per person',async()=>{
+  const r=await p.evaluate(()=>{
+    const off=(ME.app_access=null,allowedSections().includes('roadmap'));
+    const on=(ME.app_access={roadmap:true},allowedSections().includes('roadmap'));
+    return {off,on,box:PERM_SECTIONS.some(s=>s.id==='roadmap')};
+  });
+  if(r.off)throw new Error('a role grants it; it is meant to be per-person');
+  if(!r.on)throw new Error('ticking it does not show it');
+  if(!r.box)throw new Error('no checkbox in Admin → Users');
+});
+// It is a VIEW of the Calendar, not a section of its own (Hannita, 1 Dec).
+await step('Roadmap sits beside Month and List, and not in the rail',async()=>{
+  const r=await p.evaluate(()=>{ME.app_access={roadmap:true};S.section='calendar';render();
+    return {rail:[...document.querySelectorAll('.rail [data-go]')].some(x=>/Roadmap/.test(x.textContent)),
+      seg:[...document.querySelectorAll('.seg [data-view]')].map(x=>x.textContent.trim()),
+      h:(document.querySelector('#main h1')||{}).textContent};});
+  if(r.rail)throw new Error('the Roadmap is still its own rail section');
+  if(r.seg.join('|')!=='Roadmap|Month|List')throw new Error('the view segment reads '+r.seg.join('|'));
+  if(r.h!=='Calendar')throw new Error('it drew "'+r.h+'"');
+});
+await step('somebody without the tick is not offered the Roadmap view',async()=>{
+  const seg=await p.evaluate(()=>{ME.app_access=null;S.view='roadmap';render();
+    const out=[...document.querySelectorAll('.seg [data-view]')].map(x=>x.textContent.trim());
+    ME.app_access={roadmap:true};S.view='roadmap';render();return out;});
+  if(seg.includes('Roadmap'))throw new Error('offered without the tick: '+seg.join('|'));
+});
+
+console.log('--- which row an entry lands in ---');
+// On the CARDS, not on raw rows: one event invited onto two calendars is one
+// card, and judging the Erwin copy on its own would file Vision Sunday in ERM.
+await step('each entry goes to its own row, read off the title and the calendar',async()=>{
+  const got=await p.evaluate(()=>Object.fromEntries(rmCards().map(c=>[c.title,rmRow(c)])));
+  // Hannita's eleven categories, 1 Dec. Mosaic LA takes the rhythms with it.
+  const want={'21 Days of Prayer':'la','Arena Call: Business Focus':'arena','Arena Community Call':'arena',
+    'NYC Launch Sunday?':'nyc','Eric Johnson - Guest speaker':'speakers','MSC Brazil show':'msc',
+    'Vision Sunday':'la','ERM Travel: London':'erm','LA Marathon':'other'};
+  for(const [t,r] of Object.entries(want))
+    if(got[t]!==r)throw new Error(t+' → '+got[t]+', expected '+r);
+});
+// The regression: INTERNAL (the Calendar's staff filter) counts "arena call" as
+// staff business, which hid every Arena call from the one row they exist for.
+await step('an Arena call is Arena, although the Calendar calls it staff business',async()=>{
+  const r=await p.evaluate(()=>{
+    const e=EVENTS.find(x=>x.title==='Arena Call: Business Focus');
+    return {lane:laneOf(e),staff:rmIsStaff(e),drawn:[...document.querySelectorAll('.rm-ev')].some(b=>/Business Focus/.test(b.getAttribute('aria-label')||''))};
+  });
+  if(r.lane!=='staff')throw new Error('the fixture no longer reproduces it: lane='+r.lane);
+  if(r.staff)throw new Error('still treated as staff noise');
+  if(!r.drawn)throw new Error('not drawn on the roadmap');
+});
+
+console.log('--- staff business is never on the roadmap ---');
+// Hannita, 1 Dec: "the show staff, I already told you we don't need that...
+// for the roadmap, it's not necessary". Birthdays, PTO, closures and the
+// weekly huddle are simply not roadmap work; Month and List still show them.
+await step('staff business never appears, and there is no toggle for it',async()=>{
+  await p.evaluate(()=>{S.state='all';S.rmRow='';S.range=monthRange(new Date(2027,0,1));render();});
+  const r=await p.evaluate(()=>({
+    seen:[...document.querySelectorAll('.rm-ev')].map(x=>x.getAttribute('aria-label')||''),
+    toggle:!!document.querySelector('[data-rmzoom="staff"]'),
+    sub:document.querySelector('.rm-bar .sub').textContent}));
+  if(r.toggle)throw new Error('Show staff is still offered');
+  const staff=r.seen.filter(t=>/Birthday|Bday|PTO|Office Closed|Huddle|Anniversary/i.test(t));
+  if(staff.length)throw new Error('staff business is drawn: '+staff.join(' | '));
+  if(/staff/i.test(r.sub))throw new Error('the subtitle still talks about staff: '+r.sub);
+  if(/hidden/i.test(r.sub))throw new Error('the subtitle still counts hidden things: '+r.sub);
+});
+await step('a row name filters to that row alone, and All rows comes back',async()=>{
+  const one=await p.evaluate(()=>{S.rmRow='arena';render();return document.querySelectorAll('.rm-ev').length;});
+  if(one!==2)throw new Error(one+' blocks for Arena, expected 2');
+  const all=await p.evaluate(()=>{S.rmRow='';render();return document.querySelectorAll('.rm-ev').length;});
+  if(all!==11)throw new Error('All rows gave '+all);
+});
+// A step that throws leaves the state it was holding; the filter above would
+// then hide every bar from every test after it, and 11 failures would all read
+// as one broken roadmap rather than one broken filter.
+await step('the row filter is cleared before anything else runs',async()=>{
+  await p.evaluate(()=>{S.rmRow='';S.range=monthRange(new Date(2027,0,1));render();});
+  const n=await p.evaluate(()=>document.querySelectorAll('.rm-ev').length);
+  if(n!==11)throw new Error(n+' bars with nothing filtered');
+});
+
+console.log('--- it reads as a roadmap ---');
+await step('a whole month fits the screen — no sideways scroll to reach the 31st',async()=>{
+  const r=await p.evaluate(()=>{const w=document.querySelector('.rm-wrap');
+    return {over:w.scrollWidth-w.clientWidth,days:document.querySelectorAll('.rm-d').length};});
+  if(r.days!==31)throw new Error(r.days+' day columns for January');
+  if(r.over>2)throw new Error('the month runs '+r.over+'px off the right');
+});
+await step('a short entry keeps its name beside it, readable and not overlapping',async()=>{
+  const r=await p.evaluate(()=>{
+    const chips=[...document.querySelectorAll('.rm-ev.chip')];
+    if(!chips.length)return {none:true};
+    const withLab=chips.filter(c=>c.nextElementSibling&&c.nextElementSibling.classList.contains('rm-lab'));
+    if(!withLab.length)return {nolab:true};
+    const lab=withLab[0].nextElementSibling;
+    // every label in a lane must sit clear of every other box in it
+    const bad=[];
+    document.querySelectorAll('.rm-lane').forEach(lane=>{
+      const boxes=[...lane.children].map(el=>({el,r:el.getBoundingClientRect()}));
+      boxes.forEach((x,i)=>boxes.slice(i+1).forEach(y=>{
+        if(x.r.right>y.r.left+1&&y.r.right>x.r.left+1)bad.push((x.el.getAttribute('aria-label')||x.el.textContent)+' / '+(y.el.getAttribute('aria-label')||y.el.textContent));
+      }));
+    });
+    return {text:lab.textContent.trim(),colour:getComputedStyle(lab).color,
+      name:withLab[0].getAttribute('aria-label'),bad};
+  });
+  if(r.none)throw new Error('no short entries drew at all');
+  if(r.nolab)throw new Error('a short entry drew with no name beside it');
+  if(!r.text)throw new Error('the label beside the chip is empty');
+  if(/255,\s*255,\s*255/.test(r.colour))throw new Error('white label on a white page');
+  if(r.bad.length)throw new Error('these overlap: '+r.bad.slice(0,3).join(' · '));
+});
+// NOTHING SAYS PENDING (Hannita, 1 Dec, hours after asking for the tag: "we
+// don't need anything to say pending because everything is pending"). In a
+// year where every date is proposed, a mark on every bar marks nothing.
+await step('nothing on a bar says pending — everything in 2027 is',async()=>{
+  const r=await p.evaluate(()=>{
+    const bars=[...document.querySelectorAll('.rm-ev')];
+    const btn=bars.find(x=>/NYC Launch/.test(x.getAttribute('aria-label')||''));
+    return {found:!!btn,pend:btn&&btn.classList.contains('pend'),
+      tags:bars.filter(x=>[...x.querySelectorAll('.rm-tag')].some(t=>/PENDING/i.test(t.textContent))).length,
+      key:document.querySelector('.rm-key').textContent};
+  });
+  if(!r.found)throw new Error('the proposed fixture is not drawn at all');
+  if(r.pend)throw new Error('a bar is still drawn as pending');
+  if(r.tags)throw new Error(r.tags+' bars still carry a PENDING tag');
+  if(/PENDING/.test(r.key))throw new Error('the colour key still shows Pending');
+});
+await step('clicking an entry opens its card, without leaving the page',async()=>{
+  await p.evaluate(()=>{[...document.querySelectorAll('.rm-ev')].find(x=>/Vision Sunday/.test(x.getAttribute('aria-label')||'')).click();});
+  await p.waitForTimeout(250);
+  const r=await p.evaluate(()=>({card:!!document.querySelector('.cardWrap'),section:S.section,path:location.pathname}));
+  if(!r.card)throw new Error('no card opened');
+  if(r.section!=='calendar'||r.path!=='/roadmap')throw new Error('it navigated away: '+r.section+' '+r.path);
+  await p.keyboard.press('Escape');
+});
+// The Calendar's own period control moves the roadmap too — there is one
+// idea of "which dates", not two.
+// ONE GRID, READ LEFT TO RIGHT (Hannita, 1 Dec: "i need to be able to move
+// left to right horizontally not vertically"). Codex's rule still holds — a
+// quarter must not silently drop February and March — but the period runs
+// ACROSS now, as one grid with a month band, not as three stacked grids.
+await step('the whole period is ONE grid running left to right',async()=>{
+  const q=await p.evaluate(()=>{S.range=qRange(2027,1);render();
+    return {grids:document.querySelectorAll('.rm-grid').length,
+            months:[...document.querySelectorAll('.rm-mcell')].map(x=>x.textContent.trim()),
+            days:document.querySelectorAll('.rm-d[data-d]').length,
+            sub:document.querySelector('.rm-bar .sub').textContent};});
+  if(q.grids!==1)throw new Error('Q1 drew '+q.grids+' grids — it should be one timeline');
+  if(q.months.length!==3)throw new Error('the month band reads '+q.months.join(' | '));
+  if(!/January 2027/.test(q.months[0])||!/March 2027/.test(q.months[2]))
+    throw new Error('the months are '+q.months.join(' | '));
+  if(q.days!==31+28+31)throw new Error('Q1 drew '+q.days+' day columns, expected 90');
+  if(!/Q1 2027/.test(q.sub))throw new Error('the subtitle says "'+q.sub+'"');
+  const dec=await p.evaluate(()=>{S.range=monthRange(new Date(2027,11,1));render();
+    return [...document.querySelectorAll('.rm-mcell')].map(x=>x.textContent.trim());});
+  if(dec.length!==1||!/December 2027/.test(dec[0]))throw new Error('December gave '+dec.join(' | '));
+  if(await p.evaluate(()=>!!document.querySelector('[data-rmzoom="next"]')))
+    throw new Error('the roadmap still has month arrows of its own');
+  await p.evaluate(()=>{S.range=monthRange(new Date(2027,0,1));render();});
+});
+await step('a month with nothing on it says so, rather than drawing an empty grid',async()=>{
+  const t=await p.evaluate(()=>{S.range=monthRange(new Date(2027,6,1));render();
+    return (document.querySelector('#main .empty')||{}).textContent||'';});
+  if(!/Nothing on the roadmap/.test(t))throw new Error('no empty state: "'+t+'"');
+  await p.evaluate(()=>{S.range=monthRange(new Date(2027,0,1));render();});
+});
+
+console.log('--- Others is what the city is doing ---');
+await step('a marathon is a city event, not one of Mosaic\'s own',async()=>{
+  const r=await p.evaluate(()=>{const e=EVENTS.find(x=>x.title==='LA Marathon');
+    return {row:rmRow(e),staff:rmIsStaff(e)};});
+  if(r.row!=='other')throw new Error('LA Marathon → '+r.row);
+  if(r.staff)throw new Error('a city event is being hidden as staff business');
+});
+await step('"NYC Marathon" is the city, not the New York campus row',async()=>{
+  const row=await p.evaluate(()=>rmRow({title:'NYC Marathon',date:'2027-11-07',type:'cal'}));
+  if(row!=='other')throw new Error('NYC Marathon → '+row+'; it must not land in Mosaic\'s NYC work');
+});
+// The two rows nothing on the calendar maps to automatically: they are filled
+// by naming them on calendar@mosaic.org, not from a second list.
+// An event naming both MSC and ERM is MSC work (Hannita filed the Jan 31
+// Team Night / Commissioning under the MSC lane, 1 Dec). ERM Travel is for
+// ERM's own trips.
+await step('an event naming MSC and ERM is MSC, not ERM Travel',async()=>{
+  const got=await p.evaluate(()=>({
+    both:rmRow({title:'Team Night / Commissioning — MSC + ERM?',date:'2027-01-31',type:'cal'}),
+    ermOnly:rmRow({title:'ERM Travel: Nashville',date:'2027-01-31',type:'cal'}),
+    mscOnly:rmRow({title:'MSC Tour Window (tentative)?',date:'2027-04-21',type:'cal'})}));
+  if(got.both!=='msc')throw new Error('MSC + ERM → '+got.both);
+  if(got.ermOnly!=='erm')throw new Error('an ERM trip → '+got.ermOnly);
+  if(got.mscOnly!=='msc')throw new Error('an MSC entry → '+got.mscOnly);
+});
+// Focus and Dates were taken out (Hannita, 1 Dec: "remove dates", "remove
+// focus as well"). Both were filled only by naming an entry that way and both
+// were empty on the real calendar, so they were two blank rows at the top.
+await step('Campuses is reachable from a title, and Focus and Dates are gone',async()=>{
+  const got=await p.evaluate(()=>({
+    chi:rmRow({title:'Chicago Gathering',date:'2027-01-10',type:'cal'}),
+    lon:rmRow({title:'London Launch',date:'2027-02-10',type:'cal'}),
+    glob:rmRow({title:'Global Leaders Night',date:'2027-02-10',type:'cal'}),
+    rows:RM_ROWS.map(r=>r[0])}));
+  const want={chi:'campuses',lon:'campuses',glob:'global'};
+  for(const k in want)if(got[k]!==want[k])throw new Error(k+' → '+got[k]+', expected '+want[k]);
+  if(got.rows.includes('focus')||got.rows.includes('dates'))
+    throw new Error('Focus or Dates is still a row: '+got.rows.join(' '));
+  // and a title that used to land in them still lands somewhere, not nowhere
+  const stray=await p.evaluate(()=>{const keys=RM_ROWS.map(r=>r[0]);
+    return [rmRow({title:'Focus: Culture',date:'2027-01-01',type:'cal'}),
+            rmRow({title:'Key Dates 2027',date:'2027-01-01',type:'cal'})].filter(x=>!keys.includes(x));});
+  if(stray.length)throw new Error('an entry fell out of every row: '+stray.join(' '));
+});
+
+console.log('--- click and drag ---');
+const colW=()=>p.evaluate(()=>rmColW());
+const barOf=async name=>{
+  // a short entry is a chip with no text of its own; its name is its aria-label
+  const h=await p.evaluateHandle(n=>[...document.querySelectorAll('.rm-ev')]
+    .find(x=>(x.getAttribute('aria-label')||'').includes(n)),name);
+  const el=h.asElement(); if(!el)throw new Error('no bar for '+name);
+  const bx=await el.boundingBox(); if(!bx)throw new Error(name+' is not on screen'); return bx;
+};
+const dragBy=async(name,days,grip)=>{
+  const bx=await barOf(name), w=await colW();
+  const x = grip==='end' ? bx.x+bx.width-4 : grip==='start' ? bx.x+4 : bx.x+bx.width/2;
+  await p.mouse.move(x,bx.y+bx.height/2);
+  await p.mouse.down();
+  await p.mouse.move(x+w*days,bx.y+bx.height/2,{steps:8});
+  await p.waitForTimeout(80);
+  const hint=await p.evaluate(()=>document.getElementById('rmHint').textContent);
+  await p.mouse.up();
+  await p.waitForTimeout(500);
+  return hint;
+};
+await step('dragging a bar writes the new dates, and says so',async()=>{
+  await p.evaluate(()=>{S.range=monthRange(new Date(2027,0,1));render();});
+  calls.length=0;
+  const hint=await dragBy('Vision Sunday',3);
+  if(!/Move to Jan 14/.test(hint))throw new Error('the hint said "'+hint+'"');
+  // TWO calls, not one: Vision Sunday is on the shared calendar and on
+  // Erwin's, and each copy is its own Outlook event.
+  const c=calls.filter(x=>x.action==='move');
+  if(c.length!==2)throw new Error(c.length+' move calls, expected one per copy');
+  if(!c.every(x=>x.date==='2027-01-14'&&x.end==='2027-01-14'))throw new Error(JSON.stringify(c));
+  if(new Set(c.map(x=>x.cal)).size!==2)throw new Error('both writes went to the same calendar: '+JSON.stringify(c.map(x=>x.cal)));
+  const now=await p.evaluate(()=>{const e=EVENTS.find(x=>x.title==='Vision Sunday');return e.date;});
+  if(now!=='2027-01-14')throw new Error('on screen it reads '+now);
+  const toast=await p.evaluate(()=>(document.getElementById('calToast')||{}).textContent||'');
+  if(!/saved to Outlook/.test(toast))throw new Error('no confirmation: "'+toast+'"');
+});
+await step('a drag moves EVERY copy of the event, not just the bar\'s lead',async()=>{
+  const both=await p.evaluate(()=>EVENTS.filter(e=>e.title==='Vision Sunday').map(e=>e.date));
+  if(both.length!==2)throw new Error('the fixture no longer has two copies');
+  if(both[0]!==both[1])throw new Error('the copies are on different dates: '+both.join(' vs '));
+  const n=await p.evaluate(()=>[...document.querySelectorAll('.rm-ev')].filter(x=>/Vision Sunday/.test(x.getAttribute('aria-label')||'')).length);
+  if(n!==1)throw new Error('one event drew as '+n+' bars after the move');
+});
+// The preview is the only thing anybody looks at while dragging, so it has to
+// show the duration that will be saved.
+await step('a resize preview grows and shrinks with the dates it will save',async()=>{
+  await p.evaluate(()=>{S.state='all';S.rmRow='';S.range=monthRange(new Date(2027,0,1));render();});
+  const bar=await barOf('21 Days of Prayer'), w=await colW();
+  await p.mouse.move(bar.x+bar.width-4,bar.y+bar.height/2);
+  await p.mouse.down();
+  await p.mouse.move(bar.x+bar.width-4+w*2,bar.y+bar.height/2,{steps:8});
+  await p.waitForTimeout(120);
+  const wider=await p.evaluate(()=>{
+    const b=[...document.querySelectorAll('.rm-ev')].find(x=>/21 Days/.test(x.getAttribute('aria-label')||''));
+    return b.getBoundingClientRect().width;});
+  if(wider<=bar.width+4)throw new Error('the bar did not grow: '+Math.round(bar.width)+' → '+Math.round(wider));
+  // and back the other way
+  await p.mouse.move(bar.x+bar.width-4-w*2,bar.y+bar.height/2,{steps:8});
+  await p.waitForTimeout(120);
+  const narrower=await p.evaluate(()=>{
+    const b=[...document.querySelectorAll('.rm-ev')].find(x=>/21 Days/.test(x.getAttribute('aria-label')||''));
+    return b.getBoundingClientRect().width;});
+  if(narrower>=bar.width-4)throw new Error('the bar did not shrink: '+Math.round(bar.width)+' → '+Math.round(narrower));
+  // back where it started, so this check leaves the dates exactly as it found
+  // them and the step after it is not testing this one's leftovers
+  await p.mouse.move(bar.x+bar.width-4,bar.y+bar.height/2,{steps:8});
+  await p.waitForTimeout(120);
+  await p.mouse.up(); await p.waitForTimeout(500);
+});
+await step('dragging an end changes the length, not the start',async()=>{
+  calls.length=0;
+  await dragBy('21 Days of Prayer',2,'end');
+  const c=calls.filter(x=>x.action==='move').pop();
+  if(!c)throw new Error('nothing was written');
+  if(c.date!=='2027-01-05')throw new Error('the start moved too: '+c.date);
+  if(c.end!=='2027-01-27')throw new Error('the end went to '+c.end+', expected 2027-01-27');
+});
+await step('a drag that moved nothing is a click, and opens the card',async()=>{
+  const bx=await barOf('NYC Launch');
+  await p.mouse.move(bx.x+bx.width/2,bx.y+bx.height/2);
+  await p.mouse.down(); await p.mouse.up();
+  await p.waitForTimeout(400);
+  if(!await p.evaluate(()=>!!document.querySelector('.cardWrap.open')))throw new Error('the card did not open');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+});
+await step('a drag that DID move does not also open the card',async()=>{
+  await dragBy('Eric Johnson',2);
+  if(await p.evaluate(()=>!!document.querySelector('.cardWrap.open')))throw new Error('a drag opened the card');
+});
+// The flag that stops a drag opening the card has to clear itself: a mouse
+// drag often produces no click at all, and a flag left set swallows the next
+// real one.
+await step('and the click after that still works',async()=>{
+  const bx=await barOf('Eric Johnson');
+  await p.mouse.move(bx.x+bx.width/2,bx.y+bx.height/2);
+  await p.mouse.down(); await p.mouse.up();
+  await p.waitForTimeout(400);
+  if(!await p.evaluate(()=>!!document.querySelector('.cardWrap.open')))throw new Error('the click after a drag was swallowed');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+});
+await step('a write that fails puts the bar back and says it did not move',async()=>{
+  await p.evaluate(()=>{EVENTS.find(e=>e.title==='MSC Brazil show').graphId='fail';render();});
+  const was=await p.evaluate(()=>{const e=EVENTS.find(x=>x.title==='MSC Brazil show');return e.date+'|'+e.dateEnd;});
+  await dragBy('MSC Brazil',-3);
+  const now=await p.evaluate(()=>{const e=EVENTS.find(x=>x.title==='MSC Brazil show');return e.date+'|'+e.dateEnd;});
+  if(now!==was)throw new Error('a failed write left it at '+now+', not '+was);
+  const t=await p.evaluate(()=>{const x=document.getElementById('calToast');return x.className+'|'+x.textContent;});
+  if(!/bad/.test(t))throw new Error('a failed write did not read as a failure: '+t);
+  if(/saved/i.test(t))throw new Error('it claimed a save that did not happen: '+t);
+  await p.evaluate(()=>{EVENTS.find(e=>e.title==='MSC Brazil show').graphId='f';});
+});
+await step('a repeating event cannot be dragged at all',async()=>{
+  const r=await p.evaluate(()=>{
+    const e=EVENTS.find(x=>x.title==='Weekly Prayer');
+    const btn=[...document.querySelectorAll('.rm-ev')].find(x=>(x.getAttribute('aria-label')||'').includes('Weekly Prayer'));
+    return {can:rmCanDrag(e),cls:btn?btn.className:'(not drawn)'};});
+  if(r.can)throw new Error('a repeating event is draggable — moving the series moves every date');
+  if(/can-drag/.test(r.cls))throw new Error('it is still marked grabbable: '+r.cls);
+});
+
+console.log('--- the left side is colour-coded ---');
+await step('every row carries its own colour, and none of them share one',async()=>{
+  const r=await p.evaluate(()=>[...document.querySelectorAll('.rm-rowname')]
+    .map(x=>({label:x.textContent.trim(),hue:x.style.getPropertyValue('--rowhue'),
+               ink:x.style.getPropertyValue('--rowink'),bg:getComputedStyle(x).backgroundColor})));
+  if(r.length!==9)throw new Error(r.length+' rows, expected the nine that are left');
+  if(r.some(x=>!x.hue))throw new Error('a row has no colour: '+JSON.stringify(r));
+  if(r.some(x=>!x.ink))throw new Error('a row has no ink chosen for its fill');
+  const hues=new Set(r.map(x=>x.hue.trim().toLowerCase()));
+  if(hues.size!==9)throw new Error('rows share colours: '+[...hues].join(' '));
+});
+// FILLED with the category colour (Hannita, 1 Dec), with ink picked for it.
+await step('every row name is filled, and its text can be read on the fill',async()=>{
+  const bad=await p.evaluate(()=>{
+    const lum=c=>{const m=c.match(/\d+/g).slice(0,3).map(n=>{const v=n/255;
+      return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4);});
+      return .2126*m[0]+.7152*m[1]+.0722*m[2];};
+    const ratio=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
+    return [...document.querySelectorAll('.rm-rowname')].map(x=>{
+      const c=getComputedStyle(x);
+      return {label:x.textContent.trim(),bg:c.backgroundColor,r:ratio(c.color,c.backgroundColor)};
+    }).filter(x=>/rgba\(0, 0, 0, 0\)/.test(x.bg)||x.r<4.5);
+  });
+  if(bad.length)throw new Error('unreadable or unfilled: '+JSON.stringify(bad));
+});
+
+console.log('--- somebody who may look but not change ---');
+{
+  const q=await open({canEdit:false});
+  await q.evaluate(()=>{ME.app_access={roadmap:true};S.section='calendar';S.view='roadmap';S.viewPicked=true;S.range=monthRange(new Date(2027,0,1));render();});
+  await step('nothing is grabbable when you may not edit the calendar',async()=>{
+    const r=await q.evaluate(()=>({can:document.querySelectorAll('.rm-ev.can-drag').length,
+      all:document.querySelectorAll('.rm-ev').length}));
+    if(r.all===0)throw new Error('nothing drew at all');
+    if(r.can!==0)throw new Error(r.can+' bars are still draggable');
+  });
+  await q.close();
+}
+
+console.log('--- Codex, 1 Dec ---');
+// P2: the Calendar already merges one event's two copies with mergeCards();
+// the roadmap deduped on the exact id, so an event on both calendars drew twice.
+await step('an event on two calendars is ONE bar, not two',async()=>{
+  await p.evaluate(()=>{ME.app_access={roadmap:true};S.section='calendar';S.view='roadmap';S.viewPicked=true;S.range=monthRange(new Date(2027,0,1));S.rmRow='';render();});
+  const n=await p.evaluate(()=>[...document.querySelectorAll('.rm-ev')].filter(x=>/Vision Sunday/.test(x.getAttribute('aria-label')||'')).length);
+  if(n!==1)throw new Error(n+' bars for one Vision Sunday');
+});
+// P2: the hidden count was taken over every event loaded — a ~14-month window —
+// while the number beside it counts one month, so January claimed February's.
+// The subtitle counts what IS on the roadmap for the period on screen, and
+// nothing else — no staff tally, no hidden tally (both toggles are gone).
+await step('the count is this period\'s, and counts only what is drawn',async()=>{
+  const jan=await p.evaluate(()=>{S.range=monthRange(new Date(2027,0,1));render();
+    return {sub:document.querySelector('.rm-bar .sub').textContent,
+            bars:new Set([...document.querySelectorAll('.rm-ev')].map(x=>x.getAttribute('aria-label'))).size};});
+  const n=+(jan.sub.match(/·\s*(\d+)\s*on the roadmap/)||[])[1];
+  if(!n)throw new Error('January says: '+jan.sub);
+  if(n!==jan.bars)throw new Error('it says '+n+' but draws '+jan.bars);
+  const feb=await p.evaluate(()=>{S.range=monthRange(new Date(2027,1,1));render();
+    return document.querySelector('.rm-bar .sub').textContent;});
+  const fn=+(feb.match(/·\s*(\d+)\s*on the roadmap/)||[])[1]||0;
+  if(fn>=n)throw new Error('February counted '+fn+' against January\'s '+n+' — it is not period-scoped');
+  await p.evaluate(()=>{S.range=monthRange(new Date(2027,0,1));render();});
+});
+// P2: approving from the roadmap's card redrew only the Calendar, so the bar
+// stayed pending while the card said Approved.
+await step('approving from the roadmap redraws the roadmap',async()=>{
+  await p.evaluate(()=>{S.section='calendar';S.view='roadmap';S.viewPicked=true;S.range=monthRange(new Date(2027,0,1));render();});
+  const btn=await p.evaluateHandle(()=>[...document.querySelectorAll('.rm-ev')].find(x=>/NYC Launch/.test(x.getAttribute('aria-label')||'')));
+  await btn.asElement().click();
+  await p.waitForTimeout(350);
+  const ok=await p.evaluate(async()=>{
+    const a=[...document.querySelectorAll('.cardWrap button')].find(b=>/^Approve/.test(b.textContent.trim()));
+    if(!a)return 'no Approve button';
+    a.click(); return 'clicked';
+  });
+  if(ok!=='clicked')throw new Error(ok);
+  await p.waitForTimeout(800);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  const still=await p.evaluate(()=>{
+    const b=[...document.querySelectorAll('.rm-ev')].find(x=>/NYC Launch/.test(x.getAttribute('aria-label')||''));
+    return b?b.classList.contains('pend'):'gone';});
+  if(still===true)throw new Error('the bar still reads as proposed after Outlook confirmed');
+});
+
+console.log('--- Codex, second pass ---');
+// P1: Sundays are 1.7fr and every other day 1fr, so dividing the pointer's
+// whole travel by ONE column width lands on the wrong day the moment a drag
+// crosses a Sunday. The first drag test never crossed one.
+await step('a drag across a Sunday lands on the day it was dropped on',async()=>{
+  await p.evaluate(()=>{S.state='all';S.rmRow='';S.range=monthRange(new Date(2027,0,1));render();});
+  calls.length=0;
+  // Eric Johnson sits on Thu Jan 14 by now; drop it on Mon Jan 25, crossing
+  // two Sundays (the 17th and the 24th), both of them wider columns.
+  const bar=await barOf('Eric Johnson');
+  const target=await p.evaluate(()=>{
+    const d=[...document.querySelectorAll('.rm-d')].find(x=>x.querySelector('.rm-num').textContent==='25');
+    const r=d.getBoundingClientRect(); return {x:r.left+r.width/2};});
+  await p.mouse.move(bar.x+bar.width/2,bar.y+bar.height/2);
+  await p.mouse.down();
+  await p.mouse.move(target.x,bar.y+bar.height/2,{steps:14});
+  await p.waitForTimeout(100);
+  const hint=await p.evaluate(()=>document.getElementById('rmHint').textContent);
+  await p.mouse.up();
+  await p.waitForTimeout(600);
+  const c=calls.filter(x=>x.action==='move').pop();
+  if(!c)throw new Error('nothing was written (hint read "'+hint+'")');
+  if(c.date!=='2027-01-25')throw new Error('dropped on the 25th, wrote '+c.date+' (hint said "'+hint+'")');
+});
+
+console.log('--- self-review, Codex out of credits ---');
+// P1: with several month grids on screen, the date was read off whichever ROW
+// OF DAY HEADERS was nearest in Y — so everything below the midpoint between
+// January's header and February's (about row 6 of 11) resolved its date off
+// FEBRUARY's columns. February packs 28 columns into January's width, so the
+// same pixel travel is a different number of days. LA Marathon is the last row
+// of eleven, which is exactly where it bit.
+await step('a low row reads its date off its OWN month, not the next one',async()=>{
+  await p.evaluate(()=>{S.state='all';S.rmRow='';S.rmZoom=1;S.range=qRange(2027,1);render();});
+  calls.length=0;
+  const bar=await barOf('LA Marathon');            // the 'other' row, Jan 10
+  const target=await p.evaluate(()=>{
+    // the 22nd IN JANUARY'S OWN GRID, the first of the three
+    const g=document.querySelectorAll('.rm-grid')[0];
+    const d=g.querySelector('.rm-d[data-d="2027-01-22"]');
+    const r=d.getBoundingClientRect();return {x:r.left+r.width/2};});
+  await p.mouse.move(bar.x+bar.width/2,bar.y+bar.height/2);
+  await p.mouse.down();
+  // purely horizontal: the row it is in must not change the answer
+  await p.mouse.move(target.x,bar.y+bar.height/2,{steps:14});
+  await p.waitForTimeout(120);
+  const hint=await p.evaluate(()=>document.getElementById('rmHint').textContent);
+  await p.mouse.up(); await p.waitForTimeout(600);
+  const c=calls.filter(x=>x.action==='move').pop();
+  if(!c)throw new Error('nothing was written (hint read "'+hint+'")');
+  if(c.date!=='2027-01-22')throw new Error('dropped on 22 Jan, wrote '+c.date+' (hint said "'+hint+'")');
+  await p.evaluate(()=>{EVENTS.filter(e=>/LA Marathon/.test(e.title))
+      .forEach(e=>{e.date='2027-01-10';e.dateEnd='2027-01-10';});
+    S.range=monthRange(new Date(2027,0,1));render();});
+});
+// The hint is the only thing anybody reads while dragging, and it was inside
+// the scrolling grid at top:-24px — start-side overflow, clipped, never on
+// screen. Asserting textContent could not catch that, so assert the pixel.
+await step('the drag hint is actually on screen, not clipped by the grid',async()=>{
+  await p.evaluate(()=>{S.state='all';S.rmRow='';S.rmZoom=1;S.range=monthRange(new Date(2027,0,1));render();});
+  const bar=await barOf('Vision Sunday'), w=await colW();
+  await p.mouse.move(bar.x+bar.width/2,bar.y+bar.height/2);
+  await p.mouse.down();
+  await p.mouse.move(bar.x+bar.width/2+w*2,bar.y+bar.height/2,{steps:8});
+  await p.waitForTimeout(100);
+  const r=await p.evaluate(()=>{
+    const h=document.getElementById('rmHint');
+    const b=h.getBoundingClientRect();
+    const seen=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);
+    return {text:h.textContent,w:b.width,
+      inView:b.top>=0&&b.bottom<=innerHeight&&b.left>=0&&b.right<=innerWidth,
+      // pointer-events:none means the hit is whatever is UNDER it — what
+      // matters is that the hint's box is on screen and has been painted
+      painted:getComputedStyle(h).display!=='none'&&b.width>0,under:seen&&seen.tagName};
+  });
+  await p.mouse.up(); await p.waitForTimeout(400);
+  if(!/Move to/.test(r.text))throw new Error('the hint said "'+r.text+'"');
+  if(!r.painted)throw new Error('the hint has no box');
+  if(!r.inView)throw new Error('the hint is off screen: '+JSON.stringify(r));
+});
+// And the other half of the same mistake: running off the side of ONE month is
+// not running off the end of the period when the months either side are drawn.
+// With ONE grid across the period, February is in the middle of the timeline
+// rather than its own grid — so the only true edges are the quarter's own
+// first and last day, and a point inside February is neither.
+await step('only the period\'s own ends are the end of the period',async()=>{
+  await p.evaluate(()=>{S.state='all';S.rmRow='';S.rmZoom=1;S.range=qRange(2027,1);render();});
+  const r=await p.evaluate(()=>{
+    const g=document.querySelector('.rm-grid'), b=g.getBoundingClientRect();
+    const feb=document.querySelector('.rm-d[data-d="2027-02-01"]').getBoundingClientRect();
+    const jan=document.querySelector('.rm-d[data-d="2027-01-01"]').getBoundingClientRect();
+    const y=b.top+b.height/2;
+    return {mid:rmPastEdge(feb.left+feb.width/2,y), midDay:rmDayAt(feb.left+feb.width/2,y),
+            before:rmPastEdge(jan.left-40,y)};});
+  if(r.mid)throw new Error('a point inside February read as past the end');
+  if(r.midDay!=='2027-02-01')throw new Error('1 Feb resolved as '+r.midDay);
+  if(!r.before)throw new Error('dragging off the START of the quarter was not an edge');
+});
+
+console.log('--- Codex, third pass ---');
+// P1: pointercancel ran the same commit path as pointerup, so a drag the
+// browser took away — an OS gesture, palm rejection — wrote to Outlook.
+// A drag cannot cross into the next month yet. That is a real limit, and the
+// test is that it SAYS so rather than the bar silently refusing to move.
+await step('dragging past the end of the PERIOD says so, and stays inside it',async()=>{
+  await p.evaluate(()=>{S.state='all';S.rmRow='';S.range=monthRange(new Date(2027,0,1));render();});
+  calls.length=0;
+  const bar=await barOf('MSC Brazil');
+  const wrap=await p.evaluate(()=>document.querySelector('.rm-wrap').getBoundingClientRect().right);
+  await p.mouse.move(bar.x+bar.width/2,bar.y+bar.height/2);
+  await p.mouse.down();
+  await p.mouse.move(wrap+180,bar.y+bar.height/2,{steps:10});
+  await p.waitForTimeout(120);
+  const hint=await p.evaluate(()=>document.getElementById('rmHint').textContent);
+  if(!/widen the time range/.test(hint))throw new Error('the hint said "'+hint+'"');
+  await p.mouse.up(); await p.waitForTimeout(500);
+  const last=calls.filter(x=>x.action==='move').pop();
+  if(last&&!last.date.startsWith('2027-01'))throw new Error('it left the period: '+last.date);
+});
+// With a wider period the next month's columns are on screen, so a drag CAN
+// cross into it — the old wall was the single-month grid, not a rule.
+await step('with a quarter showing, a drag crosses into the next month',async()=>{
+  await p.evaluate(()=>{S.range=qRange(2027,1);S.rmZoom=1;render();});
+  calls.length=0;
+  const bar=await barOf('Eric Johnson');
+  const target=await p.evaluate(()=>{
+    const d=document.querySelector('.rm-d[data-d="2027-02-03"]');
+    const r=d.getBoundingClientRect();return {x:r.left+r.width/2,y:r.bottom+40};});
+  await p.mouse.move(bar.x+bar.width/2,bar.y+bar.height/2);
+  await p.mouse.down();
+  // February is its own grid BELOW January's, so crossing into it means
+  // dragging down into that grid as well as across — which is exactly what
+  // giving every day cell its own date makes possible.
+  await p.mouse.move(target.x,target.y,{steps:14});
+  await p.waitForTimeout(120);
+  await p.mouse.up(); await p.waitForTimeout(600);
+  const c=calls.filter(x=>x.action==='move').pop();
+  if(!c)throw new Error('nothing was written');
+  if(c.date!=='2027-02-03')throw new Error('dropped on 3 Feb, wrote '+c.date);
+  // put the fixture back in January so the steps after this one are testing
+  // themselves rather than this one's leftovers
+  await p.evaluate(()=>{EVENTS.filter(e=>/Eric Johnson/.test(e.title))
+      .forEach(e=>{e.date='2027-01-17';e.dateEnd='2027-01-17';});
+    S.range=monthRange(new Date(2027,0,1));render();});
+});
+await step('a cancelled drag writes nothing',async()=>{
+  await p.evaluate(()=>{S.state='all';S.rmRow='';S.range=monthRange(new Date(2027,0,1));render();});
+  calls.length=0;
+  const was=await p.evaluate(()=>{const e=EVENTS.find(x=>x.title==='Eric Johnson - Guest speaker');return e.date;});
+  const bar=await barOf('Eric Johnson'), w=await colW();
+  await p.mouse.move(bar.x+bar.width/2,bar.y+bar.height/2);
+  await p.mouse.down();
+  await p.mouse.move(bar.x+bar.width/2+w*3,bar.y+bar.height/2,{steps:8});
+  await p.waitForTimeout(80);
+  // the browser takes the drag away mid-gesture
+  await p.evaluate(()=>document.dispatchEvent(new PointerEvent('pointercancel',{bubbles:true})));
+  await p.waitForTimeout(500);
+  await p.mouse.up(); await p.waitForTimeout(300);
+  const moves=calls.filter(x=>x.action==='move');
+  if(moves.length)throw new Error('a cancelled drag wrote '+JSON.stringify(moves));
+  const now=await p.evaluate(()=>{const e=EVENTS.find(x=>x.title==='Eric Johnson - Guest speaker');return e.date;});
+  if(now!==was)throw new Error('a cancelled drag moved it on screen: '+was+' → '+now);
+});
+// P2: a card merging the planning board's copy with Outlook's can only have
+// its Outlook half written from here, and moving half splits the card in two.
+await step('a card the board also owns can still be dragged',async()=>{
+  const r=await p.evaluate(()=>{
+    // the planning board's own copy of an event: type 'event', no graphId, so
+    // nothing here can write it — the board owns its date
+    const a=EVENTS.find(x=>x.title==='Arena Community Call');
+    const board={id:'pm:x',graphId:null,type:'event',title:a.title,date:a.date,dateEnd:a.date,
+      allDay:true,pending:false,recurring:false,private:false};
+    EVENTS.push(board); render();
+    const card=rmCards().find(c=>(c.parts||[]).includes(board));
+    const out={merged:!!card&&card.parts.length>1,
+      can:card?rmCanDrag(card):null,
+      cls:card?((document.querySelector('[data-ev="'+card.id+'"]')||{}).className||'(not drawn)'):'(no card)'};
+    EVENTS.splice(EVENTS.indexOf(board),1); render();
+    return out;
+  });
+  if(!r.merged)throw new Error('the board copy did not merge with the Outlook one');
+  // Hannita, 1 Dec: she needs to drag "basically everything" on the 2027
+  // calendar, and a card routinely carries a board copy this cannot write.
+  if(!r.can)throw new Error('it is not draggable, which takes the drag off most of the real board');
+  if(!/can-drag/.test(r.cls))throw new Error('it is not marked grabbable: '+r.cls);
+});
+// P2: one copy saved and the other refused left the refused one showing the
+// new date, so the page disagreed with Outlook about where it is.
+await step('when one copy fails, THAT copy goes back and the other stays',async()=>{
+  const r=await p.evaluate(async()=>{
+    // a two-copy card where the Erwin half will be refused
+    const a=EVENTS.find(x=>x.title==='Vision Sunday'&&x.type!=='erwin'&&x.graphId);
+    const b=EVENTS.find(x=>x.type==='erwin'&&x.title==='Vision Sunday');
+    if(!a||!b)return {none:true};
+    b.graphId='fail';
+    const was={a:a.date,b:b.date};
+    const card=rmCards().find(c=>(c.parts||[]).includes(a));
+    RMDRAG.on=card;RMDRAG.btn=document.querySelector('.rm-ev');RMDRAG.mode='move';
+    RMDRAG.shift=2;RMDRAG.moved=true;RMDRAG.d0=1;
+    await rmDragEnd();
+    return {was,a:a.date,b:b.date};
+  });
+  if(r.none)throw new Error('the fixture no longer has two copies of Vision Sunday');
+  if(r.a===r.was.a)throw new Error('the copy that saved did not move: '+r.a);
+  if(r.b!==r.was.b)throw new Error('the copy Outlook refused is showing '+r.b+', not '+r.was.b);
+});
+
+console.log('--- the second round (Hannita, 1 Dec afternoon) ---');
+// "all the days need to be the same size". Sundays were 1.7fr, which made the
+// grid read as a calendar and made a bar's length mean something other than
+// how many days it runs.
+await step('every day column is the same width, Sundays included',async()=>{
+  await p.evaluate(()=>{S.state='all';S.rmRow='';S.rmZoom=1;
+    S.range=monthRange(new Date(2027,0,1));render();});
+  const w=await p.evaluate(()=>[...document.querySelectorAll('.rm-d[data-d]')]
+    .map(x=>+x.getBoundingClientRect().width.toFixed(1)));
+  if(w.length!==31)throw new Error(w.length+' day columns in January');
+  const spread=Math.max(...w)-Math.min(...w);
+  if(spread>1.5)throw new Error('columns differ by '+spread.toFixed(1)+'px: '+Math.min(...w)+'…'+Math.max(...w));
+});
+// "soft gray lines vertically" — one per day, so a bar can be read back to a
+// column without a calendar's heavy ruling.
+await step('the rows carry soft vertical lines, one per day',async()=>{
+  const r=await p.evaluate(()=>{
+    const b=document.querySelector('.rm-rowbody'), g=document.querySelector('.rm-grid');
+    const st=getComputedStyle(b);
+    return {img:st.backgroundImage,size:st.backgroundSize,days:g.style.getPropertyValue('--days').trim()};});
+  if(!/gradient/.test(r.img))throw new Error('no gridlines are drawn: '+r.img);
+  if(r.days!=='31')throw new Error('--days is "'+r.days+'", so the lines would not land on the days');
+});
+// "Roadmap does not need the birthday / also road map does not need ptos" —
+// and an anniversary in a NAMED row was the one kind that still showed.
+await step('birthdays, PTO and anniversaries never show, whatever row they fall in',async()=>{
+  const r=await p.evaluate(()=>{
+    const seen=[...document.querySelectorAll('.rm-ev')].map(x=>x.getAttribute('aria-label')||'');
+    return {seen,anniv:rmIsStaff({title:"Erwin & Kim's Anniversary (1984)",date:'2027-01-06',type:'erwin',cal:'erwin'}),
+            bday:rmIsStaff({title:"Maria's Birthday",date:'2027-01-06',type:'cal'}),
+            pto:rmIsStaff({title:'Andres F PTO',date:'2027-01-06',type:'cal'})};});
+  if(!r.anniv)throw new Error('an anniversary is not treated as staff business');
+  if(!r.bday||!r.pto)throw new Error('a birthday or PTO is not treated as staff business');
+  if(r.seen.some(t=>/Birthday|Anniversary|PTO/i.test(t)))
+    throw new Error('one is still drawn: '+r.seen.filter(t=>/Birthday|Anniversary|PTO/i.test(t)).join(' | '));
+});
+// "Speakers are not showing" — nothing on the calendar is NAMED after a
+// speaker; who is speaking lives in the planning board's own speaker field.
+await step('LA Speakers is drawn from the board\'s speaker field',async()=>{
+  const r=await p.evaluate(()=>{
+    EVENTS.push({id:'pm:sun1',type:'event',title:'Sunday Gathering',date:'2027-01-10',
+      dateEnd:'2027-01-10',speaker:'Erwin McManus',campus:'LA',boardId:'b1'});
+    render();
+    const bars=[...document.querySelectorAll('.rm-ev')].map(x=>x.getAttribute('aria-label')||'');
+    return {bars,row:rmRow({rmSpeaker:true,title:'Erwin McManus',date:'2027-01-10'}),
+            staff:rmIsStaff({rmSpeaker:true,title:'Erwin McManus',date:'2027-01-10'})};});
+  if(r.row!=='speakers')throw new Error('a speaker lands in '+r.row);
+  if(r.staff)throw new Error('a speaker is treated as staff noise');
+  if(!r.bars.some(t=>/Erwin McManus/.test(t)))throw new Error('the speaker is not drawn: '+r.bars.join(' | '));
+  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>e.id!=='pm:sun1');render();});
+});
+// "whatever is in erwin's calendar that is already in mosaic's calendar do not
+// duplicate it" — a COPY gets its own uid and rarely the same title.
+await step('an Erwin copy of a Mosaic entry is ONE card, not two',async()=>{
+  const r=await p.evaluate(()=>{
+    EVENTS.push({id:'cal:os',graphId:'os',cal:'mosaic',type:'cal',title:'Only Spirit',
+      date:'2027-01-20',dateEnd:'2027-01-20',allDay:true,recurring:false,private:false});
+    EVENTS.push({id:'erwin:os2',graphId:'os2',cal:'erwin',type:'erwin',title:'Only Spirit Tour',
+      date:'2027-01-20',dateEnd:'2027-01-20',allDay:true,recurring:false,private:false});
+    render();
+    return [...document.querySelectorAll('.rm-ev')]
+      .filter(x=>/Only Spirit/.test(x.getAttribute('aria-label')||'')).length;});
+  if(r!==1)throw new Error('one event drew as '+r+' bars');
+  // and the guard holds: a short name must not swallow its day
+  const short=await p.evaluate(()=>{
+    EVENTS.push({id:'cal:n1',graphId:'n1',cal:'mosaic',type:'cal',title:'NYC',
+      date:'2027-01-21',dateEnd:'2027-01-21',allDay:true});
+    EVENTS.push({id:'erwin:n2',graphId:'n2',cal:'erwin',type:'erwin',title:'NYC Leaders Dinner',
+      date:'2027-01-21',dateEnd:'2027-01-21',allDay:true});
+    render();
+    return [...document.querySelectorAll('.rm-ev')]
+      .filter(x=>/NYC/.test(x.getAttribute('aria-label')||'')).length;});
+  if(short<2)throw new Error('a three-letter name swallowed a different event');
+  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>!['cal:os','erwin:os2','cal:n1','erwin:n2'].includes(e.id));render();});
+});
+// "have a hide from the roadmap option" — by NAME, because "Sunday Gathering"
+// is thirteen entries in a quarter.
+await step('hiding by name takes every date of it off, and nothing else',async()=>{
+  // three entries sharing one name, as the weekly Sunday Gathering does
+  await p.evaluate(()=>{window.__rmHidden=[];RM_HIDDEN=new Set();
+    S.range=monthRange(new Date(2027,0,1));
+    [10,17,24].forEach((d,i)=>EVENTS.push({id:'cal:sg'+i,graphId:'sg'+i,cal:'mosaic',type:'cal',
+      title:'Sunday Gathering',date:'2027-01-'+d,dateEnd:'2027-01-'+d,allDay:true}));
+    render();});
+  const before=await p.evaluate(()=>[...document.querySelectorAll('.rm-ev')]
+    .filter(x=>/Sunday Gathering/.test(x.getAttribute('aria-label')||'')).length);
+  if(before<3)throw new Error('the fixture has only '+before+' to hide');
+  const after=await p.evaluate(async()=>{
+    const card=EVENTS.find(e=>/^Sunday Gathering$/.test(e.title||''));
+    const r=await setRoadmapHidden(card,true); render();
+    return {ok:r.ok,bars:[...document.querySelectorAll('.rm-ev')]
+      .filter(x=>/Sunday Gathering/.test(x.getAttribute('aria-label')||'')).length,
+      sub:document.querySelector('.rm-bar .sub').textContent,
+      others:document.querySelectorAll('.rm-ev').length};});
+  if(!after.ok)throw new Error('the write was refused');
+  if(after.bars)throw new Error(after.bars+' are still drawn');
+  // HIDDEN MEANS HIDDEN: no count, and nothing offers to show them again.
+  if(/hidden/i.test(after.sub))throw new Error('the subtitle still counts them: '+after.sub);
+  if(await p.evaluate(()=>!!document.querySelector('[data-rmzoom="hidden"]')))
+    throw new Error('Show hidden is still offered');
+  await p.evaluate(async()=>{
+    const card=EVENTS.find(e=>/^Sunday Gathering$/.test(e.title||''));
+    await setRoadmapHidden(card,false);
+    EVENTS=EVENTS.filter(e=>!/^cal:sg/.test(e.id)); render();});
+});
+// NOTHING SAYS IT WORKED BEFORE THE DATABASE DOES.
+await step('a refused hide changes nothing and says so',async()=>{
+  const r=await p.evaluate(async()=>{
+    window.__rmHideFail=true;
+    const card=EVENTS.find(e=>/Arena Call/.test(e.title||''));
+    const was=card&&card.title;
+    const res=await setRoadmapHidden(card,true);
+    window.__rmHideFail=false;
+    render();
+    return {ok:res.ok,hidden:RM_HIDDEN.size,
+      bars:[...document.querySelectorAll('.rm-ev')]
+        .filter(x=>/Arena Call/.test(x.getAttribute('aria-label')||'')).length};});
+  if(r.ok)throw new Error('a refused write reported success');
+  if(r.hidden)throw new Error('it hid something locally anyway');
+  if(!r.bars)throw new Error('the bar went even though the write failed');
+});
+// "add fullscreen view button instead"
+await step('full screen fills the window, and Escape leaves it',async()=>{
+  const on=await p.evaluate(()=>{rmFullScreen(true);
+    return {cls:document.body.classList.contains('rm-full'),state:S.rmFull,
+      label:[...document.querySelectorAll('[data-rmzoom="full"]')].map(b=>b.textContent)[0]};});
+  if(!on.cls||!on.state)throw new Error('full screen did not turn on');
+  if(!/Exit/.test(on.label||''))throw new Error('the button still offers to enter: '+on.label);
+  const off=await p.evaluate(()=>{rmFullScreen(false);
+    return {cls:document.body.classList.contains('rm-full'),state:S.rmFull,
+      label:[...document.querySelectorAll('[data-rmzoom="full"]')].map(b=>b.textContent)[0]};});
+  if(off.cls||off.state)throw new Error('it did not come back out');
+  if(!/Full screen/.test(off.label||''))throw new Error('the button reads "'+off.label+'"');
+});
+
+console.log('--- self-review, Codex out of credits (round two) ---');
+// 🐛 P1: the loose cross-calendar title rule ran inside mergeCards(), which is
+// what Month, List and evOn() use — so it could HIDE a real event from the
+// Calendar. A rule about what gets included must not reach past the view it
+// was asked for.
+await step('the loose title rule is the roadmap\'s alone, not the Calendar\'s',async()=>{
+  const r=await p.evaluate(()=>{
+    EVENTS.push({id:'cal:la1',graphId:'la1',cal:'mosaic',type:'cal',title:'Leadership Advance',
+      date:'2027-01-19',dateEnd:'2027-01-19',allDay:true});
+    EVENTS.push({id:'erwin:la2',graphId:'la2',cal:'erwin',type:'erwin',title:'Leadership Advance Prep Call',
+      date:'2027-01-19',dateEnd:'2027-01-19',allDay:true});
+    const mine=c=>/Leadership Advance/.test(c.title||'')&&c.date==='2027-01-19';
+    const onDay=evOn(new Date(2027,0,19)).filter(mine);
+    const onRoad=rmCards().filter(mine);
+    return {cal:onDay.length,road:onRoad.length};});
+  if(r.cal!==2)throw new Error('the Calendar folded them into '+r.cal+' — the Prep Call is gone from Month and List');
+  if(r.road!==1)throw new Error('the roadmap drew '+r.road+', so the merge is not applied where it was asked for');
+  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>!['cal:la1','erwin:la2'].includes(e.id));render();});
+});
+// 🐛 P1: .rm-corner-top carries BOTH classes, so the shared top:28px pushed the
+// empty black cell down over the period label and covered it at z-index 6.
+await step('the period label in the corner is not covered by the band\'s corner',async()=>{
+  await p.evaluate(()=>{S.range=qRange(2027,1);render();});
+  const r=await p.evaluate(()=>{
+    const c=[...document.querySelectorAll('.rm-corner')].find(x=>!x.classList.contains('rm-corner-top'));
+    const b=c.getBoundingClientRect();
+    const hit=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);
+    return {text:c.textContent.trim(),covered:hit!==c&&!c.contains(hit)};});
+  if(!/Q1 2027/.test(r.text))throw new Error('the corner reads "'+r.text+'"');
+  if(r.covered)throw new Error('something is drawn over the period label');
+});
+// 🐛 a speaker bar was inert — a 'spk:' id is not in EVENTS, so openCard()
+// bailed on its first line and clicking did nothing at all.
+await step('clicking a speaker opens the gathering it was read from',async()=>{
+  await p.evaluate(()=>{S.range=monthRange(new Date(2027,0,1));
+    EVENTS.push({id:'pm:sun9',type:'event',title:'Sunday Gathering',date:'2027-01-10',
+      dateEnd:'2027-01-10',speaker:'Erwin McManus',campus:'LA',boardId:'b9'});
+    render();});
+  const id=await p.evaluate(()=>{
+    const b=[...document.querySelectorAll('.rm-ev')].find(x=>/Erwin McManus/.test(x.getAttribute('aria-label')||''));
+    return b?b.dataset.ev:null;});
+  if(!id)throw new Error('the speaker is not drawn');
+  const real=await p.evaluate(i=>EVENTS.some(e=>e.id===i),id);
+  if(!real)throw new Error('the bar points at '+id+', which is not an event — the click would do nothing');
+  const bx=await barOf('Erwin McManus');
+  await p.mouse.click(bx.x+bx.width/2,bx.y+bx.height/2);
+  await p.waitForTimeout(300);
+  if(!await p.evaluate(()=>!!document.querySelector('.cardWrap.open')))throw new Error('no card opened');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>e.id!=='pm:sun9');render();});
+});
+// The only way OUT of full screen is the roadmap's own toolbar, so leaving the
+// view while full screen left the rail and top bar hidden with no exit.
+await step('leaving the roadmap leaves full screen with it',async()=>{
+  await p.evaluate(()=>{rmFullScreen(true);});
+  if(!await p.evaluate(()=>document.body.classList.contains('rm-full')))throw new Error('full screen did not turn on');
+  const after=await p.evaluate(()=>{S.view='month';render();
+    return {cls:document.body.classList.contains('rm-full'),state:S.rmFull};});
+  if(after.cls||after.state)throw new Error('the page is still full screen on Month, with no way back');
+  await p.evaluate(()=>{S.view='roadmap';render();});
+});
+
+console.log('--- the third round (Hannita, 1 Dec evening) ---');
+// "wherever there was a question mark, we don't need the question mark on this
+// roadmap view... when I click on something, it should just have the pending
+// tag in the box". The "?" is still how pending is RECORDED.
+await step('the roadmap drops the "?", and still knows what is pending',async()=>{
+  await p.evaluate(()=>{S.state='all';S.rmRow='';S.rmHideRows=new Set();
+    S.range=monthRange(new Date(2027,0,1));render();});
+  const r=await p.evaluate(()=>{
+    const names=[...document.querySelectorAll('.rm-ev,.rm-lab')].map(x=>x.getAttribute('aria-label')||x.textContent||'');
+    return {q:names.filter(t=>/\?/.test(t)),
+      stillPending:isPendingE({title:'Something?',pending:true}),
+      rmT:rmT({title:'NYC Launch Sunday?'}),raw:rawT({title:'NYC Launch Sunday?'})};});
+  if(r.q.length)throw new Error('a "?" is still drawn: '+r.q.join(' | '));
+  if(r.rmT!=='NYC Launch Sunday')throw new Error('rmT gave "'+r.rmT+'"');
+  if(r.raw!=='NYC Launch Sunday?')throw new Error('the title itself was changed: "'+r.raw+'"');
+  if(!r.stillPending)throw new Error('pending stopped being readable');
+});
+// "Each Sunday has an LA speaker confirmed. Why don't I see it on here?" —
+// because the speaker is in the calendar entry's DESCRIPTION, not on the board.
+await step('a speaker written in the description fills LA Speakers',async()=>{
+  const r=await p.evaluate(()=>{
+    EVENTS.push({id:'cal:spk1',graphId:'spk1',cal:'mosaic',type:'cal',title:'Sunday Gathering LA',
+      date:'2027-01-24',dateEnd:'2027-01-24',allDay:true,
+      desc:'Sunday. Speaker: Eric Bryant. Source: Mosaic Q1 2027 "Always Jesus".'});
+    EVENTS.push({id:'cal:spk2',graphId:'spk2',cal:'mosaic',type:'cal',title:'Sunday Gathering LA 2',
+      date:'2027-01-26',dateEnd:'2027-01-26',allDay:true,desc:'Sunday. Speaker: TBD.'});
+    render();
+    return {bars:[...document.querySelectorAll('.rm-ev,.rm-lab')].map(x=>x.getAttribute('aria-label')||x.textContent||''),
+            one:speakerOf({desc:'Sunday. Speaker: Eric Bryant. Source: x'}),
+            tbd:speakerOf({desc:'Speaker: TBD'}), none:speakerOf({desc:'no speaker here'}),
+            board:speakerOf({speaker:'Erwin McManus'})};});
+  if(r.one!=='Eric Bryant')throw new Error('read the description as "'+r.one+'"');
+  if(r.tbd)throw new Error('TBD was treated as a speaker: "'+r.tbd+'"');
+  if(r.none)throw new Error('invented a speaker from nothing: "'+r.none+'"');
+  if(r.board!=='Erwin McManus')throw new Error('the board field stopped working');
+  if(!r.bars.some(t=>/Eric Bryant/.test(t)))throw new Error('the speaker is not drawn: '+r.bars.join(' | '));
+  if(r.bars.some(t=>/TBD/i.test(t)))throw new Error('a TBD speaker was drawn');
+  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>!/^cal:spk/.test(e.id));render();});
+});
+// "All of them should be defaulted selected, but then if I want to unselect
+// some, I should have the option to do that."
+await step('the Roadmap rows filter starts all-on and switches a row off',async()=>{
+  const start=await p.evaluate(()=>{S.rmHideRows=new Set();render();
+    return {rows:document.querySelectorAll('.rm-rowname').length,
+            n:+(document.querySelector('.rm-bar .sub').textContent.match(/·\s*(\d+)\s*on the roadmap/)||[])[1]};});
+  if(start.rows!==9)throw new Error(start.rows+' rows drawn, expected nine');
+  const off=await p.evaluate(()=>{applyFilterOpt('rmrow:arena');render();
+    return {rows:document.querySelectorAll('.rm-rowname').length,
+            names:[...document.querySelectorAll('.rm-rowname')].map(x=>x.textContent.trim()),
+            arena:[...document.querySelectorAll('.rm-ev')].filter(x=>/Arena/.test(x.getAttribute('aria-label')||'')).length,
+            n:+(document.querySelector('.rm-bar .sub').textContent.match(/·\s*(\d+)\s*on the roadmap/)||[])[1],
+            struck:!!document.querySelector('.rm-kitem.off')};});
+  if(off.rows!==8)throw new Error('switching Arena off left '+off.rows+' rows');
+  if(off.names.some(n=>/Arena/i.test(n)))throw new Error('the Arena row is still drawn');
+  if(off.arena)throw new Error(off.arena+' Arena bars are still drawn');
+  if(!(off.n<start.n))throw new Error('the count did not drop: '+off.n+' of '+start.n);
+  if(!off.struck)throw new Error('the colour key does not show it is off');
+  await p.evaluate(()=>{applyFilterOpt('rmrow:arena');render();});
+});
+// "why are there two campus categories in the filter?"
+await step('the Filter panel has ONE Campus row',async()=>{
+  const labels=await p.evaluate(()=>{S.fpanel=true;render();
+    return [...document.querySelectorAll('#fPop [data-frow]')].map(x=>x.textContent.replace(/\s+/g,' ').trim());});
+  const campus=labels.filter(t=>t.startsWith('Campus'));
+  if(campus.length!==1)throw new Error(campus.length+' Campus rows: '+labels.join(' | '));
+  if(!labels.some(t=>/^Roadmap rows/.test(t)))throw new Error('the Roadmap rows filter is missing: '+labels.join(' | '));
+  await p.evaluate(()=>{S.fpanel=false;render();});
+});
+
+console.log('--- the names are frozen, the month stays (Hannita, 1 Dec) ---');
+// "as I'm scrolling to the left, I should not block the Q1 2027. Like that
+// should be a frozen row completely." A sticky GRID ITEM can only travel
+// inside its own grid area, so the old single grid let the names slide away
+// after about a screen's width. The names are their own pane now.
+await step('the names and the corner stay put at any scroll',async()=>{
+  await p.evaluate(()=>{S.rmRow='';S.rmHideRows=new Set();S.rmZoom=1.3;
+    S.range=qRange(2027,1);render();});
+  const at=async x=>{await p.evaluate(v=>{document.querySelector('.rm-wrap').scrollLeft=v;},x);
+    await p.waitForTimeout(80);
+    return p.evaluate(()=>{
+      const cor=[...document.querySelectorAll('.rm-corner')].find(c=>!c.classList.contains('rm-corner-top'));
+      const nm=document.querySelector('.rm-rowname');
+      return {corner:+cor.getBoundingClientRect().left.toFixed(0),
+              name:+nm.getBoundingClientRect().left.toFixed(0),
+              text:cor.textContent.trim()};});};
+  const a=await at(0), b=await at(1500), c=await at(3000);
+  if(a.corner!==b.corner||b.corner!==c.corner)
+    throw new Error('the corner moved: '+[a.corner,b.corner,c.corner].join(' → '));
+  if(a.name!==b.name||b.name!==c.name)
+    throw new Error('the row names moved: '+[a.name,b.name,c.name].join(' → '));
+  if(!/Q1 2027/.test(c.text))throw new Error('the corner reads "'+c.text+'" after scrolling');
+  await p.evaluate(()=>{document.querySelector('.rm-wrap').scrollLeft=0;S.rmZoom=1;render();});
+});
+// "The month title should still be visible until I actually go into the next
+// month." The label sticks to the left of the view, and no further than the
+// last day of its own month.
+await step('the month name stays until the next month starts',async()=>{
+  await p.evaluate(()=>{S.rmZoom=1.3;S.range=qRange(2027,1);render();});
+  const seen=async x=>{await p.evaluate(v=>{document.querySelector('.rm-wrap').scrollLeft=v;},x);
+    await p.waitForTimeout(80);
+    return p.evaluate(()=>{const sc=document.querySelector('.rm-wrap').getBoundingClientRect();
+      return [...document.querySelectorAll('.rm-mcell>span')]
+        .map(s=>({t:s.textContent.trim(),l:s.getBoundingClientRect().left}))
+        .filter(m=>m.l>=sc.left-2&&m.l<sc.right).map(m=>m.t);});};
+  const mid=await seen(600);
+  if(!mid.some(t=>/January/.test(t)))throw new Error('January is gone while still inside January: '+mid.join(', '));
+  const far=await seen(3000);
+  if(!far.length)throw new Error('no month name is on screen at the end of the period');
+  await p.evaluate(()=>{document.querySelector('.rm-wrap').scrollLeft=0;S.rmZoom=1;render();});
+});
+// Both panes have to agree about how tall every row is, or the names drift
+// out of line with the lanes they name.
+await step('each row is the same height in both panes',async()=>{
+  const bad=await p.evaluate(()=>{
+    const names=[...document.querySelectorAll('.rm-rowname')];
+    const bodies=[...document.querySelectorAll('.rm-rowbody')];
+    if(names.length!==bodies.length)return ['counts differ: '+names.length+' vs '+bodies.length];
+    return names.map((n,i)=>{
+      const a=n.getBoundingClientRect().height, b=bodies[i].getBoundingClientRect().height;
+      return Math.abs(a-b)>1?(n.textContent.trim()+': '+a.toFixed(0)+' vs '+b.toFixed(0)):null;
+    }).filter(Boolean);});
+  if(bad.length)throw new Error('rows out of step — '+bad.join(' | '));
+});
+
+console.log('--- one day, one thing (Hannita, 1 Dec) ---');
+// "there's 3 dates for MLK, and all of this should be consolidated into one...
+// We can't have duplicate things."
+await step('three namings of one holiday are ONE card',async()=>{
+  await p.evaluate(()=>{S.state='all';S.rmRow='';S.rmHideRows=new Set();S.rmZoom=1;
+    S.range=monthRange(new Date(2027,0,1));
+    [['h1','MLK Day','mosaic'],['h2','MLK Holiday (Office Closed)','mosaic'],
+     ['h3','Martin Luther King Day','erwin']].forEach(([id,title,cal])=>
+      EVENTS.push({id:cal+':'+id,graphId:id,cal,type:cal==='erwin'?'erwin':'cal',title,
+        date:'2027-01-18',dateEnd:'2027-01-18',allDay:true}));
+    render();});
+  const r=await p.evaluate(()=>{
+    const bars=[...document.querySelectorAll('.rm-ev')]
+      .map(x=>x.getAttribute('aria-label')||'')
+      .filter(t=>/MLK|Martin Luther/i.test(t));
+    const card=rmCards().find(c=>/MLK|Martin Luther/i.test(c.title||''));
+    return {bars,parts:card?(card.parts||[]).length:0};});
+  if(r.bars.length!==1)throw new Error(r.bars.length+' MLK bars: '+r.bars.join(' | '));
+  if(r.parts<3)throw new Error('the card carries '+r.parts+' parts, so it cannot say which calendars');
+  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>!/:h[123]$/.test(e.id));render();});
+});
+// "NYC Gathering?" and "NYC?" are one gathering — but the city's marathon is not.
+await step('a short name joins the longer one, and the marathon stays out',async()=>{
+  const r=await p.evaluate(()=>{
+    EVENTS.push({id:'cal:n1',graphId:'n1',cal:'mosaic',type:'cal',title:'NYC?',
+      date:'2027-01-26',dateEnd:'2027-01-26',allDay:true,pending:true});
+    EVENTS.push({id:'erwin:n2',graphId:'n2',cal:'erwin',type:'erwin',title:'NYC Gathering?',
+      date:'2027-01-26',dateEnd:'2027-01-26',allDay:true,pending:true});
+    EVENTS.push({id:'erwin:n3',graphId:'n3',cal:'erwin',type:'erwin',title:'NYC Marathon',
+      date:'2027-01-26',dateEnd:'2027-01-26',allDay:true});
+    render();
+    const names=[...document.querySelectorAll('.rm-ev')].map(x=>x.getAttribute('aria-label')||'');
+    return {names,
+            nyc:rmCards().filter(c=>c.date==='2027-01-26'&&/^NYC/.test(c.title||'')&&!/Marathon/i.test(c.title||'')).length,
+            mar:rmCards().filter(c=>c.date==='2027-01-26'&&/Marathon/i.test(c.title||'')).length};});
+  if(r.nyc!==1)throw new Error(r.nyc+' NYC gathering cards on 26 Jan, expected one — '+r.names.filter(t=>/NYC/.test(t)).join(' | '));
+  if(r.mar!==1)throw new Error('the marathon was folded in');
+  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>!/:n[123]$/.test(e.id));render();});
+});
+// "Eric Johnson, he's 2 times as an LA speaker"
+await step('a speaker is one entry, not one per record',async()=>{
+  const r=await p.evaluate(()=>{
+    EVENTS.push({id:'cal:ej',graphId:'ej',cal:'mosaic',type:'cal',title:'Dana Ruiz -Guest speaker',
+      date:'2027-01-31',dateEnd:'2027-01-31',allDay:true,desc:'Sunday. Speaker: Dana Ruiz.'});
+    render();
+    const rows=[...document.querySelectorAll('.rm-rowname')];
+    const spk=rows.find(x=>/LA SPEAKERS/i.test(x.textContent));
+    const body=spk?spk.parentElement.querySelector('.rm-rowbody'):null;
+    return {inRow:body?[...body.querySelectorAll('.rm-ev')]
+              .map(x=>x.getAttribute('aria-label')||'')
+              .filter(t=>/Dana Ruiz/i.test(t)):['no speakers row'],
+            // the entry it was read from keeps its own row rather than vanishing
+            src:rmCards().filter(c=>/Dana Ruiz/i.test(c.title||''))
+              .map(c=>rmRow(c)).sort()};});
+  if(r.inRow.length!==1)throw new Error(r.inRow.length+' Dana Ruiz entries in LA Speakers: '+r.inRow.join(' | '));
+  if(r.src.join(',')!=='la,speakers')throw new Error('rows are '+r.src.join(',')+', expected la,speakers');
+  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>e.id!=='cal:ej');render();});
+});
+
+console.log('--- nothing says pending, but the filter still works ---');
+// Hannita, 1 Dec: "we don't need anything to say pending because everything is
+// pending". The MARKS go; the Calendar's own Everything / Still pending /
+// Approved filter stays, because that is a question somebody asks rather than
+// a label on every bar.
+await step('no bar, tag or key entry mentions pending',async()=>{
+  await p.evaluate(()=>{S.state='all';S.rmRow='';S.range=monthRange(new Date(2027,0,1));render();});
+  const r=await p.evaluate(()=>({
+    pend:document.querySelectorAll('.rm-ev.pend').length,
+    tags:[...document.querySelectorAll('.rm-tag')].filter(t=>/PENDING/i.test(t.textContent)).length,
+    swatches:[...document.querySelectorAll('.rm-key .rm-kitem i')].length,
+    key:document.querySelector('.rm-key').textContent}));
+  if(r.pend)throw new Error(r.pend+' bars are still drawn as pending');
+  if(r.tags)throw new Error(r.tags+' PENDING tags are still on screen');
+  if(/PENDING|not settled/i.test(r.key))throw new Error('the colour key still talks about pending');
+  if(r.swatches!==9)throw new Error(r.swatches+' colour swatches, expected the nine categories');
+});
+await step('the subtitle no longer counts what is pending',async()=>{
+  const sub=await p.evaluate(()=>document.querySelector('.rm-bar .sub').textContent);
+  if(/still pending/.test(sub))throw new Error('the subtitle still counts it: '+sub);
+  if(!/on the roadmap/.test(sub))throw new Error('the subtitle says "'+sub+'"');
+});
+await step('"Still pending" still narrows the roadmap to the undecided',async()=>{
+  const all=await p.evaluate(()=>{S.state='all';render();return document.querySelectorAll('.rm-ev').length;});
+  const pend=await p.evaluate(()=>{S.state='pending';render();
+    return {n:document.querySelectorAll('.rm-ev').length,
+      sub:document.querySelector('.rm-bar .sub').textContent};});
+  if(pend.n===0)throw new Error('nothing is pending in the fixture');
+  if(pend.n>=all)throw new Error('the filter did not narrow anything: '+pend.n+' of '+all);
+  if(!/still pending/.test(pend.sub))throw new Error('the subtitle does not say what is shown: '+pend.sub);
+  const appr=await p.evaluate(()=>{S.state='approved';render();return document.querySelectorAll('.rm-ev').length;});
+  if(appr===0||appr>=all)throw new Error('Approved showed '+appr+' of '+all);
+  await p.evaluate(()=>{S.state='all';render();});
+});
+await step('clicking a colour key entry filters to that row',async()=>{
+  const r=await p.evaluate(()=>{
+    const k=[...document.querySelectorAll('.rm-key .rm-kitem')].find(x=>/Arena/.test(x.textContent));
+    k.click(); return {row:S.rmRow,n:document.querySelectorAll('.rm-ev').length};});
+  if(r.row!=='arena')throw new Error('the key did not filter: '+r.row);
+  if(r.n!==2)throw new Error(r.n+' bars for Arena');
+  await p.evaluate(()=>{S.rmRow='';render();});
+});
+
+console.log('--- "and also be able to select default view" ---');
+await step('the chosen section is where the portal opens, and rubbish falls back to Home',async()=>{
+  const r=await p.evaluate(()=>{
+    const o={};
+    ME.app_access={roadmap:true};
+    ME.default_section=null;      o.unset=defaultSection();
+    ME.default_section='numbers'; o.set=defaultSection();
+    ME.default_section='nonsense';o.junk=defaultSection();
+    return o;});
+  if(r.unset!=='home')throw new Error('unset gave '+r.unset);
+  if(r.set!=='numbers')throw new Error('a chosen section gave '+r.set);
+  if(r.junk!=='home')throw new Error('an unknown section gave '+r.junk);
+});
+// It is a preference, not a permission: taking the section away must not leave
+// a way back into it.
+await step('a section taken away stops being the landing page',async()=>{
+  const r=await p.evaluate(()=>{ME.default_section='roadmap';
+    const granted=(ME.app_access={roadmap:true},defaultSection());
+    const revoked=(ME.app_access=null,defaultSection());
+    return {granted,revoked};});
+  if(r.granted!=='roadmap')throw new Error('granted gave '+r.granted);
+  if(r.revoked!=='home')throw new Error('revoked still lands on '+r.revoked);
+});
+// P1 from Codex: PATH_SECTION["/"] is "home", which is always allowed, so the
+// first branch ran and the branch that honours the preference was unreachable.
+// defaultSection() was right and never consulted — the feature did nothing.
+await step('opening the bare / actually lands on the chosen section',async()=>{
+  const q=await open();
+  await q.evaluate(()=>{ME.app_access={roadmap:true};ME.default_section='numbers';});
+  const r=await q.evaluate(()=>{S.section='home';bootLanding('/');return {s:S.section,path:location.pathname};});
+  if(r.s!=='numbers')throw new Error('/ landed on '+r.s+', not the chosen section');
+  if(r.path!=='/metrics')throw new Error('the address bar still says '+r.path);
+  const deep=await q.evaluate(()=>{S.section='home';bootLanding('/calendar');return S.section;});
+  if(deep!=='calendar')throw new Error('a deep link was overridden by the preference: '+deep);
+  const gone=await q.evaluate(()=>{ME.app_access=null;ME.default_section='roadmap';S.section='home';bootLanding('/');return S.section;});
+  if(gone!=='home')throw new Error('a section they may not see was still opened: '+gone);
+  await q.close();
+});
+await step('the picker offers only what this person may see',async()=>{
+  await p.evaluate(()=>{ME.app_access=null;ME.default_section='numbers';S.section='profile';render();});
+  await p.waitForSelector('#pfLands',{timeout:10000});
+  const r=await p.evaluate(()=>{const s=document.getElementById('pfLands');
+    return {opts:[...s.options].map(o=>o.value),sel:s.value};});
+  if(r.opts.includes('roadmap'))throw new Error('offers a section they cannot see');
+  if(!r.opts.includes('home'))throw new Error('Home is not on offer');
+  if(r.sel!=='numbers')throw new Error('the current choice is not selected: '+r.sel);
+});
+
+console.log('\nJS errors: '+(errs.length?'\n  '+errs.join('\n  '):'none'));
+await b.close();
+console.log(bad||errs.length?'FAILURES: '+(bad+errs.length):'all passed');
+process.exit(bad||errs.length?1:0);

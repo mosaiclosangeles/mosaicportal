@@ -8,6 +8,7 @@ that clicks the rail and looks at what renders. Three files do that:
 | `portal-stub.js` | stands in for the Supabase client — auth, the tables the portal reads, `functions.invoke`, storage — and answers the planning-board REST calls with `[]` |
 | `spa.py` | serves the app for **any** path on :8100, the way Cloudflare Pages does, so `/facilities` and `/calendar` boot the way they do in production rather than 404ing |
 | `drive-portal.mjs` | Playwright: clicks the rail, reads the iframe src, checks the sub-menu, and reads `EVENTS` for the facility bookings |
+| `roadmap.mjs` | the Executive Roadmap: who may see it, which row each entry lands in, staff business hidden and counted, a month that fits, and the "opens on" preference |
 
 ```sh
 python3 - <<'PY'
@@ -43,3 +44,14 @@ It exists because Facilities shipped twice in a row without being clicked
 once: first the whole portal built to a preview URL nobody looked at, then the
 rail button rendered the Settings page. Both would have been caught by the
 first two assertions in here.
+
+## The staff directory's SQL
+
+`drive-portal.mjs` covers the directory's screens (Admin → Users, a person's
+drawer, Profile → "You in the directory") against the stub's made-up people.
+The database side — what a non-admin may change, the one-person-one-row rule,
+`who_is()` — is checked by `../supabase/tests/staff_directory_test.sql`, run
+against a throwaway local Postgres; `staff_directory_stubs.sql` says how.
+`staff_directory_seed_test.sql` and `staff_directory_golive_test.sql` cover
+the seed and the go-live step the same way, and `../scripts/test_loaders.py`
+the two loader scripts.
