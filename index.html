@@ -1371,7 +1371,11 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
   box-sizing:border-box;background:var(--surface)}
 @media (max-width:860px){.rm-frz{flex-basis:120px;width:120px}}
 .rm-corner{position:sticky;left:0;z-index:3;background:#202020;color:#fff;font-weight:700;
-  font-size:12px;letter-spacing:.04em;text-transform:uppercase;padding:13px 14px;display:flex;align-items:center}
+  font-size:12px;letter-spacing:.04em;text-transform:uppercase;padding:13px 14px;display:flex;align-items:center;cursor:pointer}
+/* It only does something while a category is focused, so it only looks like a
+   button then — an underline rather than a second box. */
+.rm-corner-on{text-decoration:underline;text-underline-offset:3px}
+.rm-corner-on:hover{background:#333}
 .rm-days{display:grid;background:var(--surface)}
 .rm-row.rm-head{position:sticky;z-index:6;background:var(--surface)}
 /* The month band above the days: one cell per month in the period, so a
@@ -1419,7 +1423,19 @@ body.rm-full main,body.rm-full #main{padding:10px 14px}
   border-top:1px solid var(--hairline);display:flex;align-items:center;gap:8px;cursor:pointer;min-height:64px}
 .rm-rowname>i{display:none}
 .rm-rowname:hover{filter:brightness(1.07)}
-.rm-rowname.on{box-shadow:inset 0 0 0 3px var(--rowink)}
+/* PICKING A ROW DIMS THE OTHERS; IT DOES NOT BOX THE ONE PICKED (Hannita,
+   1 Dec: "when I select one, it looks so weird... everything else just is
+   like maybe not highlighted or something"). It used to draw a 3px inset
+   ring in the row's own ink, which on MOSAIC MSC's purple was a white
+   rectangle floating inside a purple one — a second border that read as a
+   rendering fault rather than a selection. Selection is now said by what
+   RECEDES: the chosen row keeps its true colour and everything else loses
+   most of its saturation and opacity. Nothing is hidden, so the shape of the
+   quarter is still there to read behind the row being looked at. */
+.rm-row.rm-dim .rm-rowname{opacity:.3;filter:saturate(.3)}
+.rm-row.rm-dim .rm-ev,.rm-row.rm-dim .rm-lab{opacity:.22;filter:saturate(.3)}
+.rm-row.rm-dim .rm-rowname:hover{opacity:.62;filter:none}
+.rm-row.rm-dim,.rm-rowname.on{transition:opacity .12s ease}
 .rm-rowbody{border-top:1px solid var(--hairline);padding:5px 0;display:flex;flex-direction:column;gap:4px;height:var(--rh);box-sizing:border-box;
   /* SOFT GREY LINES DOWN THE DAYS (Hannita, 1 Dec). Every day is the same
      width now, so one repeating gradient draws every column boundary — a bar
@@ -1507,6 +1523,8 @@ body.rm-full main,body.rm-full #main{padding:10px 14px}
 .rm-seg button.on{background:#202020;color:#fff}
 .rm-key{display:flex;flex-wrap:wrap;gap:14px;margin-top:14px;font-size:12px;color:var(--text2)}
 .rm-kitem.off{opacity:.4;text-decoration:line-through}
+.rm-kitem.dim{opacity:.38}
+.rm-kitem.sel{background:var(--fill);font-weight:700;border-radius:6px}
 /* THE NAME SHOWS AT ONCE ON HOVER (Hannita, 1 Dec: "when I hover over with a
    mouse, it's not giving me the full view of like what the text is. I should
    see that automatically"). The native title tooltip waits about a second and
@@ -3683,7 +3701,14 @@ const RM_CAMPUS=/\b(chicago|london|mexico|m\u00e9xico|ecuador|quito|guayaquil|po
    the world is doing that week already sits, and it carries a tag saying so —
    a closed office changes what can be planned around it. */
 const RM_HOLIDAY=/\b(mlk|martin luther king|president'?s? day|memorial day|juneteenth|independence day|july 4|4th of july|labor day|veterans day|thanksgiving|christmas|new year'?s)\b/i;
-const RM_CITY=/\b(marathon|parade|grammys?|oscars?|emmys?|super ?bowl|world series|olympics?|world cup|all[- ]star|pride|election|inauguration|city ?wide|street closure|road closure|festival|convention|comic[- ]?con|coachella|new year'?s eve|nye)\b/i;
+/* 🐛 "US Open" landed in MOSAIC LA. Hannita, 1 Dec, asking for the big cultural
+   dates: "for like New York City, whenever it's like the New York City
+   Marathon, tennis open, like the US Open". Nothing here matched it, so it
+   fell through to the campus rules and was filed as Mosaic's own LA work —
+   which is worse than not showing it, because the row it lands in is a claim
+   about whose event it is. The tournaments are added by name; `open` alone is
+   far too broad ("Open House", "Doors Open") to be a rule. */
+const RM_CITY=/\b(marathon|parade|grammys?|oscars?|emmys?|super ?bowl|world series|olympics?|world cup|all[- ]star|us open|open championship|final four|march madness|rose bowl|pride|election|inauguration|city ?wide|street closure|road closure|festival|convention|comic[- ]?con|coachella|new year'?s eve|nye)\b/i;
 function rmRow(e){
   if(e&&e.rmSpeaker)return 'speakers';
   // the entry a synthesised speaker was read from does not ALSO sit in the row
@@ -4373,6 +4398,7 @@ function rmRangeGrid(from,to,cards,opts){
        number — worked out from how many lanes this row actually needs. */
     const h=Math.max(ROW_MIN, lanes.length*LANE_H+Math.max(0,lanes.length-1)*LANE_GAP+ROW_PAD);
     return {
+      key:rkey,
       name:'<div class="rm-rowname rm-frz'+(S.rmRow===rkey?' on':'')+'" data-rmrow="'+rkey+'" style="--rh:'+h+'px;--rowhue:'+rowFill(hue).bg+';--rowink:'+rowFill(hue).ink+';--rowtrue:'+hue+'" title="'+esc(RM_WHAT[rkey]||'')+'">'+
              esc(label)+'</div>',
       body:'<div class="rm-rowbody" style="--rh:'+h+'px;width:'+(n*cw)+'px">'+body+'</div>'};
@@ -4397,10 +4423,17 @@ function rmRangeGrid(from,to,cards,opts){
         '<div class="rm-months"'+wst+'>'+band.join('')+'</div>'+
       '</div>'+
       '<div class="rm-row rm-head" style="top:28px">'+
-        '<div class="rm-corner rm-frz">'+esc(periodLabel())+'</div>'+
+        /* THE PERIOD IS THE WAY BACK TO EVERYTHING (Hannita, 1 Dec: "if I
+           click back on the Q1 2027, it will show me all of them"). Picking a
+           category narrows the roadmap to it; the corner the categories sit
+           under is the obvious place to undo that, and it is already on
+           screen and frozen. data-rmrow="" is the same handler the rows and
+           the colour key use, so there is one idea of what is focused. */
+        '<div class="rm-corner rm-frz'+(S.rmRow?' rm-corner-on':'')+'" data-rmrow="" role="button" tabindex="0"'+
+          ' aria-label="'+esc(periodLabel())+(S.rmRow?' — show every category':'')+'">'+esc(periodLabel())+'</div>'+
         '<div class="rm-days"'+wst+'>'+head.join('')+'</div>'+
       '</div>'+
-      rows.map(r=>'<div class="rm-row">'+r.name+r.body+'</div>').join('')+
+      rows.map(r=>'<div class="rm-row'+(S.rmRow&&r.key!==S.rmRow?' rm-dim':'')+'">'+r.name+r.body+'</div>').join('')+
     '</div>';
 }
 function roadmapBody(){
@@ -4444,7 +4477,12 @@ function roadmapBody(){
      a mark on nothing — it was noise on all 104 of them. The Calendar's own
      Everything / Still pending / Approved filter is untouched and still works
      here, because that is a question somebody asks, not a label on the page. */
-  const key=RM_ROWS.map(([k,label,hue])=>'<span class="rm-kitem'+((S.rmHideRows&&S.rmHideRows.has(k))?' off':'')+'" data-rmrow="'+k+'" title="'+esc(RM_WHAT[k]||'')+'"><i style="background:'+hue+'"></i>'+esc(label)+'</span>').join('');
+  /* The key says two different things at once, so it needs two marks: `off` is
+     a category switched off in the Filter panel (struck through), `sel` is the
+     one being looked at right now. Without `sel` the key stayed uniform while
+     the grid behind it was narrowed to one row, which is how a filtered page
+     reads as a broken one. */
+  const key=RM_ROWS.map(([k,label,hue])=>'<span class="rm-kitem'+((S.rmHideRows&&S.rmHideRows.has(k))?' off':'')+(S.rmRow===k?' sel':'')+(S.rmRow&&S.rmRow!==k?' dim':'')+'" data-rmrow="'+k+'" title="'+esc(RM_WHAT[k]||'')+'"><i style="background:'+hue+'"></i>'+esc(label)+'</span>').join('');
   return '<div class="rm-bar">'+
       '<div class="sub">'+esc(periodLabel())+' · '+evs.length+
       (S.state==='pending'?' still pending':S.state==='approved'?' approved':' on the roadmap')+

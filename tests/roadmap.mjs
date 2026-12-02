@@ -1111,6 +1111,78 @@ await step('clicking a colour key entry filters to that row',async()=>{
   await p.evaluate(()=>{S.rmRow='';render();});
 });
 
+/* Hannita, 1 Dec: "when I select one, it looks so weird... everything else
+   just is like maybe not highlighted or something". The selected row used to
+   get a 3px inset ring in its own ink — a white rectangle inside MOSAIC MSC's
+   purple one. The selection is said by what RECEDES now, so the test asserts
+   the ring is gone and that the others are actually dimmed. */
+await step('picking a row dims the others and does not box the one picked',async()=>{
+  const r=await p.evaluate(()=>{
+    S.rmRow='arena'; render();
+    const rows=[...document.querySelectorAll('.rm-grid .rm-row:not(.rm-head)')];
+    const on=rows.find(x=>x.querySelector('.rm-rowname.on'));
+    const off=rows.find(x=>x!==on&&x.querySelector('.rm-rowname'));
+    return {
+      total:rows.length,
+      haveOn:!!on,
+      onDim:on?on.classList.contains('rm-dim'):null,
+      offDim:off?off.classList.contains('rm-dim'):null,
+      onShadow:on?getComputedStyle(on.querySelector('.rm-rowname')).boxShadow:'',
+      onOpacity:on?getComputedStyle(on.querySelector('.rm-rowname')).opacity:'',
+      offOpacity:off?getComputedStyle(off.querySelector('.rm-rowname')).opacity:''};});
+  if(!r.haveOn)throw new Error('no row was marked as chosen out of '+r.total);
+  if(r.onDim)throw new Error('the chosen row dimmed itself');
+  if(!r.offDim)throw new Error('the other rows were not dimmed');
+  if(r.onShadow&&r.onShadow!=='none')
+    throw new Error('the chosen row still draws a ring: '+r.onShadow);
+  if(Number(r.onOpacity)!==1)throw new Error('the chosen row is not at full strength: '+r.onOpacity);
+  if(Number(r.offOpacity)>=0.6)throw new Error('the others are barely dimmed: '+r.offOpacity);
+});
+
+/* "if I click back on the Q1 2027, it will show me all of them" — the frozen
+   corner the category names sit under is the way back to everything. */
+await step('clicking the period corner shows every category again',async()=>{
+  const r=await p.evaluate(()=>{
+    S.rmRow='arena'; render();
+    const narrowed=document.querySelectorAll('.rm-ev').length;
+    const corner=[...document.querySelectorAll('.rm-corner')]
+      .find(c=>c.dataset.rmrow!==undefined&&c.textContent.trim());
+    if(!corner)return {err:'the period corner is not clickable'};
+    const lit=corner.classList.contains('rm-corner-on');
+    corner.click();
+    return {narrowed,lit,row:S.rmRow,
+      all:document.querySelectorAll('.rm-ev').length,
+      stillLit:document.querySelector('.rm-corner-on')!==null,
+      dimmed:document.querySelectorAll('.rm-row.rm-dim').length};});
+  if(r.err)throw new Error(r.err);
+  if(!r.lit)throw new Error('the corner gave no sign it would do anything');
+  if(r.row!=='')throw new Error('the corner did not clear the row: '+r.row);
+  if(r.all<=r.narrowed)throw new Error('it showed '+r.all+', no more than the '+r.narrowed+' it was narrowed to');
+  if(r.stillLit)throw new Error('the corner still looks clickable with nothing to clear');
+  if(r.dimmed)throw new Error(r.dimmed+' rows are still dimmed with no row chosen');
+});
+
+/* The bleed Hannita reported twice, in two browsers: "The left main column is
+   not freezing. It's getting bleed." Every frozen cell has to be the SAME
+   width, and the dates have to start where it ends — a row name wider than
+   the corner overlaps the first day column and puts every bar off its day. */
+await step('every frozen cell is one width, and the days start where it ends',async()=>{
+  const r=await p.evaluate(()=>{
+    S.rmRow=''; render();
+    const box=el=>{const b=el.getBoundingClientRect();return {l:Math.round(b.left),w:Math.round(b.width),r:Math.round(b.right)};};
+    const frz=[...document.querySelectorAll('.rm-frz')].map(box);
+    const days=document.querySelector('.rm-days');
+    const first=document.querySelector('.rm-days .rm-d');
+    return {frz,days:days?box(days):null,first:first?box(first):null};});
+  if(!r.frz.length)throw new Error('no frozen cells were drawn');
+  const widths=[...new Set(r.frz.map(f=>f.w))];
+  if(widths.length>1)throw new Error('the frozen cells are '+widths.join('/')+'px wide — they must match');
+  const edges=[...new Set(r.frz.map(f=>f.r))];
+  if(edges.length>1)throw new Error('the frozen cells end at '+edges.join('/')+' — one bleeds past the others');
+  if(r.first&&r.first.l<edges[0]-1)
+    throw new Error('the first day starts at '+r.first.l+', inside the frozen column ending at '+edges[0]);
+});
+
 console.log('--- "and also be able to select default view" ---');
 await step('the chosen section is where the portal opens, and rubbish falls back to Home',async()=>{
   const r=await p.evaluate(()=>{

@@ -584,6 +584,31 @@ date on the Calendar changes it here because there is only one of it.
   rules, so "NYC Marathon" is the city and not Mosaic's New York work, and a
   marathon weekend is never filed as one of Mosaic's own rhythms. A city event
   is never staff noise. Add one to calendar@mosaic.org and it lands here.
+- **Picking a category dims the others; it does not box the one picked**
+  (Hannita, 1 Dec: "when I select one, it looks so weird... everything else
+  just is like maybe not highlighted or something"). `.rm-rowname.on` drew a
+  3px INSET ring in the row's own ink, so on Mosaic MSC's purple it was a
+  white rectangle floating inside a purple one — which reads as a rendering
+  fault, not a selection. Selection is said by what RECEDES now: the chosen
+  row keeps its true colour and the rest lose most of their saturation and
+  opacity, so the shape of the quarter is still legible behind it.
+- **The period corner is the way back to everything** (Hannita, 1 Dec: "if I
+  click back on the Q1 2027, it will show me all of them"). It carries
+  `data-rmrow=""` — the same handler the rows and the colour key use, so
+  there is one idea of what is focused — and only looks clickable while
+  something is focused. The colour key marks the focused row too (`sel`),
+  because a key that stayed uniform while the grid behind it was narrowed to
+  one row is how a filtered page reads as a broken one.
+- 🐛 **"US Open" was filed as Mosaic LA's own work.** `RM_CITY` is checked
+  first and decides what is the CITY's rather than Mosaic's, and it had no
+  tennis term, so the entry fell through to the campus rules. The row an entry
+  lands in is a claim about whose event it is, so this is worse than not
+  drawing it. The tournaments are matched BY NAME: `open` alone would swallow
+  "Open House" and "Doors Open". The big cultural dates live on
+  calendar@mosaic.org like anything else — Super Bowl LXI (14 Feb 2027, SoFi,
+  and Valentine's Day) was already there; LA Marathon, NYC Marathon and the
+  US Open were added 1 Dec. A date nobody has officially published says so in
+  its own description rather than reading as settled.
 - **Orange answers one question: is this settled?** (Hannita, 1 Dec, an hour
   after taking the pending colour out: "mark these in orange for now".) Both
   hold, because they answer different questions — the BAR's colour says what
