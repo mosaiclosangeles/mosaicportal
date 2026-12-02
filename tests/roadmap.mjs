@@ -1057,12 +1057,60 @@ await step('a speaker is one entry, not one per record',async()=>{
     return {inRow:body?[...body.querySelectorAll('.rm-ev')]
               .map(x=>x.getAttribute('aria-label')||'')
               .filter(t=>/Dana Ruiz/i.test(t)):['no speakers row'],
-            // the entry it was read from keeps its own row rather than vanishing
+            // every record of that person that day is folded into the one
+            // entry, so the card can say which calendars carry it
             src:rmCards().filter(c=>/Dana Ruiz/i.test(c.title||''))
-              .map(c=>rmRow(c)).sort()};});
+              .map(c=>rmRow(c)).sort(),
+            parts:(rmCards().find(c=>/Dana Ruiz/i.test(c.title||''))||{}).parts||[]};});
   if(r.inRow.length!==1)throw new Error(r.inRow.length+' Dana Ruiz entries in LA Speakers: '+r.inRow.join(' | '));
-  if(r.src.join(',')!=='la,speakers')throw new Error('rows are '+r.src.join(',')+', expected la,speakers');
+  if(r.src.join(',')!=='speakers')throw new Error('rows are '+r.src.join(',')+', expected just speakers');
+  if(!r.parts.length)throw new Error('the entry carries no parts, so its card cannot say which calendars');
   await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>e.id!=='cal:ej');render();});
+});
+
+/* 🐛 The other half of folding: a speaker bar carries the GATHERING's id in
+   data-ev, and the gathering is folded out of rmCards(), so the drag's lookup
+   missed and fell through to EVENTS.find — a lead copy with no `parts`.
+   Dragging "Dana Ruiz" would have moved the Sunday Gathering, and moved only
+   one of its two calendar copies while reporting a clean save. A speaker is
+   the board's field; it is not draggable here at all. */
+await step('a speaker entry cannot be dragged, and does not look like it can',async()=>{
+  const r=await p.evaluate(()=>{
+    CAL_RIGHTS.can_edit=true;
+    // NOT "Sunday Gathering": that name is on the seeded hidden list, so its
+    // bar is never drawn and the two-bars-share-an-id premise cannot be seen
+    EVENTS.push({id:'cal:dr1',graphId:'dr1',cal:'mosaic',type:'cal',title:'LA Gathering',
+      date:'2027-01-24',dateEnd:'2027-01-24',allDay:true,desc:'Speaker: Dana Ruiz.'});
+    EVENTS.push({id:'cal:dr2',graphId:'dr2',cal:'erwin',type:'cal',title:'LA Gathering',
+      date:'2027-01-24',dateEnd:'2027-01-24',allDay:true});
+    render();
+    const cards=rmCards();
+    const spk=cards.find(c=>c.rmSpeaker&&/Dana Ruiz/i.test(c.title||''));
+    if(!spk)return {err:'no speaker entry was built'};
+    // the GATHERING's own bar: explicitly not the derived one, since LA
+    // Speakers is the first row and would otherwise be found first
+    const bar=[...document.querySelectorAll('.rm-ev:not([data-spk])')]
+      .find(b=>b.dataset.ev===(spk.evId||spk.id));
+    // the speaker bar and the gathering's own bar share a data-ev, so the
+    // bar itself has to say which it is, or the drag cannot tell them apart
+    const spkBar=[...document.querySelectorAll('.rm-ev[data-spk]')]
+      .find(b=>/Dana Ruiz/i.test(b.getAttribute('aria-label')||''));
+    RMDRAG.on=null;
+    if(spkBar)rmDragStart({clientX:0,clientY:0,preventDefault(){},pointerId:1},spkBar);
+    return {canDrag:rmCanDrag(spk),
+      marked:!!spkBar,
+      startedADrag:!!RMDRAG.on,
+      sharesId:!!(bar&&spkBar&&bar!==spkBar&&bar.dataset.ev===spkBar.dataset.ev),
+      barGrabs:spkBar?spkBar.classList.contains('can-drag'):null};});
+  if(r.err)throw new Error(r.err);
+  if(!r.marked)throw new Error('the speaker bar is not marked, so nothing can tell it from its gathering');
+  // the PREMISE of the defect: the two bars share a data-ev. Left unasserted,
+  // this test would keep passing while testing nothing if that ever changed.
+  if(!r.sharesId)throw new Error('the speaker bar no longer shares its gathering’s data-ev — this test is checking nothing');
+  if(r.canDrag)throw new Error('the speaker entry is draggable — dragging it would move the gathering');
+  if(r.startedADrag)throw new Error('a drag began on the speaker bar; it would have moved the gathering');
+  if(r.barGrabs)throw new Error('the bar still shows a drag cursor it will not honour');
+  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>!/^cal:dr/.test(e.id));render();});
 });
 
 console.log('--- nothing says pending, but the filter still works ---');
@@ -1106,6 +1154,235 @@ await step('clicking a colour key entry filters to that row',async()=>{
   if(r.row!=='arena')throw new Error('the key did not filter: '+r.row);
   if(r.n!==2)throw new Error(r.n+' bars for Arena');
   await p.evaluate(()=>{S.rmRow='';render();});
+});
+
+/* Hannita, 1 Dec: "when I select one, it looks so weird... everything else
+   just is like maybe not highlighted or something". The selected row used to
+   get a 3px inset ring in its own ink — a white rectangle inside MOSAIC MSC's
+   purple one. The selection is said by what RECEDES now, so the test asserts
+   the ring is gone and that the others are actually dimmed. */
+await step('picking a row dims the others and does not box the one picked',async()=>{
+  const r=await p.evaluate(()=>{
+    S.rmRow='arena'; render();
+    const rows=[...document.querySelectorAll('.rm-grid .rm-row:not(.rm-head)')];
+    const on=rows.find(x=>x.querySelector('.rm-rowname.on'));
+    const off=rows.find(x=>x!==on&&x.querySelector('.rm-rowname'));
+    return {
+      total:rows.length,
+      haveOn:!!on,
+      onDim:on?on.classList.contains('rm-dim'):null,
+      offDim:off?off.classList.contains('rm-dim'):null,
+      onShadow:on?getComputedStyle(on.querySelector('.rm-rowname')).boxShadow:'',
+      onOpacity:on?getComputedStyle(on.querySelector('.rm-rowname')).opacity:'',
+      offOpacity:off?getComputedStyle(off.querySelector('.rm-rowname')).opacity:''};});
+  if(!r.haveOn)throw new Error('no row was marked as chosen out of '+r.total);
+  if(r.onDim)throw new Error('the chosen row dimmed itself');
+  if(!r.offDim)throw new Error('the other rows were not dimmed');
+  if(r.onShadow&&r.onShadow!=='none')
+    throw new Error('the chosen row still draws a ring: '+r.onShadow);
+  if(Number(r.onOpacity)!==1)throw new Error('the chosen row is not at full strength: '+r.onOpacity);
+  if(Number(r.offOpacity)>=0.6)throw new Error('the others are barely dimmed: '+r.offOpacity);
+});
+
+/* "if I click back on the Q1 2027, it will show me all of them" — the frozen
+   corner the category names sit under is the way back to everything. */
+await step('clicking the period corner shows every category again',async()=>{
+  const r=await p.evaluate(()=>{
+    S.rmRow='arena'; render();
+    const narrowed=document.querySelectorAll('.rm-ev').length;
+    const corner=[...document.querySelectorAll('.rm-corner')]
+      .find(c=>c.dataset.rmrow!==undefined&&c.textContent.trim());
+    if(!corner)return {err:'the period corner is not clickable'};
+    const lit=corner.classList.contains('rm-corner-on');
+    corner.click();
+    return {narrowed,lit,row:S.rmRow,
+      all:document.querySelectorAll('.rm-ev').length,
+      stillLit:document.querySelector('.rm-corner-on')!==null,
+      dimmed:document.querySelectorAll('.rm-row.rm-dim').length};});
+  if(r.err)throw new Error(r.err);
+  if(!r.lit)throw new Error('the corner gave no sign it would do anything');
+  if(r.row!=='')throw new Error('the corner did not clear the row: '+r.row);
+  if(r.all<=r.narrowed)throw new Error('it showed '+r.all+', no more than the '+r.narrowed+' it was narrowed to');
+  if(r.stillLit)throw new Error('the corner still looks clickable with nothing to clear');
+  if(r.dimmed)throw new Error(r.dimmed+' rows are still dimmed with no row chosen');
+});
+
+/* The bleed Hannita reported twice, in two browsers: "The left main column is
+   not freezing. It's getting bleed." Every frozen cell has to be the SAME
+   width, and the dates have to start where it ends — a row name wider than
+   the corner overlaps the first day column and puts every bar off its day. */
+await step('every frozen cell is one width, and the days start where it ends',async()=>{
+  const r=await p.evaluate(()=>{
+    S.rmRow=''; render();
+    const box=el=>{const b=el.getBoundingClientRect();return {l:Math.round(b.left),w:Math.round(b.width),r:Math.round(b.right)};};
+    const frz=[...document.querySelectorAll('.rm-frz')].map(box);
+    const days=document.querySelector('.rm-days');
+    const first=document.querySelector('.rm-days .rm-d');
+    return {frz,days:days?box(days):null,first:first?box(first):null};});
+  if(!r.frz.length)throw new Error('no frozen cells were drawn');
+  const widths=[...new Set(r.frz.map(f=>f.w))];
+  if(widths.length>1)throw new Error('the frozen cells are '+widths.join('/')+'px wide — they must match');
+  const edges=[...new Set(r.frz.map(f=>f.r))];
+  if(edges.length>1)throw new Error('the frozen cells end at '+edges.join('/')+' — one bleeds past the others');
+  if(r.first&&r.first.l<edges[0]-1)
+    throw new Error('the first day starts at '+r.first.l+', inside the frozen column ending at '+edges[0]);
+});
+
+/* 🐛 THE BLEED, AND WHY FOUR ROUNDS OF MEASURING MISSED IT. Every width was
+   already correct — the frozen column really was 190px and the days really
+   did start at its edge. What was wrong was the PAINT ORDER: .rm-corner was
+   declared three times with three z-indexes, the last (3) won, and .rm-days
+   sat at 4, so scrolling right slid the day headers over the top of the
+   frozen corner. Geometry cannot see that. So this asks the browser the
+   question a person asks with their eyes: after scrolling, WHAT IS ON TOP
+   at this point? (Hannita, 1 Dec: "When I scroll to the left, it's bleeding
+   into the left. And it cannot do that at the top.") */
+await step('scrolled right, nothing paints over the frozen column',async()=>{
+  const r=await p.evaluate(async()=>{
+    // zoom in so the quarter is wider than the window and there is something
+    // to scroll — which is the state she is in when it bleeds
+    S.rmRow=''; S.rmZoom=2.5; render();
+    const w=document.querySelector('.rm-wrap');
+    if(!w)return {err:'no roadmap scroller'};
+    w.scrollLeft=600;
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    const hit=el=>{const b=el.getBoundingClientRect();
+      const t=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);
+      return t?(t.closest('.rm-frz')?'frozen':(t.className||t.tagName)+''):'nothing';};
+    const corner=[...document.querySelectorAll('.rm-corner')].find(c=>c.textContent.trim());
+    const top=document.querySelector('.rm-corner-top');
+    const name=document.querySelector('.rm-rowname');
+    return {scrolled:w.scrollLeft,
+      corner:corner?hit(corner):'missing',
+      top:top?hit(top):'missing',
+      name:name?hit(name):'missing'};});
+  if(r.err)throw new Error(r.err);
+  if(!r.scrolled)throw new Error('the roadmap did not scroll, so this proves nothing');
+  ['corner','top','name'].forEach(k=>{
+    if(r[k]!=='frozen')
+      throw new Error('scrolled right, the '+k+' has "'+r[k]+'" painted over it');});
+  await p.evaluate(()=>{S.rmZoom=1;render();});
+});
+
+/* 🐛 esc() escaped only & < >, and nearly every caller drops the result into
+   a double-quoted attribute. A title on the shared calendar could therefore
+   close the attribute and add its own handler — and an inbound Outlook
+   invitation is enough to set a title. The portal holds the Supabase session
+   it hands to every app it frames, so this is the worst thing on the page. */
+await step('an event title cannot write HTML attributes',async()=>{
+  const r=await p.evaluate(async()=>{
+    window.__pwn=0;
+    EVENTS.push({id:'cal:xss',graphId:'xss',cal:'mosaic',type:'cal',
+      title:'A" onmouseenter="window.__pwn=1" z="',
+      date:'2027-01-12',dateEnd:'2027-01-12',allDay:true});
+    render();
+    const bar=[...document.querySelectorAll('.rm-ev,.rm-lab')]
+      .find(b=>/onmouseenter|__pwn|^A"/.test((b.getAttribute('aria-label')||'')+b.outerHTML));
+    if(!bar)return {err:'the hostile entry was not drawn at all, so this proves nothing'};
+    bar.dispatchEvent(new MouseEvent('mouseenter',{bubbles:false}));
+    bar.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));
+    await new Promise(r=>setTimeout(r,30));
+    return {pwn:window.__pwn,
+      attrs:[...bar.attributes].map(a=>a.name).join(','),
+      label:bar.getAttribute('aria-label')||''};});
+  if(r.err)throw new Error(r.err);
+  if(r.pwn)throw new Error('the title ran script: a calendar invitation can own the portal session');
+  if(/onmouseenter|\bz\b/.test(r.attrs))
+    throw new Error('the title created attributes: '+r.attrs);
+  if(!r.label.includes('"'))
+    throw new Error('the quote was not preserved as text in the name: '+r.label);
+  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>e.id!=='cal:xss');render();});
+});
+
+/* 🐛 The fold took EVERY card that day holding the speaker's name, from any
+   row, into a card that is one day long — so a multi-day trip disappeared
+   from its own row with nothing on screen saying so. */
+await step('a speaker entry does not swallow a multi-day trip',async()=>{
+  const r=await p.evaluate(()=>{
+    EVENTS.push({id:'cal:sg',graphId:'sg',cal:'mosaic',type:'cal',title:'Sunday Gathering',
+      date:'2027-01-10',dateEnd:'2027-01-10',allDay:true,desc:'Speaker: Erwin McManus.'});
+    EVENTS.push({id:'cal:tour',graphId:'tour',cal:'mosaic',type:'cal',
+      title:'Erwin McManus Brazil Tour',
+      date:'2027-01-10',dateEnd:'2027-01-20',allDay:true});
+    render();
+    const cards=rmCards();
+    const tour=cards.find(c=>/Brazil Tour/i.test(c.title||''));
+    return {kept:!!tour,
+      row:tour?rmRow(tour):null,
+      ends:tour?(tour.dateEnd||tour.date):null,
+      onScreen:[...document.querySelectorAll('.rm-ev,.rm-lab')]
+        .some(b=>/Brazil Tour/i.test((b.getAttribute('aria-label')||'')+b.textContent)),
+      speaker:cards.some(c=>c.rmSpeaker&&/Erwin McManus/i.test(c.title||''))};});
+  if(!r.speaker)throw new Error('the speaker entry was not built, so the fold never ran');
+  if(!r.kept)throw new Error('the 11-day tour was folded away into a one-day speaker chip');
+  if(r.ends!=='2027-01-20')throw new Error('the tour lost its end date: '+r.ends);
+  if(!r.onScreen)throw new Error('the tour is in the data but draws no bar');
+  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>!/^cal:(sg|tour)$/.test(e.id));render();});
+});
+
+/* 🐛 The throttle rewrite dropped the per-event clamp while the comment above
+   it went on claiming it was there. A trackpad sends many small deltas; a
+   MOUSE WHEEL sends one notch of 100, which unclamped is 100% → 400%. */
+await step('one mouse-wheel notch cannot jump the whole zoom range',async()=>{
+  const r=await p.evaluate(async()=>{
+    const w=document.querySelector('.rm-wrap');
+    if(!w)return {err:'no roadmap scroller'};
+    const notch=async dy=>{ S.rmZoom=1;
+      w.dispatchEvent(new WheelEvent('wheel',{deltaY:dy,ctrlKey:true,bubbles:true,cancelable:true}));
+      await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      return S.rmZoom; };
+    return {inZoom:await notch(-100), out:await notch(100)};});
+  if(r.err)throw new Error(r.err);
+  if(!(r.inZoom>1))throw new Error('a wheel notch did not zoom in at all: '+r.inZoom);
+  if(r.inZoom>1.6001)throw new Error('one notch jumped to '+r.inZoom+'× — the clamp is gone');
+  if(r.out<0.6249)throw new Error('one notch out dropped to '+r.out+'× — the clamp is gone');
+  await p.evaluate(()=>{S.rmZoom=1;render();});
+});
+
+/* 🐛 A short bar prints its name beside itself, but only where there IS a gap
+   before the next entry. Back to back with nothing wide enough, the old rule
+   emitted neither and the bar was blank everywhere on the page — and a phone
+   has no hover to recover it with. */
+await step('a bar always has its name somewhere on the page',async()=>{
+  const r=await p.evaluate(()=>{
+    EVENTS.push({id:'cal:n1',graphId:'n1',cal:'mosaic',type:'cal',
+      title:'Campus Leads Strategy Meeting',date:'2027-01-02',dateEnd:'2027-01-06',allDay:true});
+    EVENTS.push({id:'cal:n2',graphId:'n2',cal:'mosaic',type:'cal',
+      title:'Baptism Sunday Preparation',date:'2027-01-07',dateEnd:'2027-01-11',allDay:true});
+    // zoomed out, nothing is wide enough to hold its own name, so every bar
+    // depends on the label beside it — and back-to-back entries have no gap
+    S.rmZoom=0.6; render();
+    const seen=t=>[...document.querySelectorAll('.rm-ev,.rm-lab')]
+      .some(b=>b.textContent.replace(/US HOLIDAY/,'').includes(t));
+    // and the general invariant, over the whole roadmap: no bar is nameless
+    const nameless=[...document.querySelectorAll('.rm-ev')].filter(b=>{
+      if(b.textContent.replace(/US HOLIDAY/,'').trim())return false;
+      const lab=[...document.querySelectorAll('.rm-lab')]
+        .some(l=>l.dataset.ev===b.dataset.ev&&l.textContent.trim());
+      return !lab;
+    }).map(b=>b.getAttribute('aria-label')||'(no label)');
+    return {first:seen('Campus Leads Strategy Meeting'),
+      second:seen('Baptism Sunday Preparation'),nameless};});
+  if(!r.first||!r.second)
+    throw new Error('a back-to-back bar prints no name at all (first:'+r.first+' second:'+r.second+')');
+  if(r.nameless.length)
+    throw new Error(r.nameless.length+' bar(s) print no name anywhere: '+r.nameless.slice(0,3).join(' | '));
+  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>!/^cal:n[12]$/.test(e.id));S.rmZoom=1;render();});
+});
+
+/* The corner announces itself as a button, so it has to answer Enter. */
+await step('the period corner works from the keyboard',async()=>{
+  const r=await p.evaluate(()=>{
+    S.rmRow='arena'; render();
+    const c=document.querySelector('.rm-corner[role="button"][data-rmrow]');
+    if(!c)return {err:'the corner is not exposed as a button while a row is focused'};
+    c.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+    const after=S.rmRow;
+    // and with nothing focused it must NOT claim to be a button
+    return {after,stillButton:!!document.querySelector('.rm-corner[role="button"]')};});
+  if(r.err)throw new Error(r.err);
+  if(r.after!=='')throw new Error('Enter on the corner did nothing: row is still '+r.after);
+  if(r.stillButton)throw new Error('the corner announces itself as a button with nothing to clear');
 });
 
 console.log('--- "and also be able to select default view" ---');

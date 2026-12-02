@@ -584,6 +584,66 @@ date on the Calendar changes it here because there is only one of it.
   rules, so "NYC Marathon" is the city and not Mosaic's New York work, and a
   marathon weekend is never filed as one of Mosaic's own rhythms. A city event
   is never staff noise. Add one to calendar@mosaic.org and it lands here.
+- **Picking a category dims the others; it does not box the one picked**
+  (Hannita, 1 Dec: "when I select one, it looks so weird... everything else
+  just is like maybe not highlighted or something"). `.rm-rowname.on` drew a
+  3px INSET ring in the row's own ink, so on Mosaic MSC's purple it was a
+  white rectangle floating inside a purple one — which reads as a rendering
+  fault, not a selection. Selection is said by what RECEDES now: the chosen
+  row keeps its true colour and every other row NAME loses most of its
+  saturation and opacity. It does not dim the BARS — `roadmapBody()` filters
+  the cards by the chosen row before the grid is built, so the other rows
+  hold none. The first draft of this bullet said the opposite ("nothing is
+  hidden"), beside a CSS rule that could never match; filtering is what was
+  asked for on the colour key ("that only shows me those ones"), so what
+  changed is the description, not the behaviour.
+- **The period corner is the way back to everything** (Hannita, 1 Dec: "if I
+  click back on the Q1 2027, it will show me all of them"). It carries
+  `data-rmrow=""` — the same handler the rows and the colour key use, so
+  there is one idea of what is focused — and only looks clickable while
+  something is focused. The colour key marks the focused row too (`sel`),
+  because a key that stayed uniform while the grid behind it was narrowed to
+  one row is how a filtered page reads as a broken one.
+- 🐛 **`esc()` escaped only `& < >`, never quotes** — and nearly every caller
+  drops the result into a double-quoted attribute. A calendar entry titled
+  `A" onmouseenter="…" z="` closed the attribute and added its own handler,
+  which ran on hover. Anyone who can set a title on calendar@mosaic.org could
+  do it and **an inbound Outlook invitation is enough**; the portal holds the
+  Supabase session it hands to every app it frames. It escapes `"` and `'`
+  now — safe in text too, so no caller has to know which context it is in.
+- 🐛 **A speaker entry may only swallow ONE DAY.** `rmSpeakerCards` folded in
+  every card on that date whose title held the person's name, from any row,
+  into an entry that is one day long. A Sunday with "Speaker: Erwin McManus"
+  therefore ate an 11-day "Erwin McManus Brazil Tour": the bar vanished from
+  ERM Travel, the subtitle still claimed everything was on the roadmap, and
+  the trip survived as an undraggable one-day chip. A multi-day entry is
+  never the same thing as the Sunday it starts on.
+- 🐛 **The zoom lost its per-event clamp** when the throttle was rewritten,
+  while the comment above it went on claiming the clamp was there. A trackpad
+  sends many small deltas, but a mouse wheel sends one notch of `deltaY:100`
+  — unclamped, one click went from 100% to **400%**.
+- 🐛 **A bar with no gap beside it printed no name anywhere.** The name goes
+  beside a narrow bar only where there is free space before the next entry;
+  back to back with neither wide enough, the rule emitted neither and the bar
+  was blank. A phone has no hover to recover it. With no gap the name now
+  goes inside, clipped.
+- **The accessible name is the name, not the instructions.** The drag hint
+  was folded into `aria-label`, so a screen reader announced "21 Days of
+  Prayer, Drag to move · drag an end to change its length" — and on a label
+  beside a chip the visible text and the accessible name disagreed, which
+  breaks voice control. They are two attributes now (`aria-label` and
+  `data-hint`); the hover card reads both and prints the hint smaller and
+  grey beneath the name (Hannita, 1 Dec).
+- 🐛 **"US Open" was filed as Mosaic LA's own work.** `RM_CITY` is checked
+  first and decides what is the CITY's rather than Mosaic's, and it had no
+  tennis term, so the entry fell through to the campus rules. The row an entry
+  lands in is a claim about whose event it is, so this is worse than not
+  drawing it. The tournaments are matched BY NAME: `open` alone would swallow
+  "Open House" and "Doors Open". The big cultural dates live on
+  calendar@mosaic.org like anything else — Super Bowl LXI (14 Feb 2027, SoFi,
+  and Valentine's Day) was already there; LA Marathon, NYC Marathon and the
+  US Open were added 1 Dec. A date nobody has officially published says so in
+  its own description rather than reading as settled.
 - **Orange answers one question: is this settled?** (Hannita, 1 Dec, an hour
   after taking the pending colour out: "mark these in orange for now".) Both
   hold, because they answer different questions — the BAR's colour says what

@@ -1326,8 +1326,21 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
    month is read by moving around it rather than by the page growing past the
    bottom of the screen. */
 .rm-wrap{max-height:calc(100vh - 250px);overflow:auto;overscroll-behavior:contain}
-.rm-days,.rm-corner{position:sticky;top:0;z-index:4}
-.rm-corner{z-index:6}
+/* 🐛 THE DAY HEADERS WERE PAINTING OVER THE FROZEN CORNER. These two lines
+   were written for the ORIGINAL layout, where .rm-days and .rm-corner each
+   stuck to the top on their own. The flex-row restructure moved that job to
+   `.rm-row.rm-head`, which sticks the whole header row — but nobody deleted
+   these, so .rm-corner ended up DECLARED THREE TIMES with three different
+   z-indexes, and the last one (3, below) won. .rm-days kept z-index:4.
+   4 beats 3, so scrolling right slid the day columns straight over the top
+   of the frozen "Q1 2027" corner — the bleed Hannita reported four times,
+   in two browsers, which no amount of measuring widths would ever have
+   found because every width was already correct. (Hannita, 1 Dec: "When I
+   scroll to the left, it's bleeding into the left. And it cannot do that at
+   the top.")
+   Both are gone. .rm-days is a plain grid inside a sticky row, and the
+   corner's one surviving rule carries a z-index above it. A rule declared
+   three times is the bug; deleting two of them is the fix. */
 .rm-mtabs{display:flex;gap:6px;overflow-x:auto;margin:0 0 14px;padding-bottom:2px}
 .rm-mtab{flex:0 0 auto;padding:8px 16px;border:1px solid var(--hairline);background:var(--surface);
   border-radius:var(--r-btn);font-size:13px;font-weight:600;color:var(--text);cursor:pointer}
@@ -1370,8 +1383,14 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
 .rm-frz{position:sticky;left:0;z-index:5;flex:0 0 190px;width:190px;
   box-sizing:border-box;background:var(--surface)}
 @media (max-width:860px){.rm-frz{flex-basis:120px;width:120px}}
-.rm-corner{position:sticky;left:0;z-index:3;background:#202020;color:#fff;font-weight:700;
-  font-size:12px;letter-spacing:.04em;text-transform:uppercase;padding:13px 14px;display:flex;align-items:center}
+/* Above .rm-frz (5) and above anything in the date panes beside it: the
+   corner is the one cell that has to cover BOTH directions of scroll. */
+.rm-corner{position:sticky;left:0;top:0;z-index:7;background:#202020;color:#fff;font-weight:700;
+  font-size:12px;letter-spacing:.04em;text-transform:uppercase;padding:13px 14px;display:flex;align-items:center;cursor:pointer}
+/* It only does something while a category is focused, so it only looks like a
+   button then — an underline rather than a second box. */
+.rm-corner-on{text-decoration:underline;text-underline-offset:3px}
+.rm-corner-on:hover{background:#333}
 .rm-days{display:grid;background:var(--surface)}
 .rm-row.rm-head{position:sticky;z-index:6;background:var(--surface)}
 /* The month band above the days: one cell per month in the period, so a
@@ -1419,7 +1438,25 @@ body.rm-full main,body.rm-full #main{padding:10px 14px}
   border-top:1px solid var(--hairline);display:flex;align-items:center;gap:8px;cursor:pointer;min-height:64px}
 .rm-rowname>i{display:none}
 .rm-rowname:hover{filter:brightness(1.07)}
-.rm-rowname.on{box-shadow:inset 0 0 0 3px var(--rowink)}
+/* PICKING A ROW DIMS THE OTHERS; IT DOES NOT BOX THE ONE PICKED (Hannita,
+   1 Dec: "when I select one, it looks so weird... everything else just is
+   like maybe not highlighted or something"). It used to draw a 3px inset
+   ring in the row's own ink, which on MOSAIC MSC's purple was a white
+   rectangle floating inside a purple one — a second border that read as a
+   rendering fault rather than a selection. Selection is now said by what
+   RECEDES: the chosen row keeps its true colour and every other row NAME
+   loses most of its saturation and opacity.
+   WHAT IT DOES NOT DO IS DIM THE BARS, and the first version of this comment
+   claimed it did — "nothing is hidden, so the shape of the quarter is still
+   there to read behind it". That was false and the rule beneath it was dead
+   code: roadmapBody filters the cards by the chosen row BEFORE the grid is
+   built, so the other rows hold no bars to dim. Filtering is the behaviour
+   Hannita asked for on the colour key ("that only shows me those ones"), so
+   it stays; what changed is that this says so. A selector that can never
+   match is worse than none, because the next person reads it as the rule. */
+.rm-row.rm-dim .rm-rowname{opacity:.3;filter:saturate(.3)}
+.rm-row.rm-dim .rm-rowname:hover{opacity:.62;filter:none}
+.rm-row.rm-dim,.rm-rowname.on{transition:opacity .12s ease}
 .rm-rowbody{border-top:1px solid var(--hairline);padding:5px 0;display:flex;flex-direction:column;gap:4px;height:var(--rh);box-sizing:border-box;
   /* SOFT GREY LINES DOWN THE DAYS (Hannita, 1 Dec). Every day is the same
      width now, so one repeating gradient draws every column boundary — a bar
@@ -1507,6 +1544,22 @@ body.rm-full main,body.rm-full #main{padding:10px 14px}
 .rm-seg button.on{background:#202020;color:#fff}
 .rm-key{display:flex;flex-wrap:wrap;gap:14px;margin-top:14px;font-size:12px;color:var(--text2)}
 .rm-kitem.off{opacity:.4;text-decoration:line-through}
+.rm-kitem.dim{opacity:.38}
+.rm-kitem.sel{background:var(--fill);font-weight:700;border-radius:6px}
+/* THE NAME SHOWS AT ONCE ON HOVER (Hannita, 1 Dec: "when I hover over with a
+   mouse, it's not giving me the full view of like what the text is. I should
+   see that automatically"). The native title tooltip waits about a second and
+   then draws wherever the browser likes; on a row of clipped chips that reads
+   as nothing happening. This one appears on mouseover. */
+#rmTip{position:fixed;z-index:400;pointer-events:none;max-width:460px;
+  background:#202020;color:#fff;padding:7px 11px;border-radius:8px;
+  font-size:12.5px;font-weight:600;line-height:1.35;
+  box-shadow:0 6px 20px rgba(0,0,0,.28);white-space:pre-line}
+#rmTip .t{font-size:12.5px;font-weight:600}
+/* A bar with no gap beside it keeps its name inside, clipped — see the
+   "nowhere to put its name" note in the bar render. */
+.rm-ev.squeeze>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+#rmTip .h{font-size:11px;font-weight:400;color:#9a9a9a;margin-top:2px}
 .rm-kitem{display:inline-flex;align-items:center;gap:6px;cursor:pointer;
   padding:3px 6px;border-radius:5px}
 .rm-kitem:hover{background:var(--fill)}
@@ -2880,7 +2933,19 @@ function statusStyle(e){
   return 'border-left-color:'+t.hue+';background:var(--fill);color:'+t.deep+';opacity:.8';
 }
 const STATUS_LABEL={done:'Sent',scheduled:'Scheduled',waiting:'Waiting on someone',drafting:'Drafting'};
-function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+/* 🐛 QUOTES TOO, OR AN EVENT TITLE CAN WRITE ATTRIBUTES. This escaped only
+   & < >, and most of its callers drop the result inside a double-quoted HTML
+   attribute — title="…", aria-label="…", data-…="…". So an entry on
+   calendar@mosaic.org called   A" onmouseenter="…" z="   closed the
+   attribute and added its own, and the handler ran on hover.
+   That matters more here than the usual XSS sum: anyone who can put a title
+   on the shared calendar can do it, an inbound Outlook INVITATION is enough,
+   and the portal holds the Supabase session it hands to every app it frames.
+   Escaping quotes is safe in text as well — a browser renders &quot; as a
+   quote — so one function covers both uses and no caller has to remember
+   which context it is in. */
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+  .replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 function lastSunday(){let d=addDays(TODAY,0);while(d.getDay()!==0)d=addDays(d,-1);return d;}
 function metricFor(dt){return METRICS[key(dt)]||null;}
 /* The board writes campuses short ("LA", "NYC"); Metrics stores them by id
@@ -3674,7 +3739,14 @@ const RM_CAMPUS=/\b(chicago|london|mexico|m\u00e9xico|ecuador|quito|guayaquil|po
    the world is doing that week already sits, and it carries a tag saying so —
    a closed office changes what can be planned around it. */
 const RM_HOLIDAY=/\b(mlk|martin luther king|president'?s? day|memorial day|juneteenth|independence day|july 4|4th of july|labor day|veterans day|thanksgiving|christmas|new year'?s)\b/i;
-const RM_CITY=/\b(marathon|parade|grammys?|oscars?|emmys?|super ?bowl|world series|olympics?|world cup|all[- ]star|pride|election|inauguration|city ?wide|street closure|road closure|festival|convention|comic[- ]?con|coachella|new year'?s eve|nye)\b/i;
+/* 🐛 "US Open" landed in MOSAIC LA. Hannita, 1 Dec, asking for the big cultural
+   dates: "for like New York City, whenever it's like the New York City
+   Marathon, tennis open, like the US Open". Nothing here matched it, so it
+   fell through to the campus rules and was filed as Mosaic's own LA work —
+   which is worse than not showing it, because the row it lands in is a claim
+   about whose event it is. The tournaments are added by name; `open` alone is
+   far too broad ("Open House", "Doors Open") to be a rule. */
+const RM_CITY=/\b(marathon|parade|grammys?|oscars?|emmys?|super ?bowl|world series|olympics?|world cup|all[- ]star|us open|open championship|final four|march madness|rose bowl|fashion week|pride|election|inauguration|city ?wide|street closure|road closure|festival|convention|comic[- ]?con|coachella|new year'?s eve|nye)\b/i;
 function rmRow(e){
   if(e&&e.rmSpeaker)return 'speakers';
   // the entry a synthesised speaker was read from does not ALSO sit in the row
@@ -3734,7 +3806,10 @@ function rmCards(){
   // count them first. Dropping them here made the printed count always zero —
   // which is the one thing this whole mechanism must not do, because a row
   // that quietly disappears reads as "this is everything".
-  return base.concat(rmSpeakerCards(base));
+  // the speakers are worked out first, because doing so decides which records
+  // they absorb — those drop out of their own rows rather than drawing twice
+  const spk=rmSpeakerCards(base);
+  return base.filter(c=>!RM_FOLDED.has(c.id)).concat(spk);
 }
 /* LA SPEAKERS WAS EMPTY (Hannita, 1 Dec: "Speakers are not showing"), and the
    reason is that nothing on calendar@mosaic.org is NAMED after a speaker —
@@ -3773,8 +3848,21 @@ function speakerOf(p){
    on the same day. The row is synthesised entries only now; the entry it was
    read from keeps its own row, and the card says which calendars it is on. */
 const rmSpeakerSrc=new Set();
+/* A SPEAKER'S DAY IS ONE ENTRY, and it swallows every record about them
+   (Hannita, 1 Dec: "we have Eric Johnson... That should all be consolidated
+   into LA speakers"). One Sunday had him three times: the entry named
+   "Eric Johnson -Guest speaker" on the Mosaic calendar, the card synthesised
+   from its description, and "Eric Johnson speaking at Mosaic" on Erwin's.
+   They are one person speaking once. So the synthesised entry takes the NAME,
+   and every card on that date whose title carries that name is folded into
+   it as a part — which is also what makes the card able to say which
+   calendars it is on — and drops out of its own row.
+   It matches on the speaker's full name, never a first name: "Eric" would
+   swallow anything with an Eric in it. */
+const RM_FOLDED=new Set();
 function rmSpeakerCards(cards){
   const out=[], seen=new Set();
+  RM_FOLDED.clear(); rmSpeakerSrc.clear();
   cards.forEach(c=>{
     (c.parts||[c]).forEach(p=>{
       const who=speakerOf(p);
@@ -3783,11 +3871,34 @@ function rmSpeakerCards(cards){
       const k=p.date+'|'+who.toLowerCase();
       if(seen.has(k))return; seen.add(k);
       rmSpeakerSrc.add(c.id);                      // the entry this was read from
+      /* Every record of this person on this day, folded in. Two words at
+         least, so a one-word name cannot hoover up the day. */
+      const parts=[];
+      if(who.trim().split(/\s+/).length>1){
+        const rx=new RegExp('\\b'+who.trim().replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\s+/g,'\\s+')+'\\b','i');
+        cards.forEach(o=>{
+          if(o.date!==p.date||!rx.test(rawT(o)))return;
+          /* 🐛 A SPEAKER ENTRY IS ONE DAY, SO IT MAY ONLY SWALLOW ONE DAY.
+             This folded in EVERY card that day whose title held the person's
+             name, from any row — and the entry it folded them into is a
+             single-day chip. So a Sunday with "Speaker: Erwin McManus" ate
+             "Erwin McManus Brazil Tour", Jan 10–20: the 11-day bar vanished
+             from ERM Travel, the subtitle still said everything was on the
+             roadmap, and the trip survived only as a one-day chip in LA
+             Speakers that could not even be dragged back. A row that quietly
+             loses something reads as "this is everything" — the failure this
+             file is warned about twice. A multi-day entry is never the same
+             thing as the Sunday it starts on, so it stays where it is. */
+          if((o.dateEnd||o.date)!==p.date)return;
+          RM_FOLDED.add(o.id);
+          (o.parts||[o]).forEach(x=>parts.push(x));
+        });
+      }
       // 🐛 a speaker bar was INERT: a 'spk:' id is not in EVENTS, so
       // openCard() bailed on its first line and the click did nothing.
       // It opens the gathering it was read from — the record the name is on.
       out.push({id:'spk:'+k,evId:c.id,type:'speaker',rmSpeaker:true,title:who,
-        date:p.date,dateEnd:p.date,parts:null});
+        date:p.date,dateEnd:p.date,parts:parts.length?parts:null});
     });
   });
   return out;
@@ -3842,6 +3953,78 @@ document.addEventListener('fullscreenchange',()=>{
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&S.rmFull&&!document.fullscreenElement)rmFullScreen(false);
 });
+/* The zoom a gesture is building up, applied once a frame. */
+let _rmZoomRaf=0, _rmZoomKeep=null;
+function rmZoomNudge(f){
+  const w=document.querySelector('.rm-wrap');
+  if(w&&!_rmZoomKeep)_rmZoomKeep={l:w.scrollLeft,t:w.scrollTop,cw:w.clientWidth,was:S.rmZoom||1};
+  S.rmZoom=Math.min(4,Math.max(0.6,(S.rmZoom||1)*f));
+  if(_rmZoomRaf)return;
+  _rmZoomRaf=requestAnimationFrame(()=>{
+    _rmZoomRaf=0;
+    const keep=_rmZoomKeep; _rmZoomKeep=null;
+    render();
+    const w2=document.querySelector('.rm-wrap');
+    if(w2&&keep){                       // keep the middle of the view where it was
+      const r=S.rmZoom/keep.was;
+      w2.scrollLeft=Math.max(0,(keep.l+keep.cw/2)*r-keep.cw/2);
+      w2.scrollTop=keep.t;
+    }
+  });
+}
+/* The hover card. It reads the bar's own aria-label, which is the full name
+   whether or not the bar had room to print it, so there is one source for
+   what a thing is called. Tracks the pointer, never covers it, and never
+   leaves itself on screen: any scroll, any leave, any click takes it away. */
+let _rmTipEl=null;
+function rmTipHide(){ if(_rmTipEl){_rmTipEl.remove();_rmTipEl=null;} }
+function rmTipShow(el,x,y){
+  /* The name and the hint are two attributes now, so that a screen reader is
+     told the name only. The card still shows both, name first. */
+  const t=el.getAttribute('aria-label')||el.getAttribute('title')||'';
+  const hint=el.getAttribute('data-hint')||'';
+  if(!t)return;
+  if(!_rmTipEl){_rmTipEl=document.createElement('div');_rmTipEl.id='rmTip';document.body.appendChild(_rmTipEl);}
+  /* THE NAME IS THE ANSWER; THE DRAG HINT IS A FOOTNOTE (Hannita, 1 Dec:
+     "I don't want that to stand out the same as the other one. It should be
+     like a smaller text and more gray"). They were one string in one weight,
+     so "Drag to move · drag an end to change its length" read as loudly as
+     the title somebody hovered to find out. Split on the first newline: the
+     title keeps its weight, the rest goes small and grey.
+     BOTH HALVES ARE SET WITH textContent, never innerHTML — a title is
+     somebody's typing, and this tip is drawn for every bar on the roadmap. */
+  _rmTipEl.textContent='';
+  const head=document.createElement('div');
+  head.className='t';
+  head.textContent=t;
+  _rmTipEl.appendChild(head);
+  if(hint){
+    const sub=document.createElement('div');
+    sub.className='h';
+    sub.textContent=hint;
+    _rmTipEl.appendChild(sub);
+  }
+  const r=_rmTipEl.getBoundingClientRect();
+  // flip above / to the left near an edge, so it is never half off screen
+  let left=x+14, top=y+18;
+  if(left+r.width>innerWidth-8)left=Math.max(8,x-r.width-14);
+  if(top+r.height>innerHeight-8)top=Math.max(8,y-r.height-14);
+  _rmTipEl.style.left=left+'px'; _rmTipEl.style.top=top+'px';
+}
+document.addEventListener('mouseover',e=>{
+  const b=e.target.closest&&e.target.closest('.rm-ev,.rm-lab');
+  if(!b){rmTipHide();return;}
+  rmTipShow(b,e.clientX,e.clientY);
+});
+document.addEventListener('mousemove',e=>{
+  if(!_rmTipEl)return;
+  const b=e.target.closest&&e.target.closest('.rm-ev,.rm-lab');
+  if(!b){rmTipHide();return;}
+  rmTipShow(b,e.clientX,e.clientY);
+});
+document.addEventListener('scroll',rmTipHide,true);
+document.addEventListener('click',rmTipHide,true);
+document.addEventListener('pointerdown',rmTipHide,true);
 function rmZoomBy(f){
   // zoom keeps the middle of the view, read off the one scroller
   const w=document.querySelector('.rm-wrap');
@@ -3868,8 +4051,19 @@ document.addEventListener('wheel',e=>{
      dozens. deltaY carries how far the fingers moved, so the factor follows
      it — clamped per event so one violent gesture cannot jump the whole
      range. */
-  const f=Math.exp(-e.deltaY*0.02);
-  rmZoomBy(Math.min(1.6,Math.max(0.625,f)));
+  /* 🐛 A PINCH OUTRAN THE REDRAW. Every wheel event called rmZoomBy, which
+     re-rendered the whole roadmap — 161 entries — so the gesture produced far
+     more events than the page could draw and most of the pinch was lost: a
+     full two-finger spread moved 100% to 101%. The NUMBER moves on every
+     event now and the DRAWING is throttled to one frame, so the zoom follows
+     the fingers however fast they move. */
+  /* 🐛 CLAMPED PER EVENT, which the throttle rewrite dropped. A trackpad
+     pinch arrives as many small deltas, so the exponent above is tuned for
+     those — but a physical MOUSE WHEEL sends one notch of deltaY 100, and
+     unclamped that is a single click from 100% to 400% (or down to 60%).
+     The comment above had gone on claiming this was clamped after it was
+     not. One notch may at most half or 1.6× the zoom. */
+  rmZoomNudge(Math.min(1.6,Math.max(0.625,Math.exp(-e.deltaY*0.035))));
 },{passive:false});
 function rmColW(){
   const d=document.querySelector('.rm-d');
@@ -3988,6 +4182,14 @@ async function setRoadmapHidden(e,on){
 const rmSaving=e=>(e?(e.parts||[e]):[]).some(x=>RM_SAVING.has(x.id));
 function rmCanDrag(e){
   if(!CAL_RIGHTS.can_edit||!e||rmSaving(e))return false;
+  /* 🐛 A SPEAKER BAR IS NOT ITS GATHERING. An LA Speakers entry is DERIVED
+     from the board's `speaker` field, and it carries the gathering's parts,
+     so every test below passed and the bar was draggable — dragging "Eric
+     Johnson" would have moved the Sunday Gathering itself. Where a speaker is
+     set is the board's question (set it there and the name moves here), so
+     the bar is not draggable, and because this is the one rule both the
+     cursor and the drag ask, it cannot look draggable either. */
+  if(e.rmSpeaker)return false;
   return (e.parts||[e]).some(x=>x.graphId&&!x.recurring&&!x.private);
 }
 /* The copies this cannot write: the planning board's own entry, a private one
@@ -3998,7 +4200,13 @@ function rmDragStart(ev,btn){
      is what the bar draws — looking the id up in EVENTS returns only the lead
      copy, with no `parts`, so a drag wrote one of an event's two copies and
      left the other behind. */
-  const id=btn.dataset.ev, e=rmCards().find(x=>x.id===id)||EVENTS.find(x=>x.id===id);
+  /* 🐛 THE BAR SAYS WHETHER IT IS A DERIVED ONE, because data-ev cannot: a
+     speaker bar carries its gathering's id so clicking it opens that card.
+     Without this the lookup resolved to the gathering and dragging a
+     speaker's name moved the Sunday Gathering under it. */
+  if(btn.dataset.spk)return;
+  const id=btn.dataset.ev;
+  const e=rmCards().find(x=>x.id===id)||EVENTS.find(x=>x.id===id);
   if(!rmCanDrag(e))return;
   const r=btn.getBoundingClientRect(), edge=Math.min(14,r.width/3);
   RMDRAG.on=e; RMDRAG.btn=btn; RMDRAG.x0=ev.clientX; RMDRAG.moved=false; RMDRAG.shift=0;
@@ -4239,7 +4447,15 @@ function rmRangeGrid(from,to,cards,opts){
       return '<div class="rm-lane" style="grid-template-columns:'+colStr+'">'+L.map(({e,a,b},i)=>{
         const next=i+1<L.length?L[i+1].a:n+1;
         const gap=next-(b+1);
-        const wide=(b-a+1)>=4;
+        /* INSIDE THE BAR WHENEVER IT FITS (Hannita, 1 Dec: "Why can't the
+           ERM be inside?"). It used to go by LENGTH IN DAYS — four or more —
+           which asks the wrong question: "ERM" fits in a single day's column
+           and "Campus Leads Meeting" does not fit in four. So measure the
+           name against the bar it would sit in, at the zoom actually on
+           screen. A holiday tag takes its own room first. */
+        const hol0=rmIsHoliday(e), t0=rmT(e)||'(no title)';
+        const need=t0.length*6.8+14+(hol0?72:0);
+        const wide=(b-a+1)*cw>=need;
         const hol=rmIsHoliday(e);
         const t=rmT(e)||'(no title)';
         const grab=rmCanDrag(e)?' can-drag':'';
@@ -4251,11 +4467,38 @@ function rmRangeGrid(from,to,cards,opts){
            mid-sentence and the title — the only part that was actually
            missing from the screen — went with it. Name first, on its own
            line; the hint underneath, where it can be ignored. */
-        const tip=esc(t)+(hol?' — US holiday':'')+
-          (busy?'\nSaving…':grab?'\nDrag to move · drag an end to change its length':'');
+        /* 🐛 THE ACCESSIBLE NAME IS THE NAME, NOT THE INSTRUCTIONS. The hint
+           was folded into aria-label, so a screen reader announced "21 Days
+           of Prayer, Drag to move · drag an end to change its length" — and
+           on the label beside a chip it was worse: the visible text was the
+           title while the accessible name was title-plus-hint, so a voice
+           control user saying what they can see would not match it. They are
+           two attributes now; the hover card reads both and keeps printing
+           them on two lines. */
+        const name=esc(t)+(hol?' — US holiday':'');
+        const hint=busy?'Saving…':grab?'Drag to move · drag an end to change its length':'';
+        const tip=' aria-label="'+name+'"'+(hint?' data-hint="'+esc(hint)+'"':'');
         const tag=(hol?'<b class="rm-tag hol">US HOLIDAY</b>':'');
-        const bar='<button class="rm-ev'+(wide?'':' chip')+grab+busy+'" data-ev="'+esc(e.evId||e.id)+'" title="'+tip+'" aria-label="'+esc(t)+'"'+
-          ' style="--c:'+hue+';grid-column:'+a+' / '+(b+1)+'">'+(wide?'<span>'+tag+esc(t)+'</span>':'')+'</button>';
+        /* 🐛 data-ev CANNOT SAY WHICH BAR THIS IS. A speaker bar carries the
+           GATHERING's id so that clicking it opens that gathering's card —
+           which means the gathering's own bar and the speaker bar read off it
+           carry the SAME data-ev, and nothing downstream could tell them
+           apart. Dragging "Dana Ruiz" therefore resolved to the Sunday
+           Gathering and moved it. (Folding does not save us: it only fires
+           when the person's name is in the title, which it usually is not.)
+           data-spk marks the derived one, so the drag can refuse it. */
+        /* 🐛 A BAR WITH NOWHERE TO PUT ITS NAME STILL PRINTS IT. The name goes
+           beside a narrow bar only when there is a gap before the next entry
+           in the lane; where two entries are back to back (gap 0) and neither
+           is wide enough to hold its own name, the old rule emitted NEITHER,
+           and the bar was blank everywhere on the page. On a phone there is
+           no hover to recover it. So with no gap the name goes inside and is
+           clipped with an ellipsis — less than ideal, and far better than a
+           bar that says nothing at all. */
+        const inside=wide||gap<=0;
+        const bar='<button class="rm-ev'+(wide?'':' chip')+(inside&&!wide?' squeeze':'')+grab+busy+'" data-ev="'+esc(e.evId||e.id)+'"'+
+          (e.rmSpeaker?' data-spk="1"':'')+tip+
+          ' style="--c:'+hue+';grid-column:'+a+' / '+(b+1)+'">'+(inside?'<span>'+tag+esc(t)+'</span>':'')+'</button>';
         /* The name beside a chip is a BUTTON, not a span (Hannita, 1 Dec:
            "if I click it on the phone, I want to be able to see the view of
            the name"). It is the half of a short entry that carries the name,
@@ -4263,7 +4506,7 @@ function rmRangeGrid(from,to,cards,opts){
            where there is no hover to fall back on, tapping it has to open the
            card the same way tapping the chip does. */
         const lab=(!wide&&gap>0)
-          ? '<button class="rm-lab" data-ev="'+esc(e.evId||e.id)+'" style="grid-column:'+(b+1)+' / '+next+'" title="'+tip+'" aria-label="'+esc(t)+'">'+tag+esc(t)+'</button>'
+          ? '<button class="rm-lab" data-ev="'+esc(e.evId||e.id)+'" style="grid-column:'+(b+1)+' / '+next+'"'+tip+'>'+tag+esc(t)+'</button>'
           : '';
         return bar+lab;
       }).join('')+'</div>';
@@ -4273,6 +4516,7 @@ function rmRangeGrid(from,to,cards,opts){
        number — worked out from how many lanes this row actually needs. */
     const h=Math.max(ROW_MIN, lanes.length*LANE_H+Math.max(0,lanes.length-1)*LANE_GAP+ROW_PAD);
     return {
+      key:rkey,
       name:'<div class="rm-rowname rm-frz'+(S.rmRow===rkey?' on':'')+'" data-rmrow="'+rkey+'" style="--rh:'+h+'px;--rowhue:'+rowFill(hue).bg+';--rowink:'+rowFill(hue).ink+';--rowtrue:'+hue+'" title="'+esc(RM_WHAT[rkey]||'')+'">'+
              esc(label)+'</div>',
       body:'<div class="rm-rowbody" style="--rh:'+h+'px;width:'+(n*cw)+'px">'+body+'</div>'};
@@ -4297,10 +4541,23 @@ function rmRangeGrid(from,to,cards,opts){
         '<div class="rm-months"'+wst+'>'+band.join('')+'</div>'+
       '</div>'+
       '<div class="rm-row rm-head" style="top:28px">'+
-        '<div class="rm-corner rm-frz">'+esc(periodLabel())+'</div>'+
+        /* THE PERIOD IS THE WAY BACK TO EVERYTHING (Hannita, 1 Dec: "if I
+           click back on the Q1 2027, it will show me all of them"). Picking a
+           category narrows the roadmap to it; the corner the categories sit
+           under is the obvious place to undo that, and it is already on
+           screen and frozen. data-rmrow="" is the same handler the rows and
+           the colour key use, so there is one idea of what is focused. */
+        /* tabindex and role only where it ACTS like a button: announcing one
+           that does nothing on Enter is worse than announcing nothing, and
+           with no row focused there is nothing for it to clear. The keydown
+           that activates it is beside the click handler. */
+        '<div class="rm-corner rm-frz'+(S.rmRow?' rm-corner-on':'')+'"'+
+          (S.rmRow?' data-rmrow="" role="button" tabindex="0" aria-label="'
+            +esc(periodLabel()+' — show every category')+'"':'')+
+          '>'+esc(periodLabel())+'</div>'+
         '<div class="rm-days"'+wst+'>'+head.join('')+'</div>'+
       '</div>'+
-      rows.map(r=>'<div class="rm-row">'+r.name+r.body+'</div>').join('')+
+      rows.map(r=>'<div class="rm-row'+(S.rmRow&&r.key!==S.rmRow?' rm-dim':'')+'">'+r.name+r.body+'</div>').join('')+
     '</div>';
 }
 function roadmapBody(){
@@ -4344,7 +4601,12 @@ function roadmapBody(){
      a mark on nothing — it was noise on all 104 of them. The Calendar's own
      Everything / Still pending / Approved filter is untouched and still works
      here, because that is a question somebody asks, not a label on the page. */
-  const key=RM_ROWS.map(([k,label,hue])=>'<span class="rm-kitem'+((S.rmHideRows&&S.rmHideRows.has(k))?' off':'')+'" data-rmrow="'+k+'" title="'+esc(RM_WHAT[k]||'')+'"><i style="background:'+hue+'"></i>'+esc(label)+'</span>').join('');
+  /* The key says two different things at once, so it needs two marks: `off` is
+     a category switched off in the Filter panel (struck through), `sel` is the
+     one being looked at right now. Without `sel` the key stayed uniform while
+     the grid behind it was narrowed to one row, which is how a filtered page
+     reads as a broken one. */
+  const key=RM_ROWS.map(([k,label,hue])=>'<span class="rm-kitem'+((S.rmHideRows&&S.rmHideRows.has(k))?' off':'')+(S.rmRow===k?' sel':'')+(S.rmRow&&S.rmRow!==k?' dim':'')+'" data-rmrow="'+k+'" title="'+esc(RM_WHAT[k]||'')+'"><i style="background:'+hue+'"></i>'+esc(label)+'</span>').join('');
   return '<div class="rm-bar">'+
       '<div class="sub">'+esc(periodLabel())+' · '+evs.length+
       (S.state==='pending'?' still pending':S.state==='approved'?' approved':' on the roadmap')+
@@ -7495,6 +7757,18 @@ document.addEventListener('toggle',e=>{
   if(!(d instanceof HTMLElement)||!d.classList.contains('cc-card')||!d.dataset.campus)return;
   if(d.open)ADMIN.campusOpen.add(d.dataset.campus);else ADMIN.campusOpen.delete(d.dataset.campus);
 },true);
+/* 🐛 A <div> THAT ANNOUNCES ITSELF AS A BUTTON HAS TO ACT LIKE ONE. The
+   period corner carries role="button" and tabindex="0", so a keyboard user
+   can focus it — and nothing answered Enter or Space, which is worse than
+   announcing nothing. It forwards to the click path rather than keeping a
+   second copy of the rule. */
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Enter'&&e.key!==' ')return;
+  const k=e.target&&e.target.closest&&e.target.closest('[role="button"][data-rmrow]');
+  if(!k)return;
+  e.preventDefault();
+  k.click();
+});
 document.addEventListener('click',e=>{
   /* Anywhere else closes the New menu. It sits over the page, so leaving it up
      while somebody clicks past it is how a menu ends up covering the thing
