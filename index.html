@@ -268,6 +268,21 @@ html.dark .pu-danger{background:transparent;border-color:#5c2a2a;color:#e88b8b}
 /* The Calendar card's own rows: the Roadmap permission and the two defaults.
    A label and its control on one line, so the three read as a short list
    rather than three unrelated form fields. */
+/* The pencil is quiet until the row is hovered: an edit control on every
+   heading, at full strength, turns a card people mostly READ into a form. */
+.cedit{border:none;background:none;padding:2px 4px;margin-left:6px;cursor:pointer;
+  color:var(--text3);opacity:.35;vertical-align:middle;line-height:0;border-radius:5px}
+.cedit svg{width:15px;height:15px}
+h1:hover>.cedit,.eyebrow:hover>.cedit,.cedit:hover,.cedit:focus-visible{opacity:1;color:var(--text2)}
+.cedit:hover{background:var(--fill)}
+.ceditbox{margin:4px 0 10px}
+.ceditbox input,.ceditbox textarea{width:100%;box-sizing:border-box;padding:9px 11px;
+  border:1px solid var(--hairline);border-radius:8px;font-family:inherit;font-size:15px;
+  letter-spacing:inherit;background:var(--surface);color:var(--text)}
+.ceditbox input{font-size:22px;font-weight:600}
+.ceditbox textarea{font-size:14.5px;line-height:1.5;resize:vertical}
+.cedit-act{display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap}
+[data-cedit2]{cursor:text}
 .pu-calrow{display:flex;align-items:center;gap:10px;margin:6px 0}
 .pu-calk{flex:0 0 132px;font-size:12.5px;color:var(--text2)}
 /* 🐛 .pa-in carries width:100%, and `flex:0 0 auto` takes its basis from that
@@ -7335,7 +7350,7 @@ function openList(kind){
 }
 function openCard(id){
   if(!EVENTS.some(x=>x.id===id))return;
-  S.eventId=id; S.cardOpen=true;
+  S.eventId=id; S.cardOpen=true; S.cardEdit=null;
   // Arriving from a list, there has to be a way back to it that is not
   // "close this and start again".
   // The section titles already read as phrases ("To close out"), so prefixing
@@ -7351,7 +7366,7 @@ function openCard(id){
   document.getElementById('cardScrim').classList.add('open');
 }
 function closeCard(){
-  S.cardOpen=false; S.cardList=null;
+  S.cardOpen=false; S.cardList=null; S.cardEdit=null;
   document.getElementById('cardWrap').classList.remove('open');
   document.getElementById('cardWrap').setAttribute('aria-hidden','true');
   document.getElementById('cardScrim').classList.remove('open');
@@ -7381,12 +7396,30 @@ function closeCard(){
    ADMIN ONLY, and that is the UI honouring a rule rather than the lock: the
    edge function checks the caller's own portal_calendar_rights() before it
    touches Outlook, so hiding the pencil is not what stops anybody. */
+/* DOUBLE-CLICK, as well as the pencil (Hannita, 2 Dec: "I want to be able to
+   double click something and edit OR click the pencil"). A dblclick is not a
+   click as far as the delegated handler is concerned, so it needs its own
+   listener — and it carries a SECOND attribute (data-cedit2) rather than
+   data-cedit, or a single click anywhere on the title would open the editor
+   when all somebody wanted was to read it. */
+document.addEventListener('dblclick',e=>{
+  const t=e.target.closest&&e.target.closest('[data-cedit2]');
+  if(!t||!S.cardOpen)return;
+  S.cardEdit={f:t.dataset.cedit2};
+  document.getElementById('cardBody').innerHTML=pageEvent(); loadNotes();
+  const b=document.getElementById('ceditIn'); if(b){b.focus();b.select&&b.select();}
+});
 function cardEditPart(card){
   if(!(ME.role==='admin'&&!ME.preview))return null;
   if(!CAL_RIGHTS.can_edit)return null;
   const parts=card.parts||[card];
   return parts.find(x=>x.graphId&&(x.cal==='mosaic'||x.cal==='erwin')&&!x.private)||null;
 }
+/* The title as Outlook HOLDS it, "?" and all, because that is what is being
+   edited. The card shows rmT()'s cleaned-up version on the Roadmap, and
+   putting that in the box would offer to save the "?" away — which is the one
+   thing a rename must not do. */
+const rawTitleOf=part=>String((part&&part.title)||'');
 const cardPencil=(f,what)=>'<button class="cedit" data-cedit="'+esc(f)+'" title="Edit '+esc(what)+'" aria-label="Edit '+esc(what)+'">'+ic('pencil')+'</button>';
 /* The editor is drawn by render(), not spliced into the DOM, so there is one
    idea of what the card says. S.cardEdit names the field being edited and
@@ -7531,6 +7564,8 @@ function pageEvent(){
      lookup cardOf() uses. Codex, 2 Dec. */
   const card=cardMerge(EVENTS.filter(x=>x.date===e.date&&laneOf(x)))
       .find(x=>(x.parts||[x]).some(pt=>pt.id===e.id))||e;
+  // Which part of this card an admin may edit, if any — see cardEditPart().
+  const EDP=cardEditPart(card);
   const facts=partFacts(card);
   const m=isSunday?(EM[key(d)]||null):null;
   const days=Math.round((d-TODAY)/86400000);
@@ -7571,7 +7606,13 @@ function pageEvent(){
       (days>0?'<span style="font-size:12.5px;color:var(--text2);float:right;padding-top:4px">in '+days+(days===1?' day':' days')+'</span>'
              :(days===0?'<span style="font-size:12.5px;color:var(--gathering);float:right;padding-top:4px">today</span>':''))+
     '</div>'+
-    '<h1 style="font-size:26px">'+esc(e.title)+'</h1>'+
+    /* THE TITLE, and the pencil beside it for an admin. Double-clicking the
+       title does the same thing — both go through one data attribute, so
+       there is one path to the editor and not two. */
+    (EDP&&S.cardEdit&&S.cardEdit.f==='title'
+      ? cardEditBox('title',rawTitleOf(EDP),0)
+      : '<h1 style="font-size:26px"'+(EDP?' data-cedit2="title"':'')+'>'+esc(e.title)+
+          (EDP?cardPencil('title','the title'):'')+'</h1>')+
     '<div class="sub">'+(e.dateEnd&&e.dateEnd!==e.date?pretty(d)+' – '+pretty(D(e.dateEnd)):pretty(d))+
       (placeOf(e.detail)?' · '+esc(placeOf(e.detail)):'')+
       // The detail line often already names the campus — a booking's does —
@@ -7580,9 +7621,15 @@ function pageEvent(){
     pendingBox(card)+tripBox(e)+livesOnBox(card)+
     '<div class="ecard"><div>';
 
-  if(e.desc||e.type==='event')
-    h+='<div class="eyebrow">DESCRIPTION</div>'+
-       '<div class="desc">'+(e.desc?linkify(e.desc):'<span style="color:var(--text2)">No description yet. Descriptions come from the planning board.</span>')+'</div>';
+  if(e.desc||e.type==='event'||EDP)
+    h+='<div class="eyebrow">DESCRIPTION'+(EDP?cardPencil('desc','the description'):'')+'</div>'+
+       (EDP&&S.cardEdit&&S.cardEdit.f==='desc'
+         ? cardEditBox('desc',EDP.desc||'',5)
+         : '<div class="desc"'+(EDP?' data-cedit2="desc"':'')+'>'+
+             (e.desc?linkify(e.desc)
+                    :'<span style="color:var(--text2)">'+
+                       (EDP?'No description yet.':'No description yet. Descriptions come from the planning board.')+
+                     '</span>')+'</div>');
 
   const fac=facts.facility;
   const rows=[['Speaker',facts.speaker||e.speaker],['Clip source',e.clip],['Series',e.series],
@@ -8171,6 +8218,39 @@ async function copyTo(partId,to,btn){
   }
 }
 const copyToErwin=(id,btn)=>copyTo(id,'erwin',btn);
+/* SAVING AN EDIT. It writes to Outlook and redraws the card from what Outlook
+   returned — never from what was typed, so a change that half landed cannot
+   read as saved. A refusal leaves the editor open with its text intact and the
+   reason beside it, because retyping a description somebody has just written
+   is the worst way to learn a write failed. */
+async function cardEditSave(field,btn){
+  const box=document.getElementById('ceditIn'); if(!box)return;
+  const card=cardOf(S.eventId)||EVENTS.find(x=>x.id===S.eventId);
+  const part=card&&cardEditPart(card);
+  if(!part||!part.graphId)return;
+  const val=box.value;
+  const note=document.getElementById('ceditNote');
+  btn.disabled=true; const was=btn.textContent; btn.textContent='Saving…';
+  if(note){note.textContent='';note.style.color='';}
+  try{
+    const body={action:'update',id:part.graphId,cal:part.cal};
+    if(field==='title')body.title=val; else body.notes=val;
+    const r=await calInvoke(body);
+    const hm=t=>{if(!t)return '';const [h,m]=t.split(':').map(Number);return ((h%12)||12)+(m?':'+String(m).padStart(2,'0'):'')+(h<12?'am':'pm');};
+    const fresh=calEvent(r.event,hm);
+    const i=EVENTS.findIndex(x=>x.id===part.id);
+    // keep the row's own id and date: a rename moves neither, and the roadmap
+    // groups by date, so taking Outlook's shape wholesale would move the bar
+    if(i>=0)EVENTS[i]=Object.assign({},EVENTS[i],{title:fresh.title,desc:fresh.desc,pending:fresh.pending});
+    S.cardEdit=null;
+    if(S.cardOpen){document.getElementById('cardBody').innerHTML=pageEvent();loadNotes();}
+    if(onCalPage())render();
+  }catch(err){
+    btn.disabled=false; btn.textContent=was;
+    const n2=document.getElementById('ceditNote');
+    if(n2){n2.textContent="Couldn't save — "+String(err.message||err).slice(0,300);n2.style.color='var(--red-d)';}
+  }
+}
 /* NOTES, KEPT AS A LOG (Hannita, 30 Nov). One key per event: Outlook's own id
    with the date (a series shares the id), else the board's id, else the card's.
    Read and written with the person's own session; the database decides who
@@ -8609,7 +8689,7 @@ document.addEventListener('click',e=>{
      [data-newmenu]/[data-newthing] the New menu, [data-new-event] opens the
      new-event drawer from Home. Every one of them has to be here or its buttons
      are simply dead. */
-  const t=e.target.closest('[data-go],[data-view],[data-nav],[data-filter],[data-ev],[data-day],[data-task],[data-new],[data-new-event],[data-pick],[data-everyone],[data-tl],[data-back],[data-logout],[data-preview],[data-previewexit],[data-previewgo],[data-pickertoggle],[data-pickerrole],[data-profile],[data-fb],[data-newuser],[data-gp],[data-fp],[data-mp],[data-user],[data-dir],[data-dirinvite],[data-pinv],[data-pinvsend],[data-pinvdel],[data-adtab],[data-theme],[data-newcampus],[data-editcampus],[data-addloc],[data-deactivateloc],[data-addtime],[data-rmtime],[data-toggleinactivecampus],[data-toggleusers],[data-newmenu],[data-newthing],[data-rmmonth],[data-rmzoom],[data-rmrow],[data-rmhide],[data-cardlist],[data-cardback],[data-closeout],[data-state],[data-colorby],[data-approve],[data-calsave],[data-pickday],[data-erwinretry],[data-toerwin],[data-addnote],[data-period],[data-fpanel],[data-frow],[data-fopt],[data-fx],[data-mtoggle],[data-legend],[data-addcal],[data-addcalopen]');
+  const t=e.target.closest('[data-go],[data-view],[data-nav],[data-filter],[data-ev],[data-day],[data-task],[data-new],[data-new-event],[data-pick],[data-everyone],[data-tl],[data-back],[data-logout],[data-preview],[data-previewexit],[data-previewgo],[data-pickertoggle],[data-pickerrole],[data-profile],[data-fb],[data-newuser],[data-gp],[data-fp],[data-mp],[data-user],[data-dir],[data-dirinvite],[data-pinv],[data-pinvsend],[data-pinvdel],[data-adtab],[data-theme],[data-newcampus],[data-editcampus],[data-addloc],[data-deactivateloc],[data-addtime],[data-rmtime],[data-toggleinactivecampus],[data-toggleusers],[data-newmenu],[data-newthing],[data-rmmonth],[data-rmzoom],[data-rmrow],[data-rmhide],[data-cardlist],[data-cardback],[data-closeout],[data-state],[data-colorby],[data-approve],[data-calsave],[data-pickday],[data-erwinretry],[data-toerwin],[data-addnote],[data-period],[data-fpanel],[data-frow],[data-fopt],[data-fx],[data-mtoggle],[data-legend],[data-addcal],[data-addcalopen],[data-cedit],[data-ceditsave],[data-ceditcancel]');
   if(!t) return;
   /* The New menu on Home. It has to come before data-new below, and be its own
      attribute: data-new is the Calendars drawer, and one of these buttons
@@ -8782,6 +8862,17 @@ document.addEventListener('click',e=>{
   if(t.dataset.addcalopen){ const m=t.parentNode.querySelector('.lo-menu'); if(m){m.hidden=!m.hidden; t.setAttribute('aria-expanded',String(!m.hidden));} return; }
   if(t.dataset.addcal){ const [id,to]=t.dataset.addcal.split('|'); copyTo(id,to,t); return; }
   if(t.dataset.addnote){ addNote(t); return; }
+  if(t.dataset.cedit||t.dataset.cedit2){
+    const f=t.dataset.cedit||t.dataset.cedit2;
+    S.cardEdit={f:f};
+    if(S.cardOpen){document.getElementById('cardBody').innerHTML=pageEvent();loadNotes();
+      const b=document.getElementById('ceditIn'); if(b){b.focus();b.select&&b.select();}}
+    return;
+  }
+  if(t.dataset.ceditsave){ cardEditSave(t.dataset.ceditsave,t); return; }
+  if(t.dataset.ceditcancel){ S.cardEdit=null;
+    if(S.cardOpen){document.getElementById('cardBody').innerHTML=pageEvent();loadNotes();}
+    return; }
   if(t.dataset.legend){ toggleLegend(t.dataset.legend); render(); return; }
   if(t.dataset.mtoggle){ const k=t.dataset.mtoggle; S.mOpen=S.mOpen||{}; S.mOpen[k]=!(t.getAttribute('aria-expanded')==='true'); const y=window.scrollY; render(); window.scrollTo(0,y); return; }
   if(t.dataset.erwinretry&&ERWIN_RANGE){ const R=ERWIN_RANGE; loadErwin(R.from,R.to,R.ask,R.hm).then(()=>render()); render(); return; }

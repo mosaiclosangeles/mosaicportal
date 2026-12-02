@@ -703,6 +703,26 @@ default already worked. `tests/roadmap.mjs` asserts the render path asks, not
 just that the function answers: everything else called `calendarView()`
 directly, so that one line could have been deleted with the suite still green.
 
+**Editing in place, on an Outlook entry, for an admin** (Hannita, 2 Dec: "Can
+we have an edit option here? It should be available only for admin users",
+then "I want to be able to double click something and edit or click the pencil
+next to the title or section"). A pencil beside the title and the DESCRIPTION
+heading, and a double-click on either — one `data-cedit`, one `data-cedit2`,
+so a single click on a title still just reads. `calendar-events`'s `update`
+action changes the subject or the body and NOTHING else: dates are a drag's
+business, and the "?" of a proposed date is carried across, so retyping a
+title can never approve it. The card is redrawn from what Outlook RETURNED,
+never from what was typed; a refusal leaves the editor open with the text
+still in it.
+
+**A board item has no pencil, and that is the honest answer.** The board's
+fields are the board's: it saves by reading the row, replaying an op and
+PATCHing behind a version guard, and a second writer with its own copy of that
+protocol is what "Closing out writes through the database" already refuses.
+Editing them needs a function in the board's own database beside
+`board_set_status()`, which is not this repo's to deploy — so a board-only
+card offers nothing rather than a control that fails when pressed.
+
 🐛 **The period picker reaches further back than the READ does.** The list
 offers last year so somebody can compare (Hannita, 1 Dec), and
 `loadCalendar()` reads from 120 days ago — so on 2 December, picking 2026 drew

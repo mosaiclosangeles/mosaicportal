@@ -34,6 +34,10 @@ const open=async({w=1400,h=950,rights={see_erwin:true,can_edit:true},mobile=fals
           erwin:body.erwinId?{ok:true,subject:'Team Night (test)'}:null},error:null};}
       if(body.action==='copy'||body.action==='copy_to_erwin'){const sh=fix.find(e=>e.graphId===body.id);
         return {data:{ok:true,event:Object.assign({},sh,{id:'erwin:copy',graphId:'copy',cal:'erwin',uid:'UID-COPY'})},error:null};}
+      if(body.action==='update'){const sh=fix.find(e=>e.graphId===body.id)||fix[0];
+        return {data:{ok:true,event:Object.assign({},sh,
+          {title:(body.title!==undefined?body.title+' (Renamed by Outlook)':sh.title),
+           notes:(body.notes!==undefined?body.notes:sh.notes)})},error:null};}
       if(body.action==='create')return {data:{ok:true,event:{id:'cal:new',graphId:'new',cal:'mosaic',title:body.title+(body.pending?'?':''),
         date:body.date,end:body.end,allDay:true,pending:!!body.pending,categories:[body.pending?'Pending':'Approved'],kind:'cal'}},error:null};
       const evs=fix.filter(e=>e.cal!=='erwin'||(body.include||[]).includes('erwin'));
@@ -259,6 +263,46 @@ await step('New has no Outlook form',async()=>{
   await p.keyboard.press('Escape');
   await p.click('[data-new]');
   if(await p.$('#nfTitle'))throw new Error('form shown');
+});
+/* EDIT IN PLACE (Hannita, 2 Dec: "Can we have an edit option here? It should
+   be available only for admin users", then "I want to be able to double click
+   something and edit or click the pencil next to the title"). */
+await step('an admin edits the title from the card, and Outlook decides what it says',async()=>{
+  await p.evaluate(()=>{ME.role='admin';ME.preview=null;CAL_RIGHTS.can_edit=true;openCard('cal:a1');});
+  await p.waitForSelector('#cardWrap h1 .cedit',{timeout:8000});
+  await p.click('#cardWrap h1 .cedit');
+  await p.waitForSelector('#ceditIn',{timeout:8000});
+  await p.fill('#ceditIn','Test Vision Sunday — Renamed');
+  const n=calls.length;
+  await p.click('[data-ceditsave]');
+  await p.waitForFunction(()=>!document.getElementById('ceditIn'),{timeout:8000}).catch(()=>{});
+  const sent=calls.slice(n).find(c=>c.action==='update');
+  if(!sent)throw new Error('no update was sent: '+JSON.stringify(calls.slice(n)));
+  if(sent.title!=='Test Vision Sunday — Renamed')throw new Error('sent '+sent.title);
+  if(sent.cal!=='mosaic')throw new Error('wrote to '+sent.cal);
+  const shown=await p.textContent('#cardWrap h1');
+  // the stub answers with Outlook's own version, which is what must be drawn
+  if(!/Renamed by Outlook/.test(shown))
+    throw new Error('the card shows what was typed, not what Outlook stored: '+shown);
+});
+await step('double-clicking the description opens the same editor',async()=>{
+  await p.dblclick('#cardWrap .desc');
+  await p.waitForSelector('#ceditIn',{timeout:8000});
+  await p.click('[data-ceditcancel]');
+  if(await p.$('#ceditIn'))throw new Error('Cancel left the editor open');
+});
+await step('nobody but an admin is offered a pencil',async()=>{
+  const r=await p.evaluate(()=>{
+    const out={};
+    ME.role='staff'; openCard('cal:a1'); out.staff=!!document.querySelector('#cardWrap .cedit');
+    ME.role='admin'; ME.preview='staff'; openCard('cal:a1'); out.preview=!!document.querySelector('#cardWrap .cedit');
+    ME.preview=null; CAL_RIGHTS.can_edit=false; openCard('cal:a1'); out.noWrite=!!document.querySelector('#cardWrap .cedit');
+    CAL_RIGHTS.can_edit=true; openCard('cal:a1'); out.admin=!!document.querySelector('#cardWrap .cedit');
+    closeCard(); return out;});
+  if(r.staff)throw new Error('a staff account is offered the pencil');
+  if(r.preview)throw new Error('previewing a role still shows the pencil');
+  if(r.noWrite)throw new Error('somebody who may not write the calendar is offered the pencil');
+  if(!r.admin)throw new Error('an admin is NOT offered the pencil');
 });
 await p.close();
 
