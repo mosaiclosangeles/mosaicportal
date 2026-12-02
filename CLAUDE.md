@@ -715,13 +715,59 @@ title can never approve it. The card is redrawn from what Outlook RETURNED,
 never from what was typed; a refusal leaves the editor open with the text
 still in it.
 
-**A board item has no pencil, and that is the honest answer.** The board's
-fields are the board's: it saves by reading the row, replaying an op and
-PATCHing behind a version guard, and a second writer with its own copy of that
-protocol is what "Closing out writes through the database" already refuses.
-Editing them needs a function in the board's own database beside
-`board_set_status()`, which is not this repo's to deploy — so a board-only
-card offers nothing rather than a control that fails when pressed.
+**A board item gets a pencil too, through the board's own database — not
+through a second copy of its save.** Hannita, 2 Dec: "can you please make sure
+that the board cards get the pencil, please, for admins?" The reason there was
+no pencil still stands and is the reason it works this way: the board saves by
+reading the row, replaying an op and PATCHing behind a version guard, and a
+second writer with its own copy of that protocol is what "Closing out writes
+through the database" refuses. So `board_edit_field()` sits beside
+`board_set_status()` — one statement, atomic by definition — and MERGES into
+that item's existing edits, so a status or owner already saved against it
+survives. `cardEditPart()` returns the board part with a `board` id and
+`cardEditSave()` routes it to that function. Until the function is deployed to
+the board's project the card says exactly that, rather than failing silently
+when pressed. (This replaces the earlier rule that a board-only card offers
+nothing; what it must never do is reimplement the PATCH.)
+
+🐛 **The pencil edits the part it is SHOWING.** On a merged card the title on
+screen is the clicked part's, and `cardEditPart()` preferred Outlook's part
+whatever was displayed — so the pencil beside the board's title saved to
+Outlook: the field on screen did not change and a different source quietly
+did. Where the displayed part cannot be written there is no pencil at all.
+
+**Outlook reaches the page without a reload, by PULLING** (Hannita, 2 Dec:
+"lets have outlook to road map mapped and synced please immediatly"). The
+Roadmap was always one source with the Calendar — both draw the same read of
+calendar@mosaic.org — but only in one direction: a change made in OUTLOOK sat
+unseen until somebody reloaded. Graph cannot push to an open tab, so coming
+back to the tab refetches (it already did), a Calendar somebody is sitting on
+refetches every two minutes, and the heading says "Synced 2:41 PM" so a live
+page can be told from a stale one. Two minutes, not ten seconds: one refresh
+is a paged read of fourteen months and Erwin's alone was eleven seconds at the
+server; a hidden tab does not poll at all. Three things `calRefresh()` will
+not do, each of which is the way this normally goes wrong — it will not redraw
+over somebody mid-change (`calHeld()`: an open editor, a drag whose write is
+in flight, a note half typed), it will not move the page (`calRender()` keeps
+`.rm-wrap`'s scroll, which a rebuilt grid otherwise resets to 1 January), and
+it will not redraw at all when nothing changed (`calSig()`).
+
+🐛 **A refresh must refetch the period ON SCREEN.** The refetch-on-return at
+boot called `loadCalendar()` with no window, which reads the DEFAULT window
+and sets `CAL_WINDOW` to it — so somebody who had widened to 2026 and switched
+tabs came back to an empty 2026 under a subtitle counting its events, the
+exact failure the period picker's own fix exists to prevent. Every refresh
+goes through `calRefresh()`, which passes `CAL_WINDOW`.
+
+🐛 **A stale read must be dropped BEFORE every other outcome, and the token
+cannot be optional.** `loadErwin`'s abandoned-read check sat below the throws
+and was skippable by passing no token, so for a period nobody was on: a
+timeout still painted "Erwin's calendar took too long to arrive" over a page
+whose Erwin bars were present and correct, and the quiet network retry still
+reset `ERWIN_STATE` and `ERWIN_RANGE` to the abandoned period — which the Try
+again button, the one caller that passed no token, then replayed. `undefined`
+exempting a caller is not a guard; the token is required, and Try again passes
+the current `CAL_LOAD`.
 
 🐛 **The period picker reaches further back than the READ does.** The list
 offers last year so somebody can compare (Hannita, 1 Dec), and

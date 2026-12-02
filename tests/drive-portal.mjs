@@ -395,6 +395,23 @@ await step('a Sunday with no attendance yet says so, and every bar carries its f
   if(!/1,408/.test(r.past.text))
     throw new Error('a counted Sunday prints its attendance without a comma: '+r.past.text.slice(0,200));
 });
+/* Every four-figure number on a card got a comma except the most-read one:
+   Home's own attendance card, which still printed "1239". */
+await step("Home's attendance card has its comma too",async()=>{
+  const r=await p.evaluate(()=>{
+    const keep=JSON.stringify(METRICS_BY_CAMPUS), keepC=JSON.stringify(CAMPUSES), keepS=S.section;
+    CAMPUSES=[{id:'c-la',name:'Los Angeles',active:true}];
+    const k=key(TODAY);
+    METRICS_BY_CAMPUS={'c-la':{[k]:{a:1239,k:0,n:0}}};
+    METRICS=METRICS_BY_CAMPUS['c-la'];
+    S.section='home'; render();
+    const t=document.getElementById('main').textContent||'';
+    METRICS_BY_CAMPUS=JSON.parse(keep); CAMPUSES=JSON.parse(keepC); S.section=keepS; render();
+    return {comma:/1,239/.test(t), raw:/[^,\d]1239/.test(t)};
+  });
+  if(r.raw&&!r.comma)throw new Error('Home printed the attendance as 1239, with no comma');
+  if(!r.comma)throw new Error('Home never drew the attendance at all — this step is checking nothing');
+});
 await step('attendance is one campus, never every campus added up',async()=>{
   const r=await p.evaluate(()=>{
     const keep=JSON.stringify(METRICS_BY_CAMPUS), keepC=JSON.stringify(CAMPUSES);

@@ -720,6 +720,7 @@ html.dark .btn-approve{background:#fff;color:#111}
 @media(max-width:640px){.note-add{flex-direction:column;align-items:stretch}.note-add textarea{font-size:16px}}
 .chip-wait{color:var(--text2);font-weight:400}
 .stale{color:var(--text3)}
+.synced{color:var(--text3);font-size:12px}
 .linkbtn{color:var(--gathering);font-weight:500;text-decoration:underline;padding:0}
 /* ON A PHONE THE CALENDAR STARTS AT THE TOP. Hannita, 30 Nov: Erwin, Aaron
    and Alisah are "on the go and on their phones, so the phone experience
@@ -2285,7 +2286,13 @@ async function loadLive(){
         });
         METRICS=METRICS_BY_CAMPUS[homeCampusId()]||{};
       }
-      await loadSpeakers();
+      /* NOT AWAITED. loadLive() is awaited before the first render, and the
+         comment on loadCalendar six lines further down says why that matters:
+         "one slow Microsoft call left staff staring at an empty screen". A
+         2.5s services read pushed the first drawn page from 86ms to 2557ms.
+         Nothing on screen needs it — speakerHistory() answers null until
+         SPK_LOADED, and the panel is only reachable by opening a card. */
+      loadSpeakers();
     }
   }catch(e){/* metrics card stays empty */}
 }
@@ -2300,6 +2307,15 @@ async function loadSpeakers(){
     const {data,error}=await sb.from('services')
       .select('date,speaker,campus_id')
       .is('deleted_at',null).gte('date',since)
+      /* ORDERED, because the limit can be reached. One row per SERVICE across
+         every campus RLS allows: Erwin alone is 213 rows in eighteen months.
+         Unordered, which rows come back is the server's choice, so a read
+         that hit the cap could drop the RECENT ones and the card would print
+         "last spoke October 2025" as fact. Newest first means a truncated
+         read loses the far end of the window — the eighteen-month total may
+         undercount, which the panel's own wording allows for, while "last
+         spoke" and the four-month count stay right. */
+      .order('date',{ascending:false})
       .not('speaker','is',null).limit(3000);
     if(error||!data)return;
     const by={}, camps=new Set();
@@ -2335,12 +2351,25 @@ function speakerHistory(name,ownDate){
 /* The scope the panel may claim: what RLS actually returned, never "Mosaic"
    by assumption. One campus is named; several is the church. */
 function speakerScope(){
-  if(SPK_CAMPUSES.size!==1)return 'across Mosaic';
-  const id=[...SPK_CAMPUSES][0];
-  const c=CAMPUSES.find(x=>x.id===id);
-  // One campus read and no name for it: say what is true — one campus — not
-  // "across Mosaic", which would be a claim about data this never saw.
-  return c&&c.name?'in '+c.name:'for the one campus this can read';
+  /* 🐛 "ACROSS MOSAIC" IS A CLAIM, AND IT WAS BEING MADE FROM NOTHING.
+     The test was `size!==1`, which catches ZERO campuses and TWO of eight
+     alike. Zero is reachable — campus_id is nullable, which loadSpeakers
+     already guards for — and two is the likely one, because RLS here is
+     admin-or-my_campuses(): somebody scoped to two campuses was being told
+     the figures covered all eight.
+     So it is answered from what was actually read, against the active campus
+     list: every campus is Mosaic, some of them are named, and none of them
+     says Mosaic. */
+  const ids=[...SPK_CAMPUSES];
+  if(!ids.length)return 'from the services this page can read';
+  const names=ids.map(id=>{const c=CAMPUSES.find(x=>x.id===id);return c&&c.name;}).filter(Boolean);
+  const active=CAMPUSES.filter(c=>c.active!==false).length;
+  if(active&&ids.length>=active)return 'across Mosaic';
+  if(!names.length)return ids.length===1?'for the one campus this page can read'
+                                       :'across the '+ids.length+' campuses this page can read';
+  if(names.length===1)return 'in '+names[0];
+  if(names.length<=3)return 'in '+names.slice(0,-1).join(', ')+' and '+names[names.length-1];
+  return 'across '+names.length+' campuses';
 }
 /* The shared Mosaic Calendar (calendar@mosaic.org), read through an edge
    function because Graph needs an app credential the browser must never hold.
@@ -2357,6 +2386,75 @@ function setupErwinSource(){
   }
 }
 let CAL_STALE=false;
+/* OUTLOOK → THE CALENDAR AND THE ROADMAP, WITHOUT A RELOAD (Hannita, 2 Dec:
+   "lets have outlook to road map mapped and synced"). The Roadmap was already
+   ONE source with the Calendar — both are drawn from the same read of
+   calendar@mosaic.org, so approving or dragging in one has always shown in
+   the other. What did not happen was the other direction: a change made in
+   OUTLOOK sat unseen until somebody reloaded the page.
+
+   Graph cannot push to an open browser tab, so this is a pull. Coming back to
+   the tab already refetched (see the visibilitychange handler at boot); what
+   is new is that a tab somebody is SITTING ON refetches too, that the refetch
+   keeps the period they widened to, and that the page says when Outlook was
+   last read.
+
+   Two minutes, not ten seconds: one refresh is a paged read of fourteen
+   months of calendarView, and Erwin's alone was eleven seconds at the server.
+   A tab nobody is looking at does not poll at all. */
+const CAL_POLL_MS=120000;   // the timer, while the Calendar is open and visible
+let CAL_LAST=0, CAL_BUSY=false, CAL_TIMER=null;
+/* NEVER PULL THE PAGE OUT FROM UNDER SOMEBODY. An open title or description
+   editor, a drag whose write is still in flight, or a note half typed all
+   mean this person is HOLDING a card — a redraw there loses what they typed,
+   which is a worse failure than being a hundred seconds out of date. */
+function calHeld(){
+  if(CAL_BUSY||CAL_WIDENING)return true;
+  if(S.cardEdit)return true;
+  if(RM_SAVING.size)return true;
+  const n=document.getElementById('noteNew');
+  if(n&&n.value.trim())return true;
+  return false;
+}
+/* What the page is showing, as one string. A refresh that changed nothing
+   must not redraw: every two minutes the roadmap would blink and anything
+   mid-hover would close. */
+function calSig(){
+  return EVENTS.filter(e=>e.cal).map(e=>[e.id,e.date,e.dateEnd||'',e.title,
+    e.pending?1:0,e.detail||'',e.desc||''].join('|')).join(',');
+}
+/* A REFRESH MUST NOT MOVE THE PAGE. render() rebuilds the grid, and a rebuilt
+   scroller starts at zero — so somebody reading mid-February would be thrown
+   back to 1 January every two minutes. */
+function calRender(){
+  const w=document.querySelector('.rm-wrap');
+  const keep=w?{l:w.scrollLeft,t:w.scrollTop}:null;
+  render();
+  if(keep){const w2=document.querySelector('.rm-wrap');
+    if(w2){w2.scrollLeft=keep.l;w2.scrollTop=keep.t;}}
+}
+/* THE PERIOD SOMEBODY WIDENED TO IS THE PERIOD THAT GETS REFETCHED.
+   loadCalendar() with no argument reads the DEFAULT window and sets
+   CAL_WINDOW to it — so a refresh taken that way would quietly empty 2026
+   under somebody who had just gone to look at it. */
+async function calRefresh(){
+  if(!sb||!BOOTED)return;
+  if(document.visibilityState==='hidden')return;
+  if(calHeld())return;
+  CAL_BUSY=true;
+  const before=calSig();
+  try{ await loadCalendar(CAL_WINDOW||undefined); }
+  catch(_){/* the next tick tries again; nothing on screen changes */}
+  finally{ CAL_BUSY=false; }
+  if(calSig()!==before&&BOOTED)calRender();
+}
+/* The TIMER is only for a Calendar somebody is sitting on. Coming back to the
+   tab refreshes from anywhere, because Home draws these events too — it is
+   the two-minute poll that is scoped, not the refetch. */
+function calWatch(){
+  if(CAL_TIMER)return;
+  CAL_TIMER=setInterval(()=>{if(onCalPage())calRefresh();},CAL_POLL_MS);
+}
 const CAL_CACHE_DAYS=7;
 function calCacheKey(){return ME.id?'cal-cache-v1:'+ME.id:null;}
 function calCacheRead(){
@@ -2395,7 +2493,7 @@ function ensureCalWindow(){
   const want=from+'..'+to;
   if(CAL_WIDENING===want)return;              // already on its way
   CAL_WIDENING=want; CAL_STALE=true;
-  loadCalendar({from,to}).then(()=>{CAL_WIDENING='';if(BOOTED&&onCalPage())render();});
+  loadCalendar({from,to}).then(()=>{CAL_WIDENING='';if(BOOTED&&onCalPage())calRender();});
 }
 async function loadCalendar(win){
   if(!sb)return;
@@ -2467,17 +2565,36 @@ async function loadCalendar(win){
     CAL_WINDOW={from:isoFrom,to:isoTo};
     calCacheWrite({shared:data.events||[]});
     EVENTS.sort((a,b)=>D(a.date)-D(b.date));
+    // Every load stamps it — the first, a widened window, a refresh — so
+    // "how long since Outlook was read" has one answer.
+    CAL_LAST=Date.now();
   }catch(_){/* the calendar is extra context; the board still stands on its own */}
   if(CAL_RIGHTS.see_erwin){
     // Not awaited: the shared calendar draws now, and Erwin's lands after.
-    loadErwin(isoFrom,isoTo,ask,hm,false,mine).then(()=>{if(BOOTED&&onCalPage())render();});
+    loadErwin(isoFrom,isoTo,ask,hm,false,mine).then(()=>{if(BOOTED&&onCalPage())calRender();});
   }
 }
 let ERWIN_STATE='', ERWIN_ERR='', ERWIN_RANGE=null;   // state: '' | loading | ok | failed
 async function loadErwin(from,to,ask,hm,retried,token){
+  /* 🐛 THE ABANDONED-READ CHECK HAS TO COME BEFORE EVERY OTHER OUTCOME, AND
+     EVERY CALLER HAS TO CARRY A TOKEN.
+     It used to sit below the throws and be skippable by passing no token, so
+     two things still happened for a period nobody was on. A read that timed
+     out fell into the catch and painted "Erwin's calendar took too long to
+     arrive" over a page whose Erwin bars were present and correct — the worst
+     version of this, because the data is right and the page says it is not.
+     And the quiet network retry re-entered here and reset ERWIN_STATE and
+     ERWIN_RANGE to the ABANDONED period, which the Try again button then
+     replayed over the period on screen.
+     `token!==undefined` made the exemption structural rather than accidental:
+     the one caller that forgot was exempt by construction. It is required
+     now, so a caller that forgets is visibly broken instead of silently
+     exempt. */
+  if(token!==CAL_LOAD)return;
   ERWIN_STATE='loading'; ERWIN_ERR=''; ERWIN_RANGE={from,to,ask,hm};
   try{
     const {data,error}=await ask({start:from,end:to,only:'erwin',include:['erwin']},45000);
+    if(token!==CAL_LOAD)return;
     /* A phone sometimes never sends it at all ("Failed to send a request to
        the Edge Function"; 1 Dec the server saw no attempt while the shared
        calendar's arrived a second earlier). One quiet retry first. */
@@ -2487,9 +2604,6 @@ async function loadErwin(from,to,ask,hm,retried,token){
     }
     if(error||!data||!data.ok)throw error||new Error((data&&data.error)||'no answer');
     if(data.erwin&&data.erwin.ok===false)throw new Error(data.erwin.reason||'refused');
-    // the same rule as the shared read: an answer for an abandoned period is
-    // history, and must not take the events on screen away with it
-    if(token!==undefined&&token!==CAL_LOAD)return;
     const mine=(data.events||[]).filter(e=>e.cal==='erwin');
     EVENTS=EVENTS.filter(e=>e.type!=='erwin');
     mine.forEach(e=>EVENTS.push(calEvent(e,hm)));
@@ -2497,6 +2611,8 @@ async function loadErwin(from,to,ask,hm,retried,token){
     calCacheWrite({erwin:mine});
     ERWIN_STATE='ok';
   }catch(err){
+    // and again here: a throw from an abandoned read is not this page's news
+    if(token!==CAL_LOAD)return;
     ERWIN_STATE='failed';
     const m=String((err&&err.message)||err);
     ERWIN_ERR=m==='timeout'?"Erwin's calendar took too long to arrive.":"Erwin's calendar didn't load — "+m.slice(0,160);
@@ -3565,7 +3681,9 @@ function pageHome(){
      card('To close out',close.length,
           close.length===0?'nothing passed its date':'you have '+(close.length===1?'a thing':'a couple of things')+' to close out','planning','--milestone','closeout')+
      card(homeCampusName()?"This week's attendance in "+esc(homeCampusName()):"This week's attendance",
-          m?m.a:'—',
+          // nfmt, like every other four-figure number on a card: LA passes a
+          // thousand most Sundays and this read "1239".
+          m?nfmt(m.a):'—',
           (m?((delta>=0?'+':'')+delta+'% vs recent avg'):'no data yet')+
           '<span class="card-more">see full overview'+ic('ext','width:11px;height:11px')+'</span>',
           'numbers','--gathering')+
@@ -5062,11 +5180,22 @@ function rmRangeGrid(from,to,cards,opts){
            characters. */
         const span=(b-a+1)*cw;
         const READ_MIN=46;                   // a few characters and an ellipsis
+        const TAG_W=78;                      // what "US HOLIDAY" measures
         const inside=wide||span>=READ_MIN||gap<=0;
+        /* 🐛 A BADGE NOBODY CAN READ IS NOT A BADGE. Putting it inside a bar
+           with no gap beside it fixed "the badge vanished", but on a one-day
+           holiday the span is 26px at 100% and 16px at the zoom Fit picks —
+           so of 24 characters about one was visible, and the test passed
+           because it asked whether the element existed, not whether it could
+           be read. Where there is room for the badge AND a few characters of
+           name it goes inside; where there is not, the name wins, because
+           that is what was asked for — and the day is still named a US
+           holiday in the hover card and in the accessible name. */
+        const tagInside=hol&&gap<=0&&span>=TAG_W+READ_MIN;
         const bar='<button class="rm-ev'+(wide?'':' chip')+(inside&&!wide?' squeeze':'')+grab+busy+'" data-ev="'+esc(e.evId||e.id)+'"'+
           (e.rmSpeaker?' data-spk="1"':'')+(e.rmTrip?' data-trip="1"':'')+tip+
           ' style="--c:'+hue+';grid-column:'+a+' / '+(b+1)+'">'+
-          (inside?'<span>'+(hol&&gap<=0?tag:'')+esc(t)+'</span>':'')+'</button>';
+          (inside?'<span>'+(tagInside?tag:'')+esc(t)+'</span>':'')+'</button>';
         /* The name beside a chip is a BUTTON, not a span (Hannita, 1 Dec:
            "if I click it on the phone, I want to be able to see the view of
            the name"). It is the half of a short entry that carries the name,
@@ -5229,7 +5358,14 @@ function pageCalendar(){
   if(S.view==='roadmap'&&!canRoad)S.view='month';
   if(S.view!=='list'&&S.view!=='roadmap')S.view='month';
   const head='<div class="page-head calhead"><div class="calttl"><h1>Calendar</h1>'+
-    (CAL_STALE?'<div class="sub"><span class="stale">Updating…</span></div>':'')+'</div><div class="calctl">'+
+    /* SAY WHEN OUTLOOK WAS LAST READ. Without it there is no way to tell a
+       live page from a stale one, and "is it synced?" becomes a question
+       somebody has to ask a person. It is the read's own clock, not a
+       promise about Outlook. */
+    (CAL_STALE?'<div class="sub"><span class="stale">Updating…</span></div>'
+             :(CAL_LAST?'<div class="sub"><span class="synced">Synced '+
+                 esc(new Date(CAL_LAST).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}))+
+                 '</span></div>':''))+'</div><div class="calctl">'+
     /* How you see it: Month and List (Hannita, 10 Sep). Which dates: the time
        range below, its own control (Paola, 1 Dec). */
     '<span class="seg">'+
@@ -9162,7 +9298,10 @@ document.addEventListener('click',e=>{
     return; }
   if(t.dataset.legend){ toggleLegend(t.dataset.legend); render(); return; }
   if(t.dataset.mtoggle){ const k=t.dataset.mtoggle; S.mOpen=S.mOpen||{}; S.mOpen[k]=!(t.getAttribute('aria-expanded')==='true'); const y=window.scrollY; render(); window.scrollTo(0,y); return; }
-  if(t.dataset.erwinretry&&ERWIN_RANGE){ const R=ERWIN_RANGE; loadErwin(R.from,R.to,R.ask,R.hm).then(()=>render()); render(); return; }
+  /* CAL_LOAD, not nothing: a retry is a new read of the period ON SCREEN, so
+     it is valid exactly as long as that period is. Change the period while it
+     is in flight and its answer is discarded like any other stale one. */
+  if(t.dataset.erwinretry&&ERWIN_RANGE){ const R=ERWIN_RANGE; loadErwin(R.from,R.to,R.ask,R.hm,false,CAL_LOAD).then(()=>render()); render(); return; }
   if(t.dataset.pickday){ S.pickDay=t.dataset.pickday; const y=window.scrollY; render(); window.scrollTo(0,y); return; }
   if(t.dataset.period){
     const v=t.dataset.period;
@@ -9783,7 +9922,7 @@ async function enterPortal(){
     // meant one slow Microsoft call left staff staring at an empty screen.
     // Same reasoning for both of the extras: load after the first paint, and
     // repaint when each one lands.
-    loadCalendar().then(()=>{if(BOOTED)render();});
+    loadCalendar().then(()=>{if(BOOTED)render();calWatch();});
     loadFacilities().then(()=>{if(BOOTED)render();});
     loadFacWork().then(()=>{if(BOOTED&&S.section==='home')render();});
     /* Come back to the tab and you get current data. There's no push from
@@ -9797,7 +9936,10 @@ async function enterPortal(){
       if(document.getElementById('drawer').classList.contains('open'))return;
       lastLoad=Date.now();await loadLive();render();
       PRIOS_FOR=null;loadPriorities().then(()=>{if(S.section==='home')render();});
-      loadCalendar().then(()=>render());
+      // Through calRefresh, so coming back to the tab obeys the same three
+      // rules a timed refresh does: keep the widened period, keep the scroll
+      // position, and never redraw over somebody mid-edit.
+      calRefresh();
       loadFacilities().then(()=>render());
       loadFacWork().then(()=>{if(S.section==='home')render();});
     });

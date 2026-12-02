@@ -1556,9 +1556,17 @@ await step('a bar wide enough to read a few characters carries its own name',asy
    the badge as the only thing in the beside-label, which is drawn only when
    there is a free column after the bar — so a holiday followed immediately by
    another entry lost "US HOLIDAY" altogether. Codex, 2 Dec. */
-await step('a holiday keeps its badge even with no room beside it',async()=>{
-  const r=await p.evaluate(()=>{
-    S.range=qRange(2027,1); S.rmZoom=2; S.rmRow='';
+/* 🐛 A BADGE NOBODY CAN READ IS NOT A BADGE. The earlier version of this
+   step asked only whether a .rm-tag.hol existed in the DOM — which it did,
+   inside a 26px bar, with about one of its 24 characters on screen. Presence
+   is not legibility, and a test that cannot tell them apart reads as proof
+   that nothing is wrong. So: measure. Where the badge fits beside a few
+   characters of name it is drawn; where it cannot be, the NAME wins (which
+   is what was asked for) and the day is still called a US holiday in the
+   accessible name and on the hover card. */
+await step('a holiday badge is drawn only where it can be read',async()=>{
+  const look=(zoom)=>p.evaluate(z=>{
+    S.range=qRange(2027,1); S.rmZoom=z; S.rmRow='';
     const mk=(id,title,d,e)=>({id:'cal:'+id,graphId:id,cal:'mosaic',type:'cal',campus:'LA',
       title,date:d,dateEnd:e||d,allDay:true});
     // back to back: the holiday has no free column after it
@@ -1567,16 +1575,169 @@ await step('a holiday keeps its badge even with no room beside it',async()=>{
     render();
     const bar=[...document.querySelectorAll('.rm-ev')]
       .find(b=>/New Year/.test(b.getAttribute('aria-label')||''));
-    const lab=[...document.querySelectorAll('.rm-lab')]
-      .find(b=>/New Year/.test(b.getAttribute('aria-label')||''));
-    const out={badge:!!(bar&&bar.querySelector('.rm-tag.hol'))||!!(lab&&lab.querySelector('.rm-tag.hol')),
+    const tag=bar&&bar.querySelector('.rm-tag.hol');
+    const out={
+      span:bar?Math.round(bar.getBoundingClientRect().width):0,
+      // what the badge NEEDS, measured off the real element when it is there
+      tagW:tag?Math.round(tag.getBoundingClientRect().width):0,
+      badge:!!tag,
+      aria:bar?bar.getAttribute('aria-label'):'',
       name:(bar&&bar.textContent||'').replace(/US HOLIDAY/,'').trim()};
     EVENTS=EVENTS.filter(e=>!/^cal:hb[12]$/.test(e.id)); S.rmZoom=1; render();
-    return out;});
-  if(!r.badge)throw new Error('the US HOLIDAY badge vanished when there was no gap beside the bar');
-  if(!/New Year/.test(r.name))throw new Error("the holiday's name is not inside its bar: "+r.name);
+    return out;},zoom);
+
+  // A one-day bar at a normal zoom is far too narrow for a 75px badge.
+  const tight=await look(2);
+  if(tight.badge)throw new Error('a '+tight.span+'px bar drew the badge, where it cannot be read');
+  if(!/New Year/.test(tight.name))throw new Error("the holiday's name is not inside its bar: "+tight.name);
+  if(!/US holiday/i.test(tight.aria||''))
+    throw new Error('with no badge on screen, nothing says it is a holiday: '+tight.aria);
+
+  // Zoomed right in, the same bar is wide enough and the badge comes back.
+  const wide=await look(14);
+  if(!wide.badge)throw new Error('a '+wide.span+'px bar still refuses the badge');
+  if(wide.tagW&&wide.span<wide.tagW)
+    throw new Error('the badge ('+wide.tagW+'px) is wider than its bar ('+wide.span+'px)');
+  if(!/New Year/.test(wide.name))throw new Error('the name was pushed out by the badge: '+wide.name);
 });
 
+/* 🐛 AN ABANDONED READ MUST NOT SPEAK FOR THE PAGE. The stale-read check sat
+   BELOW the throws and was skippable by passing no token, so a read for a
+   period nobody is on could still paint "Erwin's calendar took too long to
+   arrive" over a page whose Erwin bars were present and correct, and its
+   quiet network retry could still reset ERWIN_STATE and ERWIN_RANGE to the
+   abandoned period — which Try again, the one caller that passed no token,
+   then replayed. */
+await step('a read for an abandoned period says nothing, and writes nothing',async()=>{
+  const r=await p.evaluate(async()=>{
+    const hm=t=>t||'';
+    ERWIN_STATE='ok'; ERWIN_ERR=''; ERWIN_RANGE={from:'2027-01-01',to:'2027-03-31',ask:null,hm};
+    const before=JSON.stringify({s:ERWIN_STATE,e:ERWIN_ERR,r:ERWIN_RANGE.from});
+    const n=EVENTS.filter(e=>e.type==='erwin').length;
+    // a read started one period ago: CAL_LOAD has moved on since
+    const stale=CAL_LOAD-1;
+    const slowFail=()=>new Promise(res=>setTimeout(()=>res({error:new Error('timeout')}),10));
+    await loadErwin('2026-01-01','2026-12-31',slowFail,hm,false,stale);
+    const afterFail=JSON.stringify({s:ERWIN_STATE,e:ERWIN_ERR,r:ERWIN_RANGE.from});
+    // and the quiet network retry path, which re-enters loadErwin
+    const netErr=()=>Promise.resolve({error:new Error('Failed to send a request to the Edge Function')});
+    await loadErwin('2026-01-01','2026-12-31',netErr,hm,false,stale);
+    const afterNet=JSON.stringify({s:ERWIN_STATE,e:ERWIN_ERR,r:ERWIN_RANGE.from});
+    // a read that WOULD have written, with a stale token
+    const ok=()=>Promise.resolve({data:{ok:true,events:[{id:'ghost',graphId:'ghost',cal:'erwin',
+      title:'Ghost of an old period',date:'2026-05-05',end:'2026-05-05',allDay:true,categories:[]}]},error:null});
+    await loadErwin('2026-01-01','2026-12-31',ok,hm,false,stale);
+    return {before,afterFail,afterNet,
+            erwinBefore:n, erwinAfter:EVENTS.filter(e=>e.type==='erwin').length,
+            ghost:EVENTS.some(e=>/Ghost of an old period/.test(e.title||''))};
+  });
+  if(r.afterFail!==r.before)
+    throw new Error('a timed-out read for an abandoned period changed the page: '+r.before+' -> '+r.afterFail);
+  if(r.afterNet!==r.before)
+    throw new Error('the quiet retry reset the state to the abandoned period: '+r.before+' -> '+r.afterNet);
+  if(r.ghost)throw new Error("an abandoned period's events were drawn over the page");
+  if(r.erwinAfter!==r.erwinBefore)
+    throw new Error('an abandoned read changed the Erwin events on screen: '+r.erwinBefore+' -> '+r.erwinAfter);
+});
+/* The scope line is a CLAIM. `size!==1` caught zero campuses and two-of-eight
+   alike, so somebody scoped to two campuses was told the figures covered all
+   of Mosaic — and a nullable campus_id made "across Mosaic" reachable from no
+   campus at all. */
+await step('the speaking panel claims only the campuses it read',async()=>{
+  const r=await p.evaluate(()=>{
+    const was=SPK_CAMPUSES, wasC=CAMPUSES;
+    CAMPUSES=[{id:'c1',name:'Los Angeles',active:true},{id:'c2',name:'New York City',active:true},
+              {id:'c3',name:'Mexico',active:true},{id:'c4',name:'London',active:true}];
+    const out={};
+    SPK_CAMPUSES=new Set();              out.none=speakerScope();
+    SPK_CAMPUSES=new Set(['c1']);        out.one=speakerScope();
+    SPK_CAMPUSES=new Set(['c1','c2']);   out.two=speakerScope();
+    SPK_CAMPUSES=new Set(['c1','c2','c3','c4']); out.all=speakerScope();
+    SPK_CAMPUSES=new Set(['zz']);        out.unknown=speakerScope();
+    SPK_CAMPUSES=was; CAMPUSES=wasC;
+    return out;});
+  if(/Mosaic/.test(r.none))throw new Error('no campus read, and it claimed: "'+r.none+'"');
+  if(/Mosaic/.test(r.two))throw new Error('two of four campuses read, and it claimed: "'+r.two+'"');
+  if(!/New York City/.test(r.two))throw new Error('two campuses read and neither named: "'+r.two+'"');
+  if(r.one!=='in Los Angeles')throw new Error('one campus: "'+r.one+'"');
+  if(r.all!=='across Mosaic')throw new Error('every active campus read, and it would not say Mosaic: "'+r.all+'"');
+  if(/Mosaic/.test(r.unknown))throw new Error('an unnamed campus claimed Mosaic: "'+r.unknown+'"');
+});
+/* OUTLOOK → THE PAGE WITHOUT A RELOAD (Hannita, 2 Dec). The three things a
+   background refresh must not do, each of which is how this normally goes
+   wrong. */
+await step('a refresh keeps the period, keeps the scroll, and waits for an editor',async()=>{
+  const r=await p.evaluate(async()=>{
+    const out={}; const wasWin=CAL_WINDOW;
+    // 1. it refetches the period ON SCREEN, not the default window
+    CAL_WINDOW={from:'2026-01-01',to:'2026-12-31'};
+    const asked=[]; const realLoad=window.loadCalendar;
+    window.loadCalendar=w=>{asked.push(w&&w.from||'(default)');return Promise.resolve();};
+    await calRefresh();
+    out.asked=asked.slice();
+    // 2. an open editor holds it off entirely
+    asked.length=0; S.cardEdit={f:'title',id:'x'};
+    await calRefresh();
+    out.whileEditing=asked.slice();
+    S.cardEdit=null;
+    // 3. a drag whose write is in flight does too
+    asked.length=0; RM_SAVING.add('cal:a1');
+    await calRefresh();
+    out.whileSaving=asked.slice();
+    RM_SAVING.delete('cal:a1');
+    window.loadCalendar=realLoad; CAL_WINDOW=wasWin; CAL_WIDENING='';
+    return out;});
+  if(r.asked[0]!=='2026-01-01')
+    throw new Error('a refresh asked for '+r.asked[0]+' — the period on screen would have been emptied');
+  if(r.whileEditing.length)throw new Error('it refreshed over an open editor');
+  if(r.whileSaving.length)throw new Error('it refreshed with a drag still in flight');
+});
+await step('a refresh that changed nothing does not redraw, and never moves the page',async()=>{
+  const r=await p.evaluate(async()=>{
+    /* Earlier steps in this file change the period, and a widen whose real
+       network read never lands leaves CAL_WIDENING set — which calHeld()
+       reads, so every refresh would be skipped and this step would pass by
+       not running. Clear the leftovers, then assert the gate is actually
+       open. */
+    CAL_BUSY=false; S.cardEdit=null; RM_SAVING.clear();
+    S.view='roadmap'; S.range=qRange(2027,1); S.rmZoom=2;
+    // A window that covers what is on screen, or render()'s own
+    // ensureCalWindow() starts a widen whose read never lands in the harness
+    // — and a widen in flight holds every refresh off, so this step would
+    // pass by not running.
+    CAL_WINDOW={from:'2026-01-01',to:'2027-12-31'};
+    render(); CAL_WIDENING='';
+    if(calHeld())return {err:'calHeld() is still true with nothing held: '+JSON.stringify(
+      {busy:CAL_BUSY,widen:CAL_WIDENING,edit:!!S.cardEdit,saving:RM_SAVING.size,
+       note:!!(document.getElementById('noteNew')&&document.getElementById('noteNew').value.trim())})};
+    const realLoad=window.loadCalendar;
+    /* A SENTINEL, not a spy on render(). The question is whether the DOM was
+       rebuilt, and a rebuilt grid loses an attribute put on it by hand —
+       which is the same thing that loses the scroll position. */
+    const stamp=()=>{const w=document.querySelector('.rm-wrap');
+      if(w){w.dataset.sentinel='1';w.scrollLeft=300;}return !!w;};
+    const survived=()=>{const w=document.querySelector('.rm-wrap');
+      return w?{kept:w.dataset.sentinel==='1',left:Math.round(w.scrollLeft)}:null;};
+    if(!stamp())return {err:'no roadmap grid on screen to test with'};
+    window.loadCalendar=()=>Promise.resolve();      // answers with the same events
+    await calRefresh();
+    const quiet=survived();
+    const ev=EVENTS.find(e=>e.cal==='mosaic');
+    if(!ev){window.loadCalendar=realLoad;return {err:'no shared-calendar event to move'};}
+    const was=ev.title;
+    window.loadCalendar=()=>{ev.title=was+' (moved)';return Promise.resolve();};
+    await calRefresh();
+    const after=survived();
+    ev.title=was; window.loadCalendar=realLoad; render();
+    return {quiet,after};});
+  if(r.err)throw new Error(r.err);
+  if(!r.quiet||!r.quiet.kept)
+    throw new Error('a refresh that changed nothing rebuilt the page anyway');
+  if(!r.after||r.after.kept)
+    throw new Error('a refresh that DID change something never redrew');
+  if(r.after.left<250)
+    throw new Error('the redraw threw the scroll back to '+r.after.left+'px');
+});
 /* LONGEST AT THE TOP (Hannita, 2 Dec: "sort the items from biggest to
    smallest from top to bottom... Jesus 2027 should be at top bc it is the
    biggest range"). The lanes pack first-fit, so the order they are fed in is
