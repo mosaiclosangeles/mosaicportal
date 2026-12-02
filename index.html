@@ -270,8 +270,14 @@ html.dark .pu-danger{background:transparent;border-color:#5c2a2a;color:#e88b8b}
    rather than three unrelated form fields. */
 .pu-calrow{display:flex;align-items:center;gap:10px;margin:6px 0}
 .pu-calk{flex:0 0 132px;font-size:12.5px;color:var(--text2)}
-.pu-calrow select{flex:0 0 auto;min-width:168px}
-@media (max-width:520px){.pu-calrow{flex-wrap:wrap}.pu-calk{flex-basis:100%}}
+/* 🐛 .pa-in carries width:100%, and `flex:0 0 auto` takes its basis from that
+   width — so each select tried to be the full width of the row and ran out
+   past the card, over its own border (Hannita, 2 Dec: "the view is off for
+   the road map options"). A fixed basis AND an explicit width, because either
+   one alone leaves the other to win. */
+.pu-calrow select{flex:0 0 200px;width:200px;min-width:0;max-width:100%}
+@media (max-width:520px){.pu-calrow{flex-wrap:wrap}.pu-calk{flex-basis:100%}
+  .pu-calrow select{flex:1 1 100%;width:100%}}
 .pu-appbody{margin-top:14px;padding-top:14px;border-top:1px solid var(--separator)}
 .pu-appbody[hidden]{display:none}
 .pu-sublbl{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text2);margin-bottom:8px}
@@ -3866,7 +3872,15 @@ const RM_HOLIDAY=/\b(mlk|martin luther king|president'?s? day|memorial day|junet
    which is worse than not showing it, because the row it lands in is a claim
    about whose event it is. The tournaments are added by name; `open` alone is
    far too broad ("Open House", "Doors Open") to be a rule. */
-const RM_CITY=/\b(marathon|parade|grammys?|oscars?|emmys?|super ?bowl|world series|olympics?|world cup|all[- ]star|us open|open championship|final four|march madness|rose bowl|fashion week|pride|election|inauguration|city ?wide|street closure|road closure|festival|convention|comic[- ]?con|coachella|new year'?s eve|nye)\b/i;
+/* 🐛 "FESTIVAL" IS NOT A CITY WORD. It was in this list, and RM_CITY is asked
+   FIRST — so Mosaic's own Easter Festival, which is on the planning board AND
+   on calendar@mosaic.org, was filed as something the city was doing and drawn
+   in Other (Hannita, 2 Dec). The row an entry lands in is a claim about whose
+   event it is, so this is the "US Open" mistake in reverse: there the city's
+   event read as Mosaic's, here Mosaic's read as the city's. A city festival
+   is named after itself — Coachella is in this list by name — and that is the
+   rule for anything else generic enough for us to run one of our own. */
+const RM_CITY=/\b(marathon|parade|grammys?|oscars?|emmys?|super ?bowl|world series|olympics?|world cup|all[- ]star|us open|open championship|final four|march madness|rose bowl|fashion week|pride|election|inauguration|city ?wide|street closure|road closure|film festival|music festival|convention|comic[- ]?con|coachella|new year'?s eve|nye)\b/i;
 function rmRow(e){
   if(e&&e.rmSpeaker)return 'speakers';
   // the entry a synthesised speaker was read from does not ALSO sit in the row

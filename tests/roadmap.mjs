@@ -1711,6 +1711,27 @@ await step("a card opened from the roadmap says it lives on both calendars",asyn
     throw new Error("the Calendar's own card used the roadmap's loose rule: "+r.monthParts.join('/'));
 });
 
+/* 🐛 MOSAIC'S OWN FESTIVAL IS MOSAIC'S. "festival" was a city word, and
+   RM_CITY is asked first, so Easter Festival — on the planning board AND on
+   calendar@mosaic.org — was drawn in Other as something the city was doing
+   (Hannita, 2 Dec: "easter festival is on our planning board this needs to be
+   on the mosaic LA calendar"). The US Open mistake in reverse. A city
+   festival is named after itself. */
+await step("Mosaic's own festival is Mosaic LA's, the city's festivals are not",async()=>{
+  const r=await p.evaluate(()=>{
+    const t=(title)=>({title,date:'2027-03-27',dateEnd:'2027-03-27',cal:'mosaic',type:'cal',campus:'LA'});
+    return {easter:rmRow(t('Easter Festival')),
+      kids:rmRow(t('Kids Easter Festival')),
+      coachella:rmRow(t('Coachella')),
+      film:rmRow(t('LA Film Festival')),
+      marathon:rmRow(t('LA Marathon')),
+      usopen:rmRow(t('US Open'))};});
+  if(r.easter!=='la')throw new Error('Easter Festival landed in '+r.easter+', not Mosaic LA');
+  if(r.kids!=='la')throw new Error('Kids Easter Festival landed in '+r.kids);
+  ['coachella','film','marathon','usopen'].forEach(k=>{
+    if(r[k]!=='other')throw new Error("the city's "+k+' landed in '+r[k]+', not Other');});
+});
+
 /* FIVE PERSONAL DATES STAY, AND ONLY FIVE (Hannita, 1 Dec). Erwin's calendar
    carries dozens of birthdays; these are the ones that belong on a roadmap. */
 await step('five personal dates stay in Other, every other birthday does not',async()=>{
@@ -1893,6 +1914,28 @@ await step('the Calendar card carries the Roadmap switch and both defaults',asyn
   if(!r.view||!r.campus)throw new Error('the Calendar card is missing a default control');
   if(r.viewSel!=='list')throw new Error('the stored view is not selected: '+r.viewSel);
   if(!r.roadmapOptDisabled)throw new Error('Roadmap can be chosen as the opening view without access to it');
+});
+
+/* 🐛 AND THE CONTROLS HAVE TO FIT THE CARD. .pa-in carries width:100%, so
+   `flex:0 0 auto` took its basis from that and each select tried to be the
+   full width of its row — running out past the card and over its own border
+   (Hannita, 2 Dec: "the view is off for the road map options"). */
+await step('the Calendar defaults fit inside the card',async()=>{
+  const r=await p.evaluate(()=>{
+    const box=document.createElement('div');
+    box.className='pu-app'; box.style.cssText='width:560px;position:fixed;left:0;top:0;padding:14px';
+    box.innerHTML=calExtras({calendar_view:'roadmap',calendar_campus:'all'},['calendar','roadmap']);
+    document.body.appendChild(box);
+    const lim=box.getBoundingClientRect().right-14;
+    const out=[...box.querySelectorAll('select')].map(sel=>({
+      k:(sel.closest('.pu-calrow')||{}).textContent||sel.className,
+      over:Math.round(sel.getBoundingClientRect().right-lim),
+      w:Math.round(sel.getBoundingClientRect().width)}));
+    box.remove();
+    return out;});
+  const over=r.filter(x=>x.over>0.5);
+  if(over.length)throw new Error(over.map(x=>x.k.trim()+' runs '+x.over+'px past the card').join('; '));
+  if(r.some(x=>x.w<80))throw new Error('a control collapsed: '+JSON.stringify(r));
 });
 
 await step('the picker offers only what this person may see',async()=>{
