@@ -1360,7 +1360,8 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
 /* The percentage is a READOUT, not a button: it used to be the middle of the
    segment, which made "Fit" look like a label for the number rather than a
    thing you press. */
-.rm-zpc{font-size:12px;color:var(--text2);min-width:42px;text-align:right;font-variant-numeric:tabular-nums}
+.rm-zpc{font-size:12px;color:var(--text2);min-width:40px;text-align:left;
+  font-variant-numeric:tabular-nums;align-self:center;line-height:1}
 .rm-tag.hol{background:#202020}
 /* IT HAS TO SCROLL (Hannita, 1 Dec: "also i need to be able to scroll"). The
    grid is its own scrolling area in both directions — the days stay on screen
@@ -1747,7 +1748,8 @@ const P = {
   heart:'M12 20l-7.1-7.1a4 4 0 015.7-5.6l1.4 1.4 1.4-1.4a4 4 0 015.7 5.6z',
   lock:'M6 11a2 2 0 012-2h8a2 2 0 012 2v6a2 2 0 01-2 2H8a2 2 0 01-2-2zM9 9V7a3 3 0 016 0v2',
   door:'M4 21h16M6 21V5a2 2 0 012-2h8a2 2 0 012 2v16M14 12h.01',
-  plus:'M12 5v14M5 12h14'
+  plus:'M12 5v14M5 12h14',
+  pencil:'M4 20h4L19 9a2 2 0 00-3-3L5 17zM15 6l3 3'
 };
 function ic(n,s){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'+(s?' style="'+s+'"':'')+'><path d="'+P[n]+'"/></svg>';}
 document.getElementById('drawerClose').innerHTML = ic('x');
@@ -2257,12 +2259,35 @@ function calCacheWrite(part){
 function calCacheClear(){
   try{Object.keys(localStorage).filter(k=>k.startsWith('cal-cache')).forEach(k=>localStorage.removeItem(k));}catch(_){}
 }
-async function loadCalendar(){
+/* 🐛 THE PERIOD PICKER REACHES FURTHER BACK THAN THE READ DOES (Hannita,
+   2 Dec: "i still do not see 2026"). The list offers last year so somebody can
+   compare, and the read starts 120 days ago — so on 2 December, picking 2026
+   drew eleven empty months and a subtitle saying 456 things were on it, all of
+   them off the right-hand edge in December. An empty grid under a count is the
+   worst version of this: it reads as the roadmap being broken rather than as
+   dates nobody has fetched.
+   The default window is unchanged, because widening it for everybody means
+   every page load waits on two years of Erwin's calendar. Instead the window
+   it actually holds is remembered, and asking for a period outside it fetches
+   that period — once, marked "Updating…" like any other refresh. */
+let CAL_WINDOW=null, CAL_WIDENING='';
+function ensureCalWindow(){
+  if(!sb||!CAL_WINDOW)return;
+  const r=curRange(); if(!r||!r.from||!r.to)return;
+  const from=r.from<CAL_WINDOW.from?r.from:CAL_WINDOW.from;
+  const to=r.to>CAL_WINDOW.to?r.to:CAL_WINDOW.to;
+  if(from===CAL_WINDOW.from&&to===CAL_WINDOW.to)return;
+  const want=from+'..'+to;
+  if(CAL_WIDENING===want)return;              // already on its way
+  CAL_WIDENING=want; CAL_STALE=true;
+  loadCalendar({from,to}).then(()=>{CAL_WIDENING='';if(BOOTED&&onCalPage())render();});
+}
+async function loadCalendar(win){
   if(!sb)return;
   const iso=d=>d.toISOString().slice(0,10);
   // Through the end of NEXT year, so the 2027 strategic calendar is all there
   // from now on — the window used to stop ten months out.
-  const from=addDays(TODAY,-120), to=new Date(TODAY.getFullYear()+1,11,31);
+  const from=win?D(win.from):addDays(TODAY,-120), to=win?D(win.to):new Date(TODAY.getFullYear()+1,11,31);
   const hm0=t=>{if(!t)return '';const [h,m]=t.split(':').map(Number);
     return ((h%12)||12)+(m?':'+String(m).padStart(2,'0'):'')+(h<12?'am':'pm');};
   /* THE LAST LOAD FIRST (Hannita, 30 Nov: "remember the history of the last
@@ -2309,6 +2334,7 @@ async function loadCalendar(){
     EVENTS=EVENTS.filter(e=>e.cal!=='mosaic');      // the saved copy steps aside
     (data.events||[]).forEach(e=>EVENTS.push(calEvent(e,hm)));
     CAL_STALE=false;
+    CAL_WINDOW={from:iso(from),to:iso(to)};
     calCacheWrite({shared:data.events||[]});
     EVENTS.sort((a,b)=>D(a.date)-D(b.date));
   }catch(_){/* the calendar is extra context; the board still stands on its own */}
@@ -4977,8 +5003,13 @@ function roadmapBody(){
       '<div class="rm-tools">'+
         '<span class="rm-seg"><button data-rmzoom="out" title="Zoom out">−</button>'+
         '<button data-rmzoom="reset" title="Fit the whole period on screen">Fit</button>'+
-        '<span class="rm-zpc" aria-live="polite">'+Math.round(z*100)+'%</span>'+
         '<button data-rmzoom="in" title="Zoom in">+</button></span>'+
+        /* OUTSIDE the segment. Sitting between Fit and +, a plain span among
+           buttons took the baseline of a line of text rather than the height
+           of a control, so it floated up in the corner and read as a
+           rendering fault (Hannita, 2 Dec: "now the percentage looks off").
+           It is a readout, so it stands beside the buttons, not among them. */
+        '<span class="rm-zpc" aria-live="polite">'+Math.round(z*100)+'%</span>'+
         '<button class="btn-ghost" data-rmzoom="full">'+(S.rmFull?'Exit full screen':'Full screen')+'</button>'+
         (S.rmRow?'<button class="btn-ghost" data-rmrow="">All rows</button>':'')+
       '</div></div>'+
@@ -4990,6 +5021,7 @@ function roadmapBody(){
 }
 
 function pageCalendar(){
+  ensureCalWindow();            // the period may reach outside what was read
   const fc=filterCount();
   /* A PHONE OPENS ON THE AGENDA, a desktop on the month (Hannita, 1 Dec:
      "like look the google calendar app", "I can see the calendar from the
@@ -7300,6 +7332,43 @@ function closeCard(){
    Only the shared calendar's own entries can be approved — never Erwin's
    diary — and only by the people portal_calendar_rights() names. A series in
    Outlook is approved one date at a time, and the box says so. */
+/* EDIT IN PLACE (Hannita, 2 Dec: "Can we have an edit option here? It should
+   be available only for admin users", then "I want to be able to double click
+   something and edit or click the pencil next to the title or section and edit
+   that description or title").
+
+   WHAT CAN ACTUALLY BE EDITED FROM HERE IS AN OUTLOOK ENTRY, and only that.
+   The card can also be a planning-board item, and the board's fields are the
+   BOARD's: it saves by reading the row, replaying a small op and PATCHing
+   behind a version guard, and a second writer with its own copy of that
+   protocol is precisely what this file already refuses to build (see "Closing
+   out writes through the database"). That needs a function in the board's own
+   database, alongside board_set_status(), which is not this repo's to deploy.
+   So no pencil is offered on a board-only card rather than one that fails when
+   pressed — a control that looks live and is not is worse than none.
+
+   ADMIN ONLY, and that is the UI honouring a rule rather than the lock: the
+   edge function checks the caller's own portal_calendar_rights() before it
+   touches Outlook, so hiding the pencil is not what stops anybody. */
+function cardEditPart(card){
+  if(!(ME.role==='admin'&&!ME.preview))return null;
+  if(!CAL_RIGHTS.can_edit)return null;
+  const parts=card.parts||[card];
+  return parts.find(x=>x.graphId&&(x.cal==='mosaic'||x.cal==='erwin')&&!x.private)||null;
+}
+const cardPencil=(f,what)=>'<button class="cedit" data-cedit="'+esc(f)+'" title="Edit '+esc(what)+'" aria-label="Edit '+esc(what)+'">'+ic('pencil')+'</button>';
+/* The editor is drawn by render(), not spliced into the DOM, so there is one
+   idea of what the card says. S.cardEdit names the field being edited and
+   carries the error from the last attempt — never "saved" before the server
+   says so, which is the same rule the Close-it-out button follows. */
+function cardEditBox(field,value,rows){
+  return '<div class="ceditbox">'+
+    (rows?'<textarea id="ceditIn" rows="'+rows+'">'+esc(value||'')+'</textarea>'
+         :'<input id="ceditIn" type="text" value="'+esc(value||'')+'">')+
+    '<div class="cedit-act"><button class="btn-primary" data-ceditsave="'+esc(field)+'">Save</button>'+
+      '<button class="linkbtn" data-ceditcancel="1">Cancel</button>'+
+      '<span class="nf-note" id="ceditNote">'+esc((S.cardEdit&&S.cardEdit.err)||'')+'</span></div></div>';
+}
 function pendingBox(card){
   const parts=card.parts||[card];
   const p=parts.find(x=>x.pending);

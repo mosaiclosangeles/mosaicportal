@@ -262,6 +262,33 @@ await step('New has no Outlook form',async()=>{
 });
 await p.close();
 
+/* 🐛 THE PERIOD PICKER REACHES FURTHER BACK THAN THE READ DOES (Hannita,
+   2 Dec: "i still do not see 2026"). The list offers last year, and the read
+   starts 120 days ago — so picking last year drew eleven empty months under a
+   subtitle saying hundreds of things were on it. An empty grid under a count
+   reads as a broken page, not as dates nobody fetched. */
+console.log('--- a period outside the loaded window is fetched ---');
+p=await open();
+await step('picking last year asks Outlook for last year',async()=>{
+  await p.waitForFunction(()=>CAL_WINDOW&&CAL_WINDOW.from,{timeout:12000});
+  const first=await p.evaluate(()=>CAL_WINDOW.from);
+  const last=String(new Date().getFullYear()-1);
+  if(first<=last+'-01-01')throw new Error('the default window already reaches '+first+', so this proves nothing');
+  const n=calls.length;
+  await p.evaluate(y=>{S.tf='year:'+y;S.range={from:y+'-01-01',to:y+'-12-31'};render();},last);
+  await p.waitForFunction(w=>CAL_WINDOW.from<w,{timeout:12000},first).catch(()=>{});
+  const after=await p.evaluate(()=>CAL_WINDOW.from);
+  const asked=calls.slice(n).map(c=>c.start).filter(Boolean);
+  if(after>=first)throw new Error('the window never widened: still '+after);
+  if(!asked.some(st=>st<=last+'-01-01'))
+    throw new Error('no request was made for last year: '+JSON.stringify(asked));
+  // and it asks ONCE, not on every render
+  const n2=calls.length;
+  await p.evaluate(()=>{render();render();});
+  if(calls.length>n2)throw new Error('re-rendering asked again — '+(calls.length-n2)+' more requests');
+});
+await p.close();
+
 console.log('--- the last load is drawn at once ---');
 {
   const q=await b.newPage({viewport:{width:1300,height:900}});

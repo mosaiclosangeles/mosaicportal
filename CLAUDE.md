@@ -703,6 +703,23 @@ default already worked. `tests/roadmap.mjs` asserts the render path asks, not
 just that the function answers: everything else called `calendarView()`
 directly, so that one line could have been deleted with the suite still green.
 
+🐛 **The period picker reaches further back than the READ does.** The list
+offers last year so somebody can compare (Hannita, 1 Dec), and
+`loadCalendar()` reads from 120 days ago — so on 2 December, picking 2026 drew
+eleven empty months under a subtitle saying 456 things were on it, all of them
+off the right-hand edge in December (Hannita, 2 Dec: "i still do not see
+2026"). An empty grid under a count is the worst version of this: it reads as
+the roadmap being broken rather than as dates nobody has fetched. The default
+window is unchanged, because widening it for everybody means every page load
+waits on two years of Erwin's calendar — instead `CAL_WINDOW` remembers what
+was actually read and `ensureCalWindow()` fetches a period outside it, once,
+marked "Updating…" like any other refresh.
+
+**The percentage is a readout, not a button.** Sitting between Fit and + it
+was a plain span among buttons, so it took the baseline of a line of text
+rather than the height of a control and floated up in the corner (Hannita,
+2 Dec: "now the percentage looks off"). It stands beside the segment.
+
 **The longest run in a row takes the top lane** (Hannita, 2 Dec: "sort the
 items from biggest to smallest from top to bottom... Jesus 2027 should be at
 top bc it is the biggest range"). The lanes are packed first-fit, so the order
