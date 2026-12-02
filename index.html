@@ -4433,6 +4433,7 @@ document.addEventListener('wheel',e=>{
    the gesture, so the factor is the step since the last event, clamped the
    same way one wheel notch is. */
 let _rmGest=0;
+const RM_PINCH=3.2;          // how much further than the fingers the view moves
 document.addEventListener('gesturestart',e=>{
   if(!(e.target&&e.target.closest&&e.target.closest('.rm-wrap')))return;
   e.preventDefault(); _rmGest=e.scale||1;
@@ -4440,7 +4441,16 @@ document.addEventListener('gesturestart',e=>{
 document.addEventListener('gesturechange',e=>{
   if(!_rmGest)return;
   e.preventDefault();
-  const sc=e.scale||1, f=sc/_rmGest; _rmGest=sc;
+  /* AMPLIFIED, because a pinch is a small gesture and this is a wide grid
+     (Hannita, 2 Dec: "it only goes up like 1 percent at a time and i want to
+     have bigger jumps. can it move faster"). Safari's `scale` is the real
+     distance between the fingers, so following it 1:1 means a full spread —
+     about as far as a hand opens on a trackpad — barely doubles, and each
+     event moves a percent. The exponent is the same idea as the wheel path's
+     0.035: the gesture decides the direction and the size, and the view moves
+     further than the fingers. Still clamped per event, so one flick cannot
+     cross the whole range. */
+  const sc=e.scale||1, f=Math.pow(sc/_rmGest,RM_PINCH); _rmGest=sc;
   if(f&&isFinite(f))rmZoomNudge(Math.min(1.6,Math.max(0.625,f)));
 },{passive:false});
 document.addEventListener('gestureend',e=>{ if(_rmGest){e.preventDefault();_rmGest=0;} },{passive:false});
@@ -8699,7 +8709,10 @@ document.addEventListener('click',e=>{
   if(t.dataset.rmhide){ rmHideClick(t); return; }
   if(t.dataset.rmzoom){
     const z=t.dataset.rmzoom;
-    if(z==='in'||z==='out'||z==='reset'){ rmZoomBy(z==='reset'?null:(z==='in'?1.25:0.8)); return; }
+    /* A FULL STEP PER PRESS. 1.25 was four presses to double; at a quarter's
+       width that is a lot of pressing for a view people scan rather than
+       study. Hannita, 2 Dec: "can it move faster". */
+    if(z==='in'||z==='out'||z==='reset'){ rmZoomBy(z==='reset'?null:(z==='in'?1.5:1/1.5)); return; }
     if(z==='full')rmFullScreen(!S.rmFull);
     else if(z==='today'){S.rmYear=TODAY.getFullYear();S.rmMonth=TODAY.getMonth();}
     else{ // a year is twelve months, so stepping past either end moves the year

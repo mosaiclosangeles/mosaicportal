@@ -1442,6 +1442,12 @@ await step('a trackpad pinch zooms the roadmap, spread and squeeze',async()=>{
     await settle(); const outside=S.rmZoom;
     S.rmZoom=1; render();
     return {spread:+spread.toFixed(3),squeeze:+squeeze.toFixed(3),outside};});
+  /* AND IT MOVES FURTHER THAN THE FINGERS (Hannita, 2 Dec: "it only goes up
+     like 1 percent at a time and i want to have bigger jumps"). Following
+     Safari's `scale` 1:1 means a full spread barely doubles on a grid this
+     wide, and each event creeps a percent. 1.44 of finger travel must be
+     worth appreciably more than 1.44 of zoom. */
+  if(!(r.spread>2))throw new Error('a 1.44 spread only reached '+r.spread+'× — the pinch is following the fingers 1:1');
   if(!(r.spread>1.3))throw new Error('spreading two fingers did not zoom in: '+r.spread);
   if(!(r.squeeze<r.spread))throw new Error('squeezing did not zoom back out: '+r.squeeze);
   if(r.outside!==1)throw new Error('a pinch outside the roadmap zoomed it: '+r.outside);
