@@ -4909,7 +4909,22 @@ function rmRangeGrid(from,to,cards,opts){
            no hover to recover it. So with no gap the name goes inside and is
            clipped with an ellipsis — less than ideal, and far better than a
            bar that says nothing at all. */
-        const inside=wide||gap<=0;
+        /* THE NAME STARTS INSIDE THE BAR WHENEVER THERE IS ROOM TO READ ANY
+           OF IT (Hannita, 2 Dec: "the Only Spirit text to the right of the
+           green box, it could have fit inside... the first Sunday one is
+           perfect because I can see the start of that inside of that box.
+           Can we adjust that"). This AMENDS her own 1 Dec rule that a name
+           may only use empty space: that was about labels overlapping each
+           other, and a name clipped inside its own bar cannot overlap
+           anything. `wide` asks whether the WHOLE name fits, which is a
+           higher bar than being able to read the start of it — so a bar with
+           room for "Only Spiri…" was printing its name outside in black while
+           the bar beside it, with a shorter name, read perfectly inside.
+           Printing beside is now only for a chip too small to show even a few
+           characters. */
+        const span=(b-a+1)*cw;
+        const READ_MIN=46;                   // a few characters and an ellipsis
+        const inside=wide||span>=READ_MIN+(hol0?72:0)||gap<=0;
         const bar='<button class="rm-ev'+(wide?'':' chip')+(inside&&!wide?' squeeze':'')+grab+busy+'" data-ev="'+esc(e.evId||e.id)+'"'+
           (e.rmSpeaker?' data-spk="1"':'')+(e.rmTrip?' data-trip="1"':'')+tip+
           ' style="--c:'+hue+';grid-column:'+a+' / '+(b+1)+'">'+(inside?'<span>'+tag+esc(t)+'</span>':'')+'</button>';
@@ -4919,7 +4934,7 @@ function rmRangeGrid(from,to,cards,opts){
            and when the gap is narrow the name is clipped — so on a phone,
            where there is no hover to fall back on, tapping it has to open the
            card the same way tapping the chip does. */
-        const lab=(!wide&&gap>0)
+        const lab=(!inside&&gap>0)
           ? '<button class="rm-lab" data-ev="'+esc(e.evId||e.id)+'" style="grid-column:'+(b+1)+' / '+next+'"'+tip+'>'+tag+esc(t)+'</button>'
           : '';
         return bar+lab;

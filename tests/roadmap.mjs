@@ -1390,6 +1390,38 @@ await step('Fit puts the whole period on screen, and zoom out can reach it',asyn
   if(!(r.out.z<r.fit.z))throw new Error('zoom out stopped at '+r.out.z+' — it cannot reach a fit');
 });
 
+/* THE NAME STARTS INSIDE THE BAR (Hannita, 2 Dec: "the Only Spirit text to
+   the right of the green box, it could have fit inside... the first Sunday
+   one is perfect because I can see the start of that inside of that box").
+   `wide` asks whether the WHOLE name fits, which is a higher bar than being
+   able to read the start of it — so a bar with room for "Only Spiri…" printed
+   its name outside in black while a shorter name beside it read perfectly
+   inside. This AMENDS the 1 Dec "a label may only use empty space" rule,
+   which was about labels overlapping EACH OTHER; a name clipped inside its
+   own bar overlaps nothing. */
+await step('a bar wide enough to read a few characters carries its own name',async()=>{
+  const r=await p.evaluate(()=>{
+    S.range=qRange(2027,1); S.rmZoom=3; S.rmRow='';
+    const mk=(id,title,d,e)=>({id:'cal:'+id,graphId:id,cal:'mosaic',type:'cal',campus:'LA',
+      title,date:d,dateEnd:e||d,allDay:true});
+    // two days at this zoom: room for the start of a name, not the whole one
+    EVENTS.push(mk('lb1','Only Spirit Tour of the Whole Country','2027-02-01','2027-02-02'));
+    // and something after it in the lane, so there IS a gap to print beside
+    EVENTS.push(mk('lb2','Something Else Entirely','2027-02-20','2027-02-24'));
+    render();
+    const bar=[...document.querySelectorAll('.rm-ev')]
+      .find(b=>/Only Spirit Tour/.test(b.getAttribute('aria-label')||''));
+    const lab=[...document.querySelectorAll('.rm-lab')]
+      .find(b=>/Only Spirit Tour/.test(b.getAttribute('aria-label')||''));
+    const out={inside:(bar&&bar.textContent||'').trim(), beside:!!lab,
+      w:bar?Math.round(bar.getBoundingClientRect().width):0};
+    EVENTS=EVENTS.filter(e=>!/^cal:lb[12]$/.test(e.id)); S.rmZoom=1; render();
+    return out;});
+  if(!(r.w>40))throw new Error('the fixture bar is only '+r.w+'px, so this proves nothing');
+  if(!r.inside)throw new Error('a '+r.w+'px bar printed no name inside itself');
+  if(r.beside)throw new Error('it printed the name beside the bar as well as inside it');
+});
+
 /* LONGEST AT THE TOP (Hannita, 2 Dec: "sort the items from biggest to
    smallest from top to bottom... Jesus 2027 should be at top bc it is the
    biggest range"). The lanes pack first-fit, so the order they are fed in is

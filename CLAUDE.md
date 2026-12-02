@@ -740,6 +740,24 @@ was a plain span among buttons, so it took the baseline of a line of text
 rather than the height of a control and floated up in the corner (Hannita,
 2 Dec: "now the percentage looks off"). It stands beside the segment.
 
+**A name starts INSIDE its bar whenever a few characters can be read, and the
+hover carries the rest** (Hannita, 2 Dec: "the Only Spirit text to the right
+of the green box, it could have fit inside... the first Sunday one is perfect
+because I can see the start of that inside of that box"; and "I would love to
+see the initial part of that, and then I can just hover"). This AMENDS the
+1 Dec rule that a label may only use empty space — that was about labels
+overlapping EACH OTHER, and a name clipped inside its own bar overlaps
+nothing.
+
+Why it looked arbitrary, which is what she actually asked: the old rule was
+"does the WHOLE name fit? then inside; otherwise beside" — with one exception,
+that a bar with no gap beside it kept its name inside and clipped. So whether
+a name sat inside or outside depended on whether something happened to sit
+next to it in the lane, not on the size of the bar. Two identical bars read
+two different ways, which is exactly how it looked. `READ_MIN` asks the
+smaller question — is there room to read the start of it — and printing
+beside is now only for a chip too small to show even a few characters.
+
 **The longest run in a row takes the top lane** (Hannita, 2 Dec: "sort the
 items from biggest to smallest from top to bottom... Jesus 2027 should be at
 top bc it is the biggest range"). The lanes are packed first-fit, so the order
