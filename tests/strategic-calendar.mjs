@@ -88,9 +88,12 @@ await step('the Pending filter (in the Filter panel) shows only proposed dates, 
   await p.click('.calchips [data-fx="status"]');
   if(await p.evaluate(()=>S.state)!=='all')throw new Error('the chip × did not clear it');
 });
-await step('opens on Q1 2027 in the time range, beside Month / List only',async()=>{
+await step('opens on Q1 2027 in the time range, beside Roadmap / Month / List',async()=>{
+  // An admin has the Roadmap by default (Hannita, 1 Dec), so there are three
+  // views here; it still opens on Month.
   const views=await p.$$eval('.seg button[data-view]',n=>n.map(x=>x.textContent.trim()));
-  if(views.join('|')!=='Month|List')throw new Error('views: '+views.join('|'));
+  if(views.join('|')!=='Roadmap|Month|List')throw new Error('views: '+views.join('|'));
+  if(await p.evaluate(()=>S.view)!=='month')throw new Error('opened on '+await p.evaluate(()=>S.view));
   const sel=await p.$eval('[data-timeframe] option[value=""]',o=>o.textContent);
   if(sel!=='Q1 '+Y)throw new Error('time range reads '+sel);
   const months=await p.$$eval('.mv-month b',n=>n.map(x=>x.textContent));
@@ -321,8 +324,13 @@ for(const w of [390,375,320]){
     if(r.w>r.iw)throw new Error('page is '+r.w+'px wide');
   });
   await step(w+'px: + and Filter do not touch, and Filter opens under the header',async()=>{
+    // The separation between the two boxes on whichever side they are apart.
+    // It used to measure only "+ is right of Filter" and "Filter is below +",
+    // so once Filter moved to the right-hand end of its row — with + still
+    // floating hundreds of pixels BELOW it — the one real gap, the vertical
+    // one, was the term that was never measured and the pair read as touching.
     const r=await p.evaluate(()=>{const a=document.querySelector('.calnew').getBoundingClientRect(),b=document.querySelector('.fbtn').getBoundingClientRect();
-      return {gap:Math.max(a.left-b.right,b.top-a.bottom)};});
+      return {gap:Math.max(a.left-b.right,b.left-a.right,a.top-b.bottom,b.top-a.bottom)};});
     if(r.gap<6)throw new Error('gap '+r.gap+'px');
     await p.tap('[data-fpanel]');
     const q=await p.evaluate(()=>({pop:document.getElementById('fPop').getBoundingClientRect().top,head:document.querySelector('.calhead').getBoundingClientRect().bottom}));

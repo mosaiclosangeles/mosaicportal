@@ -715,14 +715,18 @@ await step('an entry opens a card floating over the calendar it came from',async
    dates is the time range beside them (Paola, 1 Dec). Both read the same
    evOn(), so a day that shows two entries in the grid shows the same two in
    the list. */
-await step('the calendar opens on Month and offers Month and List',async()=>{
+/* The signed-in person here is an admin, and an admin has the Roadmap by
+   default (Hannita, 1 Dec), so the segment reads Roadmap | Month | List. It
+   still OPENS on Month: the Roadmap is a view somebody chooses, or is sent to
+   by their own "Opens on" preference, never one they land in by role. */
+await step('the calendar opens on Month and offers Roadmap, Month and List',async()=>{
   const r=await p.evaluate(()=>({
     views:Array.from(document.querySelectorAll('.seg button[data-view]')).map(b=>b.textContent.trim()),
     on:(document.querySelector('.seg button[data-view].on')||{}).textContent,
     h1:(document.querySelector('#main h1')||{}).textContent
   }));
   console.log('       '+JSON.stringify(r));
-  if(r.views.join('|')!=='Month|List')throw new Error('views are '+r.views.join('|'));
+  if(r.views.join('|')!=='Roadmap|Month|List')throw new Error('views are '+r.views.join('|'));
   if(r.on!=='Month')throw new Error('it did not open on Month, got '+r.on);
   if(r.h1!=='Calendar')throw new Error('the heading reads '+r.h1);
 });

@@ -677,6 +677,47 @@ it would let a person grant themselves a section by choosing where they land.
 falls back to Home, so a section taken away cannot still be opened by having
 been chosen. A deep link always wins: only a bare `/` honours it.
 
+**The Roadmap switch lives inside the Calendar card, and an admin has it by
+default** (Hannita, 1 Dec: "now that the roadmap is a part of the calendar,
+that in the permission section, the roadmap is something we can enable inside
+of the calendar... anybody that's admin needs to have it enabled as a
+default"). `roadmap` is still its own `SECTIONS` entry — that is what carries
+the per-person permission — but `CAL_EXTRA` keeps it out of `PERM_SECTIONS` so
+it draws no card of its own, and `calExtras()` renders it inside the Calendar
+card together with the two defaults below. It is listed in the `leadership`
+preset, which is what gives an admin the view without anybody ticking a box;
+every other role still needs the tick.
+
+**"Opens on" and "Opens filtered to" for the Calendar are two more
+preferences, in two more columns.** `profiles.calendar_view` and
+`profiles.calendar_campus`, for the reason `default_section` and
+`home_campus_id` have their own: a preference stored in `app_access` or
+`campus_id` would let somebody widen their own access by choosing how their
+calendar opens. `calendarView()` checks a stored `roadmap` against
+`allowedSections()` every time, so the choice cannot grant the view, and the
+Admin → Users picker greys the option out for anybody without it. An admin
+sets both on somebody's behalf, and the person may change their own.
+`render()` consults `calendarView()` only while `S.viewPicked` is false, so
+picking a view by hand wins from then on — the same way the phone's List
+default already worked. `tests/roadmap.mjs` asserts the render path asks, not
+just that the function answers: everything else called `calendarView()`
+directly, so that one line could have been deleted with the suite still green.
+
+🐛 **Three views do not fit on a phone's one row, and shrinking the segment
+hid a button.** The Calendar's controls are one row at 640px and under —
+range, Filter, Month | List — and adding Roadmap for every admin pushed List
+past the right gutter at 375px and 320px. Two things were wrong underneath.
+The earlier 640px block makes `.calhead` a four-column grid with named areas,
+while the later one makes `.calctl` a flex row that is NOT one of those areas,
+so it was auto-placed into a single cell and already ran past the gutter with
+two buttons — invisibly, because nothing fell off the edge. And letting the
+segment shrink only clipped its last button, which reads as a rendering fault
+rather than as a control that moved. So the phone block restates the grid as
+ONE full-width column and the segment keeps its size and WRAPS: with two views
+it is still the single row that block was written for. The overflow test could
+not see the first half of this because it measured the buttons, not the page's
+own width, against a layout viewport that had quietly grown.
+
 ## Somebody already decided this — ask before undoing it
 
 Several people work on these apps, through several separate Claude sessions

@@ -265,6 +265,13 @@ html.dark .pu-danger{background:transparent;border-color:#5c2a2a;color:#e88b8b}
 .pu-appname{font-size:14.5px;font-weight:600;display:flex;align-items:center;gap:6px;flex:1;min-width:0}
 .pu-access{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--text2);flex:none}
 .pu-yesno{font-size:12.5px;padding:3px 8px;flex:none}
+/* The Calendar card's own rows: the Roadmap permission and the two defaults.
+   A label and its control on one line, so the three read as a short list
+   rather than three unrelated form fields. */
+.pu-calrow{display:flex;align-items:center;gap:10px;margin:6px 0}
+.pu-calk{flex:0 0 132px;font-size:12.5px;color:var(--text2)}
+.pu-calrow select{flex:0 0 auto;min-width:168px}
+@media (max-width:520px){.pu-calrow{flex-wrap:wrap}.pu-calk{flex-basis:100%}}
 .pu-appbody{margin-top:14px;padding-top:14px;border-top:1px solid var(--separator)}
 .pu-appbody[hidden]{display:none}
 .pu-sublbl{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text2);margin-bottom:8px}
@@ -1248,16 +1255,41 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
      calendar. So everything above the content collapses to a single row, the
      counts become one line rather than two cards, the colour key moves below
      the fold, and New becomes a floating button instead of a header item. */
-  .calhead{gap:8px;margin-bottom:10px}
+  /* ONE ROW, LAID OUT BY THIS BLOCK, NOT BY THE GRID ABOVE IT. The earlier
+     640px block makes .calhead a four-column grid with named areas; this
+     block then makes .calctl a flex row, which is NOT one of those areas, so
+     it was auto-placed into cells and ran 9px past the page's right gutter.
+     With two view buttons nothing visibly fell off the edge and the overflow
+     test passed; adding Roadmap pushed List off screen for every admin.
+     So the grid is restated here as ONE full-width column — the row the
+     block below actually draws — and the controls shrink inside it. */
+  .calhead{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"v" "t";
+    gap:8px;margin-bottom:10px}
+  .calhead .calttl{grid-area:t}
+  .calctl{grid-area:v}
   /* The top bar already says Calendar; saying it again costs 40px. */
   .calhead .calttl h1{display:none}
   .calhead .calttl{flex:1 1 100%;order:2;min-width:0}
-  .calctl{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;width:100%;order:1}
+  /* IT WRAPS, because three views do not fit beside the range and Filter.
+     min-width:0 for the same reason as the select below: a grid item's
+     automatic minimum is its min-content, so without it the row widened the
+     PAGE rather than giving way inside its column. */
+  .calctl{display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%;min-width:0;order:1}
   /* The range is the title on a phone, the way "December ▾" is Google's. */
   .calctl .calnav{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:2px}
   .calctl .calnav .tf{flex:1 1 auto;min-width:0}
-  .calctl .calnav .tf select{font-size:16px;font-weight:700;padding-right:18px;width:100%}
+  /* min-width:0 because a <select>'s automatic minimum is its WIDEST OPTION
+     ("Last year (2026)"), so the range refused to shrink and pushed the row
+     past the screen however much the things beside it gave way. */
+  .calctl .calnav .tf select{font-size:16px;font-weight:700;padding-right:18px;width:100%;min-width:0}
+  /* Three views (Roadmap | Month | List) and not two, wherever somebody has
+     the Roadmap: 189px of buttons, where 320px of screen leaves about 140
+     beside the range and Filter. Shrinking the segment to fit only pushed
+     List off the edge — a button that is half there is worse than a button
+     on the next line — so the segment keeps its size and WRAPS. With two
+     views it still fits on the one row the block above was written for. */
   .calctl .seg{order:3;flex:0 0 auto}
+  .calctl .seg button{white-space:nowrap}
   /* Still a thumb target: the suite holds these to 34px and shrinking them to
      fit the row is how a button becomes decoration. */
   .calctl .seg button{padding:9px 12px;font-size:13px}
@@ -2468,7 +2500,12 @@ const SECTIONS = [
 const PALETTE = ['--neutral','--red','--milestone','--amber','--lime','--session','--gathering','--indigo','--comms','--magenta'];
 const ROLES = {
   comms:{name:'Comms / staff',sections:['home','calendar','comms','planning','facilities','numbers']},
-  leadership:{name:'Leadership',sections:['home','calendar','comms','planning','facilities','numbers','goals','budgets','giving','settings','admin']},
+  /* ROADMAP IS AN ADMIN DEFAULT (Hannita, 1 Dec: "anybody that's admin needs
+     to have it enabled as a default"). This AMENDS her 1 Dec morning rule that
+     "nobody's role grants it" — `restricted:true` still means no OTHER role
+     lists it, so for everyone else it remains a tick-by-person permission and
+     an admin can still take it away from an admin with an override. */
+  leadership:{name:'Leadership',sections:['home','calendar','roadmap','comms','planning','facilities','numbers','goals','budgets','giving','settings','admin']},
   ops:{name:'Ops / event management',sections:['home','calendar','planning','facilities']},
   volunteer:{name:'Volunteer lead',sections:['home','calendar','facilities']},
   campus_pastor:{name:'Campus Pastor',sections:['home','calendar','comms','planning','facilities','numbers']}
@@ -3454,6 +3491,16 @@ function homeCampusId(){ return ME.home_campus_id||ME.campus_id||null; }
    allowedSections() still grants it, so taking a section away from somebody
    who had chosen it lands them on Home rather than on a page they may no
    longer see. Home is the fallback for everybody, as it was before. */
+/* Which Calendar view this person opens on. A PREFERENCE: it is checked
+   against the roadmap permission here rather than trusted, so choosing
+   Roadmap for somebody who may not see it lands them on Month and grants
+   nothing — the same shape as defaultSection() checking allowedSections(). */
+function calendarView(){
+  const want=ME.calendar_view;
+  if(want==='month'||want==='list')return want;
+  if(want==='roadmap')return allowedSections().includes('roadmap')?'roadmap':'';
+  return '';
+}
 function defaultSection(){
   const want=ME.default_section;
   return (want&&allowedSections().includes(want))?want:'home';
@@ -4834,7 +4881,12 @@ function pageCalendar(){
      phone says how many things are on a day and nothing about what they are;
      the agenda says what they are. Only until somebody picks a view
      themselves — S.viewPicked — after which their choice stands. */
-  if(!S.viewPicked)S.view=isPhone()?'list':'month';
+  /* THE OPENING VIEW IS A PREFERENCE, CHECKED EVERY TIME (Hannita, 1 Dec).
+     calendarView() is consulted only until somebody picks a view themselves —
+     after that S.viewPicked wins, exactly as the phone default already works.
+     'roadmap' is honoured only where the permission is, which is why this
+     cannot grant anything: the line below already bounces it to Month. */
+  if(!S.viewPicked)S.view=calendarView()||(isPhone()?'list':'month');
   const canRoad=allowedSections().includes('roadmap');
   if(S.view==='roadmap'&&!canRoad)S.view='month';
   if(S.view!=='list'&&S.view!=='roadmap')S.view='month';
@@ -5292,7 +5344,54 @@ async function afterCampusEdit(){
 function campusName(id){const c=(ADMIN.campuses||[]).find(x=>x.id===id);return c?c.name:'—';}
 /* The sections a person can reach, and the campuses they can see, resolving
    role defaults plus any per-person override. */
-const PERM_SECTIONS=SECTIONS.filter(s=>s.id&&s.id!=='settings');
+/* THE ROADMAP IS A VIEW OF THE CALENDAR, so its permission lives INSIDE the
+   Calendar card rather than standing beside it as an app of its own (Hannita,
+   1 Dec: "now that the roadmap is a part of the calendar... in the permission
+   section, the roadmap is something we can enable inside of the calendar").
+   It is still `app_access.roadmap`, written by the same handler — only where
+   the control is drawn has changed. */
+const CAL_EXTRA='roadmap';
+/* What the Calendar card carries beyond campuses and permissions: the
+   Roadmap view's own permission, and the two things an admin can decide about
+   how this person's Calendar OPENS (Hannita, 1 Dec: "I want to be able to
+   select a default view for their calendar. Like is their defaulted view
+   going to be the roadmap section, the month, or the list? And then also what
+   campus?").
+
+   THE TWO DEFAULTS ARE PREFERENCES, NEVER PERMISSIONS, and they are stored
+   that way — their own columns, not app_access. `calendar_view` is checked
+   against the roadmap permission when the page opens, so choosing Roadmap for
+   somebody who may not see it lands them on Month rather than granting it;
+   `calendar_campus` is a FILTER over what they may already read and cannot
+   widen it. An admin sets them here on somebody's behalf; the person can
+   still change their own. */
+function calExtras(p,secs){
+  const roadOn=secs.includes(CAL_EXTRA);
+  const sec=SECTIONS.find(x=>x.id===CAL_EXTRA)||{label:'Roadmap'};
+  const view=p.calendar_view||'';
+  const camp=p.calendar_campus||'';
+  const vOpt=(v,l,dis)=>'<option value="'+v+'"'+(view===v?' selected':'')+(dis?' disabled':'')+'>'+esc(l)+'</option>';
+  return '<div class="pu-sublbl" style="margin-top:14px">Views</div>'+
+    '<label class="pu-calrow"><span class="pu-calk">'+esc(sec.label)+'</span>'+
+      '<select class="pu-yesno" data-app="'+esc(CAL_EXTRA)+'" aria-label="Roadmap access">'+
+        '<option value="yes"'+(roadOn?' selected':'')+'>Yes</option>'+
+        '<option value="no"'+(roadOn?'':' selected')+'>No</option>'+
+      '</select></label>'+
+    '<label class="pu-calrow"><span class="pu-calk">Opens on</span>'+
+      '<select class="pa-in" data-calview aria-label="Calendar view this person opens on">'+
+        vOpt('','Month (default)')+
+        vOpt('roadmap','Roadmap'+(roadOn?'':' — needs access above'),!roadOn)+
+        vOpt('month','Month')+
+        vOpt('list','List')+
+      '</select></label>'+
+    '<label class="pu-calrow"><span class="pu-calk">Opens filtered to</span>'+
+      '<select class="pa-in" data-calcampus aria-label="Campus the calendar opens filtered to">'+
+        '<option value=""'+(camp?'':' selected')+'>All campuses</option>'+
+        (ADMIN.campuses||[]).map(c=>'<option value="'+esc(c.id)+'"'+(camp===c.id?' selected':'')+'>'+esc(c.name)+'</option>').join('')+
+      '</select></label>'+
+    '<p class="pu-note" style="margin:8px 0 0">Both are preferences, not access. Opening on the Roadmap only works if Roadmap is Yes above, and the campus filter can\'t show anyone a campus they couldn\'t already see — they can change either in their own Settings.</p>';
+}
+const PERM_SECTIONS=SECTIONS.filter(s=>s.id&&s.id!=='settings'&&s.id!==CAL_EXTRA);
 function sectionsFor(p){
   const preset=ROLE_PRESET[p.role]||'volunteer';
   const base=(ROLES[preset]||ROLES.volunteer).sections.filter(id=>id!=='settings'&&id!=='admin');
@@ -6134,6 +6233,7 @@ async function paUserPage(id){
               '<div data-generalperm="'+esc(s.id)+'"'+(pcOn?' hidden':'')+'>'+perm+'</div>'+
               matrix+
             '</div>':'')+
+          (s.id==='calendar'?calExtras(p,secs):'')+
         '</div>'+
         (on?'':'<div class="pu-appoff">No access.</div>')+
       '</div>';
@@ -6242,6 +6342,18 @@ async function paUserPage(id){
     row.outerHTML=puCampusRow(key,appCampuses[key]||[],ADMIN.campuses||[],isAdminUser,!!(on&&on.value==='yes'),campusIds);
   };
   host.addEventListener('change',e=>{
+    /* Switching Roadmap off must not leave "Opens on: Roadmap" selected and
+       looking saved — it would store a choice that silently never applies. */
+    const rd=e.target.closest('select.pu-yesno[data-app="'+CAL_EXTRA+'"]');
+    if(rd){
+      const v=document.querySelector('#auBody [data-calview]');
+      if(v){
+        const opt=v.querySelector('option[value="roadmap"]');
+        const ok=rd.value==='yes';
+        if(opt){opt.disabled=!ok;opt.textContent=ok?'Roadmap':'Roadmap — needs access above';}
+        if(!ok&&v.value==='roadmap')v.value='';
+      }
+    }
     const cb=e.target.closest('select.pu-yesno[data-app]');
     if(cb){
       const on=cb.value==='yes';
@@ -6349,7 +6461,18 @@ async function paUserPage(id){
        per-app choices plus their main campus. It is derived, not edited
        separately, so there is only one place to change a campus. */
     const camIds=[...new Set([p.campus_id,...Object.keys(appCampuses).filter(k=>app[k]).flatMap(k=>appCampuses[k]||[])].filter(Boolean))];
-    const {error:e3}=await sb.from('profiles').update({app_access:app,campus_ids:camIds}).eq('id',id);
+    /* The two Calendar defaults ride along with the same Save. They are
+       PREFERENCES in their own columns — never app_access — so that setting
+       how somebody's calendar opens can never change what they may reach.
+       Empty means "no choice recorded", which is how both start. Choosing
+       Roadmap for somebody without the permission is stored but not honoured:
+       the page checks it against the permission every time it opens. */
+    const vSel=document.querySelector('#auBody [data-calview]');
+    const cSel=document.querySelector('#auBody [data-calcampus]');
+    const prefs={};
+    if(vSel)prefs.calendar_view=vSel.value||null;
+    if(cSel)prefs.calendar_campus=cSel.value||null;
+    const {error:e3}=await sb.from('profiles').update(Object.assign({app_access:app,campus_ids:camIds},prefs)).eq('id',id);
     if(e3){n.textContent="Couldn't save — "+(e3.message||'try again.');return;}
     if(!isAdminUser){
       const rows=[];
@@ -8765,8 +8888,8 @@ async function enterPortal(){
   if(!user)return;
   try{const {data:s}=await sb.auth.getSession();primeSharedSession(s&&s.session);}catch(e){}
   ME.email=user.email; ME.id=user.id;
-  const {data:prof}=await sb.from("profiles").select("role,display_name,full_name,campus_id,avatar_url,app_access,campus_ids,home_campus_id,default_section").eq("id",user.id).single();
-  if(prof){ME.role=prof.role;ME.name=prof.display_name||prof.full_name;ME.campus_id=prof.campus_id;ME.avatar_url=prof.avatar_url;ME.app_access=prof.app_access;ME.campus_ids=prof.campus_ids;ME.home_campus_id=prof.home_campus_id;ME.default_section=prof.default_section;}
+  const {data:prof}=await sb.from("profiles").select("role,display_name,full_name,campus_id,avatar_url,app_access,campus_ids,home_campus_id,default_section,calendar_view,calendar_campus").eq("id",user.id).single();
+  if(prof){ME.role=prof.role;ME.name=prof.display_name||prof.full_name;ME.campus_id=prof.campus_id;ME.avatar_url=prof.avatar_url;ME.app_access=prof.app_access;ME.campus_ids=prof.campus_ids;ME.home_campus_id=prof.home_campus_id;ME.default_section=prof.default_section;ME.calendar_view=prof.calendar_view;ME.calendar_campus=prof.calendar_campus;}
   /* The campus list, for everyone rather than only admins: the home campus is
      shown in the account menu and picked on the Profile page, and both of
      those are for every person, not just the ones who can open Admin. */
@@ -8780,9 +8903,15 @@ async function enterPortal(){
      look at — "the default campus would be based off of the campus that
      you're a part of" (Hannita, 8 Sep). Everything with no campus of its own
      still shows, and All campuses is one click away. */
-  if(prof&&prof.campus_id){
+  /* The campus the Calendar opens filtered to. calendar_campus is what an
+     admin chose for this person and wins; their own campus_id is the fallback
+     it always was. Either way this is a FILTER over what they may already
+     read — it cannot widen anything — and null means All campuses, which is
+     also where an unknown or deleted campus lands. */
+  const startCampus=(prof&&(prof.calendar_campus||prof.campus_id))||null;
+  if(startCampus){
     try{
-      const {data:c}=await sb.from('campuses').select('name').eq('id',prof.campus_id).single();
+      const {data:c}=await sb.from('campuses').select('name').eq('id',startCampus).single();
       if(c&&c.name)S.campus=CAMPUS_ALIAS[c.name.toLowerCase()]||c.name;
     }catch(_){/* no campus name, no default — All campuses is a fine start */}
   }

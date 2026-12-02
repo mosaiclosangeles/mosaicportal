@@ -58,15 +58,29 @@ const open=async({w=1500,h=980,canEdit=true}={})=>{
 
 console.log('--- who may see it ---');
 let p=await open();
-await step('nobody gets the Roadmap from their role — an admin ticks it per person',async()=>{
+/* Hannita, 1 Dec: "anybody that's admin needs to have it enabled as a
+   default". That AMENDS her own rule from the same morning that nobody's role
+   grants it — which still holds for every role but admin, and an admin can
+   still take it away from one person with an override. */
+await step('admins get the Roadmap by default; nobody else does without a tick',async()=>{
   const r=await p.evaluate(()=>{
-    const off=(ME.app_access=null,allowedSections().includes('roadmap'));
-    const on=(ME.app_access={roadmap:true},allowedSections().includes('roadmap'));
-    return {off,on,box:PERM_SECTIONS.some(s=>s.id==='roadmap')};
+    const save=S.role;
+    S.role='comms';
+    const staffOff=(ME.app_access=null,allowedSections().includes('roadmap'));
+    const staffOn=(ME.app_access={roadmap:true},allowedSections().includes('roadmap'));
+    S.role='leadership';
+    const adminOn=(ME.app_access=null,allowedSections().includes('roadmap'));
+    const adminOff=(ME.app_access={roadmap:false},allowedSections().includes('roadmap'));
+    ME.app_access=null; S.role=save;
+    // it is no longer a card of its own — it lives inside the Calendar card
+    return {staffOff,staffOn,adminOn,adminOff,
+      ownCard:PERM_SECTIONS.some(x=>x.id==='roadmap')};
   });
-  if(r.off)throw new Error('a role grants it; it is meant to be per-person');
-  if(!r.on)throw new Error('ticking it does not show it');
-  if(!r.box)throw new Error('no checkbox in Admin → Users');
+  if(r.staffOff)throw new Error('a non-admin role grants it; it is meant to be per-person');
+  if(!r.staffOn)throw new Error('ticking it does not show it');
+  if(!r.adminOn)throw new Error('an admin did not get it by default');
+  if(r.adminOff)throw new Error('an admin override cannot take it away again');
+  if(r.ownCard)throw new Error('the Roadmap is still its own card instead of living in Calendar');
 });
 // It is a VIEW of the Calendar, not a section of its own (Hannita, 1 Dec).
 await step('Roadmap sits beside Month and List, and not in the rail',async()=>{
@@ -79,7 +93,7 @@ await step('Roadmap sits beside Month and List, and not in the rail',async()=>{
   if(r.h!=='Calendar')throw new Error('it drew "'+r.h+'"');
 });
 await step('somebody without the tick is not offered the Roadmap view',async()=>{
-  const seg=await p.evaluate(()=>{ME.app_access=null;S.view='roadmap';render();
+  const seg=await p.evaluate(()=>{ME.app_access={roadmap:false};S.view='roadmap';render();
     const out=[...document.querySelectorAll('.seg [data-view]')].map(x=>x.textContent.trim());
     ME.app_access={roadmap:true};S.view='roadmap';render();return out;});
   if(seg.includes('Roadmap'))throw new Error('offered without the tick: '+seg.join('|'));
@@ -1697,7 +1711,9 @@ await step('the chosen section is where the portal opens, and rubbish falls back
 await step('a section taken away stops being the landing page',async()=>{
   const r=await p.evaluate(()=>{ME.default_section='roadmap';
     const granted=(ME.app_access={roadmap:true},defaultSection());
-    const revoked=(ME.app_access=null,defaultSection());
+    // an admin now gets roadmap from their role, so "taken away" has to be
+    // the explicit override rather than simply having no overrides at all
+    const revoked=(ME.app_access={roadmap:false},defaultSection());
     return {granted,revoked};});
   if(r.granted!=='roadmap')throw new Error('granted gave '+r.granted);
   if(r.revoked!=='home')throw new Error('revoked still lands on '+r.revoked);
@@ -1713,12 +1729,77 @@ await step('opening the bare / actually lands on the chosen section',async()=>{
   if(r.path!=='/metrics')throw new Error('the address bar still says '+r.path);
   const deep=await q.evaluate(()=>{S.section='home';bootLanding('/calendar');return S.section;});
   if(deep!=='calendar')throw new Error('a deep link was overridden by the preference: '+deep);
-  const gone=await q.evaluate(()=>{ME.app_access=null;ME.default_section='roadmap';S.section='home';bootLanding('/');return S.section;});
+  const gone=await q.evaluate(()=>{ME.app_access={roadmap:false};ME.default_section='roadmap';S.section='home';bootLanding('/');return S.section;});
   if(gone!=='home')throw new Error('a section they may not see was still opened: '+gone);
   await q.close();
 });
+/* The two Calendar defaults an admin can set for somebody (Hannita, 1 Dec).
+   They are PREFERENCES: the whole point of these assertions is that neither
+   can hand anybody something they may not already have. */
+await step('the opening view is honoured, and grants nothing',async()=>{
+  const r=await p.evaluate(()=>{
+    const out={};
+    ME.app_access={roadmap:true};
+    ME.calendar_view='roadmap'; out.withTick=calendarView();
+    // the same stored choice, for somebody who may NOT see the Roadmap
+    ME.app_access={roadmap:false}; out.withoutTick=calendarView();
+    ME.calendar_view='list';     out.list=calendarView();
+    ME.calendar_view=null;       out.unset=calendarView();
+    ME.calendar_view='nonsense'; out.junk=calendarView();
+    ME.app_access=null; ME.calendar_view=null;
+    return out;});
+  if(r.withTick!=='roadmap')throw new Error('a chosen Roadmap view was not honoured: '+r.withTick);
+  if(r.withoutTick)throw new Error('choosing Roadmap granted it to somebody without access: '+r.withoutTick);
+  if(r.list!=='list')throw new Error('List was not honoured: '+r.list);
+  if(r.unset)throw new Error('an unset preference invented one: '+r.unset);
+  if(r.junk)throw new Error('a stored value that is not a view was honoured: '+r.junk);
+});
+
+// calendarView() answering correctly proves nothing on its own: the Calendar
+// has to ASK it. Everything above here called it directly, so the one line in
+// render() that reads it was unasserted and could be deleted with the suite
+// still green — which is exactly how a preference stops working silently.
+await step('the Calendar actually opens on the chosen view',async()=>{
+  const r=await p.evaluate(()=>{
+    const out={};
+    ME.app_access={roadmap:true}; ME.calendar_view='roadmap';
+    S.viewPicked=false; S.section='calendar'; render(); out.chosen=S.view;
+    // picking a view by hand wins from then on, as the phone default already does
+    S.viewPicked=true; S.view='list'; render(); out.afterPicking=S.view;
+    // and the same stored choice may not open a Roadmap they cannot see
+    ME.app_access={roadmap:false}; S.viewPicked=false; render(); out.noAccess=S.view;
+    ME.app_access=null; ME.calendar_view=null; S.viewPicked=false; S.section='calendar'; render();
+    return out;});
+  if(r.chosen!=='roadmap')throw new Error('it did not open on the chosen view: '+r.chosen);
+  if(r.afterPicking!=='list')throw new Error('the preference overrode a view picked by hand: '+r.afterPicking);
+  if(r.noAccess!=='month')throw new Error('it opened on a Roadmap this person may not see: '+r.noAccess);
+});
+
+await step('the Calendar card carries the Roadmap switch and both defaults',async()=>{
+  const r=await p.evaluate(()=>{
+    const cal=SECTIONS.find(x=>x.id==='calendar');
+    const html=calExtras({calendar_view:'list',calendar_campus:''},['calendar','roadmap']);
+    const d=document.createElement('div'); d.innerHTML=html;
+    const view=d.querySelector('[data-calview]');
+    const off=document.createElement('div');
+    off.innerHTML=calExtras({calendar_view:'',calendar_campus:''},['calendar']);
+    return {hasCal:!!cal,
+      road:!!d.querySelector('select.pu-yesno[data-app="roadmap"]'),
+      roadYes:(d.querySelector('select.pu-yesno[data-app="roadmap"]')||{}).value,
+      view:!!view, viewSel:view?view.value:null,
+      campus:!!d.querySelector('[data-calcampus]'),
+      // with no Roadmap access the option is there but cannot be chosen
+      roadmapOptDisabled:(off.querySelector('[data-calview] option[value="roadmap"]')||{}).disabled};});
+  if(!r.hasCal)throw new Error('no Calendar section');
+  if(!r.road)throw new Error('the Roadmap switch is not inside the Calendar card');
+  if(r.roadYes!=='yes')throw new Error('the Roadmap switch does not reflect the person: '+r.roadYes);
+  if(!r.view||!r.campus)throw new Error('the Calendar card is missing a default control');
+  if(r.viewSel!=='list')throw new Error('the stored view is not selected: '+r.viewSel);
+  if(!r.roadmapOptDisabled)throw new Error('Roadmap can be chosen as the opening view without access to it');
+});
+
 await step('the picker offers only what this person may see',async()=>{
-  await p.evaluate(()=>{ME.app_access=null;ME.default_section='numbers';S.section='profile';render();});
+  await p.evaluate(()=>{ME.app_access={roadmap:false};ME.default_section='numbers';S.section='profile';render();});
   await p.waitForSelector('#pfLands',{timeout:10000});
   const r=await p.evaluate(()=>{const s=document.getElementById('pfLands');
     return {opts:[...s.options].map(o=>o.value),sel:s.value};});
