@@ -7291,7 +7291,7 @@ function pageEvent(){
   // The event's own campus, not whichever one Home happens to be showing.
   const EM=metricsForCampus(e.campus);
   // The card speaks for every part that merged into it, not just the lead.
-  const card=mergeCards(EVENTS.filter(x=>x.date===e.date&&laneOf(x))).find(x=>x.id===e.id)||e;
+  const card=cardMerge(EVENTS.filter(x=>x.date===e.date&&laneOf(x))).find(x=>x.id===e.id)||e;
   const facts=partFacts(card);
   const m=isSunday?(EM[key(d)]||null):null;
   const days=Math.round((d-TODAY)/86400000);
@@ -7522,7 +7522,7 @@ function hoverCardHTML(e){
     // Hover the merged card, not the part underneath it, so the tooltip can
     // say what the booking decided as well as what the board owns.
     const raw=EVENTS.find(x=>x.id===btn.dataset.ev);
-    const e=raw?mergeCards(EVENTS.filter(x=>x.date===raw.date&&laneOf(x)))
+    const e=raw?cardMerge(EVENTS.filter(x=>x.date===raw.date&&laneOf(x)))
                   .find(x=>x.id===raw.id)||raw:null;
     if(!e||(el&&el.dataset.for===e.id))return;
     hide();
@@ -7667,13 +7667,25 @@ async function calInvoke(body){
   if(!data||data.ok===false)throw new Error((data&&data.error)||'Outlook did not confirm the change.');
   return data;
 }
+/* 🐛 THE CARD HAS TO MERGE THE WAY THE VIEW BEHIND IT MERGED. The loose title
+   rule is the roadmap's alone and must not reach Month or List — but the card
+   opened FROM the roadmap was rebuilt without it, so the two bars the roadmap
+   had just joined came apart again the moment one was clicked. "Team Night?"
+   on the shared calendar and "Mosaic Team Night" on Erwin's drew ONE bar and
+   then a card reading "Lives on: Mosaic Calendar", offering to add it to
+   Erwin's calendar — where it already was. Taking that offer would have
+   written a THIRD copy of an event we had just spent an afternoon
+   consolidating (Hannita, 2 Dec: "why is it not showing that it is already in
+   erwin's calendar?"). One helper, so the card, the hover and the Calendar
+   cannot each answer this differently. */
+function cardMerge(list){ return mergeCards(list,S.view==='roadmap'?{loose:true}:undefined); }
 /* The merged card an entry belongs to, with every part — the shared calendar's
    copy, Erwin's, the board's. Approving and adding to Erwin's calendar act on
    the card, not on whichever copy happened to be clicked. */
 function cardOf(id){
   const e=EVENTS.find(x=>x.id===id);
   if(!e)return null;
-  return mergeCards(EVENTS.filter(x=>x.date===e.date&&laneOf(x))).find(c=>(c.parts||[c]).some(p=>p.id===id))||e;
+  return cardMerge(EVENTS.filter(x=>x.date===e.date&&laneOf(x))).find(c=>(c.parts||[c]).some(p=>p.id===id))||e;
 }
 /* APPROVE EVERY COPY (Hannita, 30 Nov: "if I approve it, it would adjust it on
    both of them"). The shared calendar's copy and Erwin's go in one request;

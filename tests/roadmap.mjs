@@ -1676,6 +1676,41 @@ await step('a shared name joins two copies, and short words still cannot',async(
   if(r.houses)throw new Error('a shared opening over different date runs was merged');
 });
 
+/* 🐛 AND THE CARD MUST SAY SO. The roadmap joined the two bars and then the
+   CARD was rebuilt with the strict rule, so it read "Lives on: Mosaic
+   Calendar" and offered to add the event to Erwin's calendar — where it
+   already was. Taking that offer writes a third copy of an event we had just
+   consolidated (Hannita, 2 Dec: "why is it not showing that it is already in
+   erwin's calendar?"). The card merges the way its view merged, and the
+   Calendar's own card must NOT: the loose rule is the roadmap's alone. */
+await step("a card opened from the roadmap says it lives on both calendars",async()=>{
+  const r=await p.evaluate(()=>{
+    S.range=qRange(2027,1);
+    EVENTS.push({id:'cal:tn',graphId:'tn',cal:'mosaic',type:'cal',title:'Team Night?',
+      date:'2027-01-31',dateEnd:'2027-01-31',allDay:true,pending:true});
+    EVENTS.push({id:'erwin:tn2',graphId:'tn2',cal:'erwin',type:'erwin',title:'Mosaic Team Night',
+      date:'2027-01-31',dateEnd:'2027-01-31',allDay:true});
+    CAL_RIGHTS.see_erwin=true; CAL_RIGHTS.can_edit=true;
+    const out={};
+    S.view='roadmap';
+    const rc=cardOf('cal:tn');
+    out.roadParts=(rc.parts||[rc]).map(x=>x.cal).sort();
+    out.roadBox=livesOnBox(rc);
+    S.view='month';
+    const mc=cardOf('cal:tn');
+    out.monthParts=(mc.parts||[mc]).map(x=>x.cal).sort();
+    S.view='roadmap';
+    EVENTS=EVENTS.filter(e=>!/^(cal:tn|erwin:tn2)$/.test(e.id)); render();
+    return out;});
+  if(r.roadParts.join()!=='erwin,mosaic')
+    throw new Error('the roadmap card holds '+r.roadParts.join('/')+' — it does not know about Erwin\'s copy');
+  if(!/Erwin/.test(r.roadBox))throw new Error('"Lives on" does not name Erwin\'s calendar: '+r.roadBox);
+  if(/Add to Erwin/.test(r.roadBox))
+    throw new Error('it offers to add the event to a calendar it is already on — that writes a third copy');
+  if(r.monthParts.join()!=='mosaic')
+    throw new Error("the Calendar's own card used the roadmap's loose rule: "+r.monthParts.join('/'));
+});
+
 /* FIVE PERSONAL DATES STAY, AND ONLY FIVE (Hannita, 1 Dec). Erwin's calendar
    carries dozens of birthdays; these are the ones that belong on a roadmap. */
 await step('five personal dates stay in Other, every other birthday does not',async()=>{

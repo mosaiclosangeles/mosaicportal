@@ -703,6 +703,19 @@ default already worked. `tests/roadmap.mjs` asserts the render path asks, not
 just that the function answers: everything else called `calendarView()`
 directly, so that one line could have been deleted with the suite still green.
 
+🐛 **A card must merge the way the view behind it merged.** The loose title
+rule is the roadmap's alone and must not reach Month or List — but the card
+opened FROM the roadmap was rebuilt with the strict rule, so the two bars the
+roadmap had just joined came apart the moment one was clicked. "Team Night?"
+on the shared calendar and "Mosaic Team Night" on Erwin's drew one bar and
+then a card reading "Lives on: Mosaic Calendar", with a button offering to add
+it to Erwin's calendar — where it already was, and taking that offer would
+have written a THIRD copy of an event we had just spent an afternoon
+consolidating (Hannita, 2 Dec: "why is it not showing that it is already in
+erwin's calendar?"). `cardMerge()` is the one helper the card, the hover card
+and `cardOf()` all ask, so the three cannot answer it differently — and the
+Calendar's own card still gets the strict rule, which is the whole point.
+
 🐛 **A trip must carry its parts' pending state.** `isPendingE()` reads
 `(e.parts||[e]).some(x=>x.pending)` and a trip card sets `parts:null`, so a
 trip of proposed dates read as APPROVED: switching the filter to Still pending
