@@ -770,3 +770,26 @@ thorough check than actually happened.
   rule. Consolidated on the calendar 1 Dec: the extra Team Night and the
   extra El Salvador row were deleted and their detail folded into the entry
   that stayed, including that the El Salvador trip is with Compassion.
+- **A trip's parts may be multi-day, as long as they are SHORTER.** The rule
+  first said ONE DAY, which was too blunt: "Studio Church Greensville, SC"
+  runs 16–17 Jan inside the South Carolina trip of 15–18, and a two-day
+  speaking engagement in the middle of a four-day trip is what a trip is made
+  of (Hannita, 1 Dec). What still holds is STRICTLY shorter, so two
+  overlapping runs of equal length can never swallow each other.
+- 🐛 **`b-day` is a way of writing birthday.** `b'?day` matched "bday" and
+  "b'day" and not the hyphen, so "David Arcos' b-day" was not staff noise and
+  a staff birthday sat in ERM Travel. A named row is exempt from the lane
+  test, so the title is the only thing that can catch it.
+- **FIVE personal dates stay, and only five** (Hannita, 1 Dec): Erwin's,
+  Kim's, Mariah's and Aaron's birthdays, and the Erwin & Kim anniversary.
+  This AMENDS her earlier "Roadmap does not need the birthday" from the same
+  day — the rest still go, and Erwin's calendar carries dozens of them
+  (Duffy, Chad, Tom Corley, Paulo Lima, Sean Kelly, Sarah Naska, Jamar).
+  `RM_PERSONAL` needs BOTH a name and a birthday word, so "Mariah's wedding
+  anniversary - 2016" is not caught: she asked for Mariah's BIRTHDAY. They
+  land in **Other**, never ERM Travel — "Erwin & Kim's Anniversary" has his
+  name in it and would otherwise read as a trip.
+- **The period list reaches backwards too** (Hannita, 1 Dec: "in case they
+  want to compare something in 2026, they can go back"). It only counted
+  forward from the current quarter. The DEFAULT is untouched: `defaultRange()`
+  still opens on Q1 2027.

@@ -3537,13 +3537,22 @@ function periodSub(){return '';}
 function curQuarter(){const a=D(curRange().from);return {y:a.getFullYear(),q:Math.floor(a.getMonth()/3)+1};}
 function timeOptions(){
   const y=TODAY.getFullYear(), m=TODAY.getMonth(), q=Math.floor(m/3)+1;
-  const qs=[]; for(let i=0,yy=y,qq=q;i<6;i++){qs.push([yy,qq]);qq++;if(qq>4){qq=1;yy++;}}
+  /* THE LIST REACHES BACKWARDS AS WELL (Hannita, 1 Dec: "in case they want to
+     compare something in 2026, they can go back and scroll backwards... the
+     default needs to be Q1 2027. But if they wanted to go backwards into a
+     different custom range, I wanted to have everything from 2026"). It only
+     ever counted FORWARD from the current quarter, so last year could be
+     reached by the arrows or a custom range and never picked by name. The
+     default is untouched — defaultRange() still opens on Q1 2027. */
+  const qs=[]; {let yy=y-1,qq=q; for(let i=0;i<10;i++){qs.push([yy,qq]);qq++;if(qq>4){qq=1;yy++;}}}
   const o=(v,l)=>'<option value="'+v+'">'+esc(l)+'</option>';
   return '<option value="" selected hidden>'+esc(periodLabel())+'</option>'+
     '<optgroup label="Rolling">'+o('next30','Next 30 days')+o('next90','Next 90 days')+'</optgroup>'+
     '<optgroup label="Month">'+o('this-month','This month')+o('next-month','Next month')+o('pickmonth','Pick a month…')+'</optgroup>'+
-    '<optgroup label="Quarter">'+qs.map(([yy,qq],i)=>o('q:'+yy+':'+qq,'Q'+qq+' '+yy+(i===0?' (this quarter)':''))).join('')+'</optgroup>'+
-    '<optgroup label="Year">'+o('year:'+y,'This year ('+y+')')+o('year:'+(y+1),'Next year ('+(y+1)+')')+'</optgroup>'+
+    '<optgroup label="Quarter">'+qs.map(([yy,qq])=>o('q:'+yy+':'+qq,
+        'Q'+qq+' '+yy+(yy===y&&qq===q?' (this quarter)':''))).join('')+'</optgroup>'+
+    '<optgroup label="Year">'+o('year:'+(y-1),'Last year ('+(y-1)+')')+
+      o('year:'+y,'This year ('+y+')')+o('year:'+(y+1),'Next year ('+(y+1)+')')+'</optgroup>'+
     '<optgroup label="Specific">'+o('custom','Custom range…')+'</optgroup>';
 }
 function applyRange(v){
@@ -3778,7 +3787,14 @@ const RM_HUE=Object.fromEntries(RM_ROWS.map(r=>[r[0],r[2]]));
    named row was exempt from the staff test — so a birthday in a named row was
    the one kind that still showed. The title decides first now, before the
    lane and the row. */
-const RM_STAFF=/\b(pto|ooo|out of office|office closed|offices closed|holiday|b'?day|birthday|anniversary|huddle|staff meeting|payroll|strike day|1:1)\b/i;
+/* 🐛 A HYPHEN IS A WAY OF WRITING BIRTHDAY TOO. `b'?day` matches "bday" and
+   "b'day" and NOT "b-day" — so "David Arcos' b-day" was not staff noise, and
+   a staff birthday sat in ERM Travel, the one row it has nothing to do with
+   (Hannita, 1 Dec: "anything that has to do with David Arc[os], like staff
+   birthdays, if we can remove that... from ERM travel"). A named row is
+   exempt from the lane test, so the TITLE is the only thing that can catch
+   this, and it was one character short of doing so. */
+const RM_STAFF=/\b(pto|ooo|out of office|office closed|offices closed|holiday|b['-]?day|birthday|anniversary|huddle|staff meeting|payroll|strike day|1:1)\b/i;
 /* OTHERS IS WHAT THE CITY IS DOING (Hannita, 1 Dec: "in the Others row we want
    to include things that are happening in the calendar like NYC marathons or
    LA marathons and events"). Not Mosaic's work — the weekend the roads shut,
@@ -3812,6 +3828,9 @@ function rmRow(e){
   // FOCUS is the month's theme, written as "Focus: Culture" — not any title
   // with the word in it, which swallowed "Arena Call: Business Focus" whole.
   if(RM_HOLIDAY.test(t)||RM_CITY.test(t))return 'other';                       // the city wins over a campus name
+  /* The five kept personal dates are Other, never ERM Travel — "Erwin & Kim's
+     Anniversary" has his name in it and would otherwise be filed as a trip. */
+  if(rmIsPersonal(e))return 'other';
   if(/\bmsc\b/i.test(t))return 'msc';
   if(laneOf(e)==='erwin'||/\b(erm|erwin)\b/i.test(t))return 'erm';
   if(/\barena\b/i.test(t))return 'arena';
@@ -3843,7 +3862,26 @@ const rmT=e=>rawT(e).replace(/\s*\?\s*$/,'').replace(/\?(\s*[\u2014-]\s*)/,'$1')
    work whatever lane it came in on. Only Mosaic and Others can be noise. */
 const RM_NAMED=new Set(['arena','erm','msc','nyc','global','campuses','speakers']);
 const rmIsHoliday=e=>RM_HOLIDAY.test(rawT(e));
-const rmIsStaff=e=>!RM_HOLIDAY.test(rawT(e))&&!RM_CITY.test(rawT(e))&&(RM_STAFF.test(rawT(e))||(laneOf(e)==='staff'&&!RM_NAMED.has(rmRow(e))));
+/* FIVE PERSONAL DATES STAY ON THE ROADMAP, and only these five (Hannita,
+   1 Dec: "the only birthdays and like personal things that we need... is
+   Erwin's birthday, Kim's birthday, Mariah's birthday, Aaron's birthday, and
+   Erwin and Kim's anniversary, which is in January. So those are the only
+   like personal vibe birthday things that we do need to have visible in the
+   roadmap in the other category").
+   Erwin's calendar carries DOZENS of birthdays — Duffy, Chad, Chris Duran,
+   Tom Corley, Paulo Lima, Sean Kelly, Eric Roy, Sarah Naska, Jamar — and
+   every one of them stays hidden, which is why this is a NAMED list and not
+   "show birthdays again".
+   The second pattern needs BOTH a name and a birthday word, so "Mariah's
+   wedding anniversary - 2016" is not caught by it: she asked for Mariah's
+   BIRTHDAY. The anniversary that IS wanted is Erwin and Kim's, and it has
+   its own pattern. */
+const RM_PERSONAL=[
+  /\b(erwin|erm)\b[\s\S]*\bkim\b[\s\S]*\banniversar/i,
+  /^(?=[\s\S]*\b(erwin|erm|kim|mariah|aaron)\b)(?=[\s\S]*\b(b['\u2019-]?day|birthday)\b)/i
+];
+const rmIsPersonal=e=>{const t=rawT(e);return RM_PERSONAL.some(rx=>rx.test(t));};
+const rmIsStaff=e=>!RM_HOLIDAY.test(rawT(e))&&!RM_CITY.test(rawT(e))&&!rmIsPersonal(e)&&(RM_STAFF.test(rawT(e))||(laneOf(e)==='staff'&&!RM_NAMED.has(rmRow(e))));
 /* MERGE FIRST, THEN FILTER — the same order the calendar learned the hard way,
    and for the same reason. An event invited onto Erwin's calendar from the
    shared one is TWO rows in EVENTS carrying one iCalUId; deduping on the exact
@@ -3921,8 +3959,15 @@ function rmTripCards(cards){
        ate an event that was nothing to do with travel, which is the same
        disappearing-row failure as the speaker fold. Three more tests, each
        for a reason:
-       - ONE DAY ONLY. A hotel, a dinner, a flight is a day. Another
-         multi-day entry is its own thing, not a detail of this one.
+       - SHORTER THAN THE ANCHOR. 🐛 This said ONE DAY, and that was too
+         blunt: "Studio Church Greensville, SC" runs 16–17 Jan INSIDE the
+         South Carolina trip of 15–18, and a two-day speaking engagement in
+         the middle of a four-day trip is precisely what a trip is made of
+         (Hannita, 1 Dec: "we're still having here the Studio Church,
+         Greenville, South Carolina, and then South Carolina. That should be
+         merged into the South Carolina trip"). What must still hold is that
+         the part is STRICTLY shorter, so two overlapping runs of the same
+         length can never swallow each other.
        - THE SAME CALENDAR as the anchor. A trip's parts are kept where the
          trip is kept.
        - NOT A CARD THAT MERGED ACROSS CALENDARS. Two calendars carrying one
@@ -3931,7 +3976,7 @@ function rmTripCards(cards){
          gathering was, and it is the test that saves it. */
     const inside=here.filter(o=>o.id!==a.id&&!RM_TRIPPED.has(o.id)
       &&D(o.date)>=s&&D(o.dateEnd||o.date)<=e
-      &&rmDays(o)===1
+      &&rmDays(o)<rmDays(a)
       &&(o.cal||'')===(a.cal||'')
       &&(o.parts||[o]).length===1);
     if(!inside.length)return;                // nothing to gather: leave it be

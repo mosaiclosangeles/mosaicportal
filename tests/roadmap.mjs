@@ -710,16 +710,25 @@ await step('the rows carry soft vertical lines, one per day',async()=>{
 });
 // "Roadmap does not need the birthday / also road map does not need ptos" —
 // and an anniversary in a NAMED row was the one kind that still showed.
-await step('birthdays, PTO and anniversaries never show, whatever row they fall in',async()=>{
+/* Hannita asked on 1 Dec for birthdays and PTO to go ("Roadmap does not need
+   the birthday... also road map does not need ptos"), and later the SAME DAY
+   named five that must stay: Erwin's, Kim's, Mariah's and Aaron's birthdays
+   and the Erwin & Kim anniversary. So "Erwin & Kim's Anniversary (1984)" —
+   which this test used to assert WAS staff noise — is now the one anniversary
+   that is not. Everybody else's is unchanged, which is what the rest asserts. */
+await step('birthdays and PTO never show, apart from the five that were named',async()=>{
   const r=await p.evaluate(()=>{
     const seen=[...document.querySelectorAll('.rm-ev')].map(x=>x.getAttribute('aria-label')||'');
     return {seen,anniv:rmIsStaff({title:"Erwin & Kim's Anniversary (1984)",date:'2027-01-06',type:'erwin',cal:'erwin'}),
+            other:rmIsStaff({title:"Mariah's wedding anniversary - 2016",date:'2027-01-06',type:'erwin',cal:'erwin'}),
             bday:rmIsStaff({title:"Maria's Birthday",date:'2027-01-06',type:'cal'}),
             pto:rmIsStaff({title:'Andres F PTO',date:'2027-01-06',type:'cal'})};});
-  if(!r.anniv)throw new Error('an anniversary is not treated as staff business');
+  if(r.anniv)throw new Error('the Erwin & Kim anniversary was hidden — she asked for it to stay');
+  if(!r.other)throw new Error('an anniversary nobody named is not treated as staff business');
   if(!r.bday||!r.pto)throw new Error('a birthday or PTO is not treated as staff business');
-  if(r.seen.some(t=>/Birthday|Anniversary|PTO/i.test(t)))
-    throw new Error('one is still drawn: '+r.seen.filter(t=>/Birthday|Anniversary|PTO/i.test(t)).join(' | '));
+  const drawn=r.seen.filter(t=>/Birthday|Anniversary|PTO/i.test(t)
+    &&!/(erwin|erm|kim|mariah|aaron)/i.test(t));
+  if(drawn.length)throw new Error('one is still drawn: '+drawn.join(' | '));
 });
 // "Speakers are not showing" — nothing on the calendar is NAMED after a
 // speaker; who is speaking lives in the planning board's own speaker field.
@@ -1591,6 +1600,24 @@ await step('a shared name joins two copies, and short words still cannot',async(
   if(r.houses)throw new Error('a shared opening over different date runs was merged');
 });
 
+/* FIVE PERSONAL DATES STAY, AND ONLY FIVE (Hannita, 1 Dec). Erwin's calendar
+   carries dozens of birthdays; these are the ones that belong on a roadmap. */
+await step('five personal dates stay in Other, every other birthday does not',async()=>{
+  const r=await p.evaluate(()=>{
+    const c=t=>({title:t,date:'2027-01-06',dateEnd:'2027-01-06',cal:'erwin',type:'erwin'});
+    const keep=["Erwin & Kim's Anniversary (1984)","Mariah's Bday (1992)","Erwin's Bday",
+                "Kim's Bday","Aaron's Bday"];
+    const drop=["Mariah's wedding anniversary - 2016","David Arcos' b-day","Duffy's birthday",
+                "Andres Gonzales Bday","Chris Williamson's Bday","Tom Corley's Bday (1960)"];
+    return {kept:keep.filter(t=>!rmIsStaff(c(t))),
+            keptRows:[...new Set(keep.map(t=>rmRow(c(t))))],
+            shownAnyway:drop.filter(t=>!rmIsStaff(c(t)))};});
+  if(r.kept.length!==5)throw new Error('only '+r.kept.length+' of the five are shown: '+r.kept.join(' | '));
+  if(r.keptRows.join()!=='other')throw new Error('they landed in '+r.keptRows.join('/')+', not Other');
+  if(r.shownAnyway.length)
+    throw new Error('a birthday that should stay hidden is showing: '+r.shownAnyway.join(' | '));
+});
+
 /* The rule that saves a real event from being read as somebody's hotel. */
 await step('a trip never swallows a shared event or another trip',async()=>{
   const r=await p.evaluate(()=>{
@@ -1606,6 +1633,8 @@ await step('a trip never swallows a shared event or another trip',async()=>{
     EVENTS.push(mk('cal:shared','mosaic','Global Leaders Call','2027-03-22'));
     // a multi-day run inside the trip is its own thing, not a detail
     EVENTS.push(mk('erwin:inner','erwin','Sao Paulo Sessions','2027-03-23','2027-03-25'));
+    // same length as the anchor: not a detail of it
+    EVENTS.push(mk('erwin:eq','erwin','Equal Length Run','2027-03-20','2027-03-27'));
     render();
     const cards=rmCards();
     const trip=cards.find(c=>c.rmTrip&&/Brazil/.test(c.title||''));
@@ -1613,7 +1642,10 @@ await step('a trip never swallows a shared event or another trip',async()=>{
       nights:trip?trip.trip.map(x=>x.title):[],
       sharedKept:cards.some(c=>/Global Leaders Call/.test(c.title||'')&&!c.rmTrip),
       innerKept:cards.some(c=>/Sao Paulo Sessions/.test(c.title||'')&&!c.rmTrip),
-      };});
+      // an EQUALLY long run must stay its own card — whichever of the two
+      // becomes the anchor, the other must not be folded away into it
+      equalKept:cards.some(c=>/Equal Length Run/.test(c.title||''))
+             && cards.some(c=>/Brazil/.test(c.title||''))};});
   // the swallow checks were guarded on r.made, so with the feature deleted
   // they were all vacuously true and the test proved nothing
   if(!r.made)throw new Error('no trip formed, so this test is checking nothing');
@@ -1621,11 +1653,14 @@ await step('a trip never swallows a shared event or another trip',async()=>{
     throw new Error('the trip did not even gather its own night: '+r.nights.join(' | '));
   if(r.nights.some(t=>/Global Leaders Call/.test(t)))
     throw new Error('a shared event was swallowed into the trip');
-  if(r.nights.some(t=>/Sao Paulo/.test(t)))
-    throw new Error('a multi-day run was swallowed into the trip');
+  // a SHORTER multi-day run inside the trip IS part of it — "Studio Church
+  // Greensville, SC" runs two days inside the four-day South Carolina trip
+  if(!r.nights.some(t=>/Sao Paulo/.test(t)))
+    throw new Error('a shorter multi-day run inside the trip was left out of it');
   if(!r.sharedKept)throw new Error('the shared event vanished');
-  if(!r.innerKept)throw new Error('the multi-day run vanished');
-  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>!/^(erwin:(tr2|fas|shared|inner)|cal:shared)$/.test(e.id));
+  if(r.innerKept)throw new Error('the shorter run is still drawing its own bar as well');
+  if(!r.equalKept)throw new Error('two runs of the same length swallowed each other — '+JSON.stringify(r.dbg));
+  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>!/^(erwin:(tr2|fas|shared|inner|eq)|cal:shared)$/.test(e.id));
     S.range=qRange(2027,1);render();});
 });
 
