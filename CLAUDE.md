@@ -972,11 +972,46 @@ And 🐛 `RM_STAFF` matched `b'day` and `b-day` but not `b’day` with a CURLY
 apostrophe, which is what Outlook's autocorrect writes — `RM_PERSONAL`, two
 lines below it, had the right answer all along.
 
-**The Admin → Users note may not promise a Settings control that is not
-there.** It said the person "can change either in their own Settings";
-`calendar_view` and `calendar_campus` are written only by this card, so
-somebody going to look would not have found them. Add the pickers to Profile
-or keep the note honest — it says now that an admin sets them.
+🐛 **A FAILED Erwin read has to be able to speak.** `loadErwin` signals
+failure through `ERWIN_STATE`/`ERWIN_ERR` and never through `EVENTS` — it
+throws before the filter — so gating its redraw on `calSig()` alone meant a
+timeout painted nothing at all: no bars, no message, and no Try again button,
+for a read that is un-awaited with a 45-second timeout. An empty grid reading
+as a broken page is the failure this file warns about three times. The gate
+reads the Erwin state too.
+
+🐛 **`before` is keyed by ID, because the catch pushes the RESOLVED part.**
+`live(x)` hands back a different object whenever a read landed while the
+writes were out — which is the only case it exists for — so a Map keyed on the
+original answered undefined and the partial-failure toast THREW. A drag where
+one copy moved and the other did not then said nothing, and the final render
+never ran: one event quietly becoming two, which is the thing that branch
+exists to prevent.
+
+🐛 **The speakers repaint may only repaint an EVENT card.** `S.cardOpen` is set
+by `openList()` as well as by `openCard()` — they share one dialog — and
+`openList()` leaves `S.eventId` null, so `pageEvent()` returned "Not found"
+and wiped an open Home list out from under whoever had just clicked it, inside
+the two and a half seconds the services read takes. `S.eventId` is the test,
+not `cardOpen`; `speakersRepaint()` is its own function so a test can call what
+actually runs, and `cardBack()` is one helper so the repaint cannot drop the
+button `openCard()` prepends.
+
+🐛 **The holiday badge goes to whichever side can hold a READABLE one, and if
+neither can, that is a decision said out loud.** Requiring the full 78px
+beside and 78+46 inside left a band nobody noticed — MLK Day with two free
+columns and a 56px bar satisfied neither, so "US HOLIDAY" was drawn NOWHERE.
+`TAG_MIN` is where it still reads as itself, clipped to "US HOLID…". Where it
+cannot be read anywhere the hover card and the accessible name still say US
+holiday.
+
+**The Admin → Users note may not promise a control that is not there.** It
+once said the person "can change either in their own Settings" when
+`calendar_view` and `calendar_campus` were written only by that card, so
+somebody going to look would not have found them. The pickers are in Profile
+now (above), so the note says both: an admin sets them on someone's behalf and
+the person can change their own. Whichever is true, the note has to say that
+one.
 
 **`calendar_campus` has THREE answers, not two,** which is why it is `text` and
 not `uuid`: nothing stored means "nobody has chosen", which has meant their own

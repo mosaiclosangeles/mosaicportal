@@ -2317,11 +2317,14 @@ async function loadLive(){
          which the comment on the panel itself calls out as the wrong answer.
          render() deliberately does not rebuild an open card, so the card is
          repainted by name. */
-      loadSpeakers().then(()=>{
-        if(BOOTED&&S.cardOpen&&document.getElementById('cardBody')){
-          document.getElementById('cardBody').innerHTML=pageEvent(); loadNotes();
-        }
-      });
+      /* 🐛 AND ONLY AN EVENT CARD. S.cardOpen is set by openList() as well as
+         by openCard() — they share one dialog — and openList() leaves
+         S.eventId null, so pageEvent() returned "Not found" and WIPED an open
+         Home list. Anyone who clicked a Home card inside the two and a half
+         seconds this read takes lost it. It also has to put back the `back`
+         button openCard() prepends, or a card reached from a list loses its
+         way home; and there is nothing to repaint when the read failed. */
+      loadSpeakers().then(speakersRepaint);
     }
   }catch(e){/* metrics card stays empty */}
 }
@@ -2356,6 +2359,20 @@ async function loadSpeakers(){
     });
     SPEAKERS=by; SPK_CAMPUSES=camps; SPK_LOADED=true;
   }catch(_){/* the panel simply does not draw */}
+}
+/* The repaint when the speakers land, as its own function so a test can call
+   the thing that actually runs rather than a copy of it.
+   S.eventId is the test, NOT S.cardOpen: openList() sets cardOpen and leaves
+   eventId null — they share one dialog — so pageEvent() returned "Not found"
+   and wiped an open Home list out from under whoever had just clicked it. A
+   card opened FROM a list has both, and still wants its back button. There is
+   nothing to repaint when the read failed, which is why SPK_LOADED is asked. */
+function speakersRepaint(){
+  if(!BOOTED||!SPK_LOADED)return;
+  if(!S.cardOpen||!S.eventId)return;
+  const body=document.getElementById('cardBody');
+  if(!body)return;
+  body.innerHTML=cardBack()+pageEvent(); loadNotes();
 }
 /* What this person has spoken, as of today. Three rules worth keeping:
    — NEVER the card's own date. A Sunday card saying "last spoke 6 Dec" about
@@ -2474,8 +2491,13 @@ function calSig(){
      come back in either order — so an unsorted signature differed from
      itself on a refresh that changed nothing, and the page redrew every
      time, which is the thing calSig() exists to stop. */
+  /* `detail` is where calEvent() puts Outlook's room — `location` is a
+     BOARD field and no row with a `cal` ever carries one, so listing it was
+     a green assertion over a property the loader never writes. `type` is
+     here because laneOf() reads it: flipping an entry to Out of Office in
+     Outlook moves it to the staff lane, which is a change in what draws. */
   return EVENTS.filter(e=>e.cal).map(e=>[e.id,e.date,e.dateEnd||'',e.title,
-    e.pending?1:0,e.timeOfDay||'',e.location||'',e.detail||'',e.desc||'',
+    e.pending?1:0,e.timeOfDay||'',e.detail||'',e.desc||'',e.type||'',
     e.link||'',(e.categories||[]).join('+'),e.recurring?1:0,e.private?1:0].join('|'))
     .sort().join(',');
 }
@@ -2646,9 +2668,18 @@ async function loadCalendar(win){
        or not, which is the opposite of what CLAUDE.md promises two paragraphs
        along. It fires even for an abandoned read, because the token check
        RESOLVES the promise rather than rejecting it. */
-    const sig0=calSig();
+    /* 🐛 AND THE GATE HAS TO SEE A FAILURE. loadErwin signals one through
+       ERWIN_STATE/ERWIN_ERR and NOT through EVENTS — it throws before the
+       filter — so a timed-out or refused read left calSig() identical, no
+       render happened, and the banner with its Try again button was never
+       painted. Somebody in the strategic group got a roadmap with no Erwin
+       bars, no explanation and no way to retry: an empty grid reading as a
+       broken page rather than as data nobody could fetch, which is the
+       failure this file warns about three times. */
+    const erwinSig=()=>calSig()+'|'+ERWIN_STATE+'|'+ERWIN_ERR;
+    const sig0=erwinSig();
     loadErwin(isoFrom,isoTo,ask,hm,false,mine).then(()=>{
-      if(BOOTED&&onCalPage()&&calSig()!==sig0)calRender();});
+      if(BOOTED&&onCalPage()&&erwinSig()!==sig0)calRender();});
   }
 }
 let ERWIN_STATE='', ERWIN_ERR='', ERWIN_RANGE=null;   // state: '' | loading | ok | failed
@@ -5044,7 +5075,15 @@ async function rmDragEnd(ev){
      Optimistic only on screen, and only until the server answers. */
   const parts=(d.parts||[d]).filter(x=>x.graphId&&!x.recurring&&!x.private);
   if(!parts.length){ calToast("Didn't move — that entry can't be changed from here.",true); return; }
-  const before=new Map(parts.map(x=>[x,{date:x.date,end:x.dateEnd}]));
+  /* 🐛 KEYED BY ID, NOT BY THE OBJECT. The catch below pushes the RESOLVED
+     part (live(x)), which is a different object whenever a read landed while
+     the writes were out — exactly the case live() exists for. Keyed by the
+     object, before.get() then answered undefined and the partial-failure
+     toast threw, so a drag where one copy moved and the other did not said
+     NOTHING at all and the final render never ran: one event quietly
+     becoming two, which is the thing that branch exists to prevent. */
+  const before=new Map(parts.map(x=>[x.id,{date:x.date,end:x.dateEnd}]));
+  const wasAt=x=>before.get(x.id)||{date:x.date,end:x.dateEnd};
   // The object EVENTS holds for this part NOW — see the write below.
   const live=x=>EVENTS.find(y=>y.id===x.id)||x;
   parts.forEach(x=>{x.date=want.date;x.dateEnd=want.end;RM_SAVING.add(x.id);});
@@ -5067,7 +5106,7 @@ async function rmDragEnd(ev){
          gets the answer. */
       .then(r=>{ const y=live(x); if(r.event){y.date=r.event.date;y.dateEnd=r.event.end||r.event.date;} })
       .catch(err=>{
-        const y=live(x), b=before.get(x); y.date=b.date; y.dateEnd=b.end;
+        const y=live(x), b=wasAt(x); y.date=b.date; y.dateEnd=b.end;
         failed.push({part:y,why:err.message||'Outlook refused the change.'});
       })));
   parts.forEach(x=>RM_SAVING.delete(x.id));   // every write has answered
@@ -5078,7 +5117,7 @@ async function rmDragEnd(ev){
     // Say exactly that rather than letting one event quietly become two.
     calToast('Moved to '+fmtRange(want.date,want.end)+', but '+
       (failed[0].part.type==='erwin'?"Erwin's copy":'one copy')+
-      ' is still on '+fmtRange(before.get(failed[0].part).date,before.get(failed[0].part).end||before.get(failed[0].part).date)+
+      ' is still on '+fmtRange(wasAt(failed[0].part).date,wasAt(failed[0].part).end||wasAt(failed[0].part).date)+
       ' — '+failed[0].why,true);
   }else{
     // A copy this cannot write stays where it is, and saying so is the whole
@@ -5266,7 +5305,8 @@ function rmRangeGrid(from,to,cards,opts){
            characters. */
         const span=(b-a+1)*cw;
         const READ_MIN=46;                   // a few characters and an ellipsis
-        const TAG_W=78;                      // what "US HOLIDAY" measures
+        const TAG_W=78;                      // what "US HOLIDAY" measures in full
+        const TAG_MIN=56;                    // and what still reads: "US HOLID…"
         /* 🐛 AND THE GAP HAS A WIDTH. Only gap<=0 was asked about, so with
            ONE free column the badge fell through to the beside-label — a
            15px cell at Fit zoom holding a 75px badge, the same unreadable
@@ -5276,8 +5316,17 @@ function rmRangeGrid(from,to,cards,opts){
            again at gap 1 instead of gap 0. Both sides are measured now. */
         const gapW=Math.max(0,gap)*cw;
         const roomBeside=gapW>=READ_MIN;              // enough to read a name
-        const tagBeside=hol&&roomBeside&&gapW>=TAG_W; // enough for the badge
-        const tagInside=hol&&!tagBeside&&span>=TAG_W+READ_MIN;
+        /* 🐛 THE BADGE GOES TO WHICHEVER SIDE CAN HOLD A READABLE ONE, and if
+           neither can it is not drawn — a decision, said out loud, rather
+           than a band nobody noticed. Requiring the FULL 78px beside and
+           78+46 inside left a hole: MLK Day with two free columns (60px) and
+           a 56px bar satisfied neither, so "US HOLIDAY" appeared NOWHERE,
+           and a closed office changes what can be planned around it. TAG_MIN
+           is where it still reads as itself, clipped to "US HOLID…". Where
+           it genuinely cannot be read anywhere, the hover card and the
+           accessible name still say US holiday. */
+        const tagBeside=hol&&gapW>=TAG_MIN;
+        const tagInside=hol&&!tagBeside&&span>=TAG_MIN+READ_MIN;
         // ...and a name with nowhere readable to go outside stays inside,
         // clipped, which is always better than a 15px cell nobody can read.
         const inside=wide||span>=READ_MIN||!roomBeside;
@@ -5967,7 +6016,7 @@ function calExtras(p,secs){
         '<option value="all"'+(camp==='all'?' selected':'')+'>All campuses</option>'+
         (ADMIN.campuses||[]).map(c=>'<option value="'+esc(c.id)+'"'+(camp===c.id?' selected':'')+'>'+esc(c.name)+'</option>').join('')+
       '</select></label>'+
-    '<p class="pu-note" style="margin:8px 0 0">Both are preferences, not access. Opening on the Roadmap only works if Roadmap is Yes above, and the campus filter can\'t show anyone a campus they couldn\'t already see — these two are set here, by an admin.</p>';
+    '<p class="pu-note" style="margin:8px 0 0">Both are preferences, not access. Opening on the Roadmap only works if Roadmap is Yes above, and the campus filter can\'t show anyone a campus they couldn\'t already see — you set them here on someone\'s behalf, and they can change their own in Profile.</p>';
 }
 const PERM_SECTIONS=SECTIONS.filter(s=>s.id&&s.id!=='settings'&&s.id!==CAL_EXTRA);
 function sectionsFor(p){
@@ -7778,15 +7827,20 @@ function openCard(id){
   // "close this and start again".
   // The section titles already read as phrases ("To close out"), so prefixing
   // "Back to " gave "Back to to close out". The label is enough on its own.
-  const back=S.cardList
-    ? '<button class="back" data-cardback="1">'+ic('left')+esc(cardListOf(S.cardList).title)+'</button>'
-    : '';
-  document.getElementById('cardBody').innerHTML=back+pageEvent();
+  document.getElementById('cardBody').innerHTML=cardBack()+pageEvent();
   loadNotes();
   document.getElementById('cardBody').scrollTop=0;
   document.getElementById('cardWrap').classList.add('open');
   document.getElementById('cardWrap').setAttribute('aria-hidden','false');
   document.getElementById('cardScrim').classList.add('open');
+}
+/* The way back to the list a card was opened from. One helper, because the
+   speakers read repaints the same body a moment later and a second copy of
+   this would quietly drop the button. */
+function cardBack(){
+  return S.cardList
+    ? '<button class="back" data-cardback="1">'+ic('left')+esc(cardListOf(S.cardList).title)+'</button>'
+    : '';
 }
 function closeCard(){
   S.cardOpen=false; S.cardList=null; S.cardEdit=null;
@@ -9842,7 +9896,10 @@ async function profilePage(){
            what they may already read, never scope. */
         '<div class="kv" style="border-bottom:0"><span>Calendar opens on</span><span>'+
           '<select id="pfCalView" class="pa-in" style="width:190px;padding:6px 9px;font-size:13px">'+
-          [['','— whatever I last used —'],['roadmap','Road Map'],['month','Month'],['list','List']]
+          /* NOT "whatever I last used": nothing is remembered across loads —
+             S.viewPicked starts false every time — so an empty value means
+             Month (List on a phone). The Admin picker says the same words. */
+          [['','Month (default)'],['roadmap','Road Map'],['month','Month'],['list','List']]
             .filter(o=>o[0]!=='roadmap'||allowedSections().includes('roadmap'))
             .map(o=>'<option value="'+esc(o[0])+'"'+((ME.calendar_view||'')===o[0]?' selected':'')+'>'+esc(o[1])+'</option>').join('')+
           '</select></span></div>'+

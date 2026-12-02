@@ -1761,14 +1761,23 @@ await step('a refresh that changed nothing does not redraw, and never moves the 
 
   // now the calendar really does answer differently
   if(!await prep())throw new Error('lost the grid');
-  await p.evaluate(()=>{const was=window.STUB_CAL;
-    window.STUB_CAL=body=>{const r=was(body);
-      (r.data.events||[]).forEach(e=>{if(e.graphId==='g'||e.id==='cal:g')
-        e.subject=e.title=(e.title||'')+' (moved)';});
+  /* COPY BEFORE MUTATING, AND PUT THE STUB BACK. The stub hands out the SAME
+     fixture objects every call, so appending to a title grew it on every
+     refresh — and left behind, the override gives every later step a calendar
+     whose signature can never settle, which would read as a bug in calSig()
+     rather than in this file. */
+  await p.evaluate(()=>{window.__wasCal=window.STUB_CAL;
+    window.STUB_CAL=body=>{const r=window.__wasCal(body);
+      r.data=Object.assign({},r.data,{events:(r.data.events||[]).map(e=>
+        (e.graphId==='g'||e.id==='cal:g')
+          ? Object.assign({},e,{subject:'Vision Sunday (moved)',title:'Vision Sunday (moved)'})
+          : e)});
       return r;};});
   await p.evaluate(()=>calRefresh());
   await p.waitForTimeout(600);
   const after=await look();
+  await p.evaluate(()=>{window.STUB_CAL=window.__wasCal;delete window.__wasCal;});
+  await p.evaluate(()=>calRefresh()); await p.waitForTimeout(600);   // back to the fixtures
   if(!after||after.kept)throw new Error('a refresh that DID change something never redrew');
   if(after.left<250)throw new Error('the redraw threw the scroll back to '+after.left+'px');
 });
@@ -1780,17 +1789,20 @@ await step('a time change in Outlook is seen by the refresh',async()=>{
   const r=await p.evaluate(()=>{
     const e=EVENTS.find(x=>x.cal==='mosaic');
     if(!e)return {err:'no shared-calendar event'};
-    const out={}; const was=e.timeOfDay, wasL=e.location;
+    // detail, not location: calEvent() puts Outlook's room in detail, and
+    // nothing with a `cal` ever carries `location` — asserting on that was a
+    // green test over a property the loader never writes.
+    const out={}; const was=e.timeOfDay, wasL=e.detail;
     const a=calSig();
     e.timeOfDay='10am–11am';  out.time=calSig()!==a;
     e.timeOfDay=was;
-    e.location='Rialto';      out.where=calSig()!==a;
-    e.location=wasL;
+    e.detail='Rialto';        out.where=calSig()!==a;
+    e.detail=wasL;
     out.same=calSig()===a;
     return out;});
   if(r.err)throw new Error(r.err);
   if(!r.time)throw new Error('a time change does not move the signature — it would be fetched and never drawn');
-  if(!r.where)throw new Error('a location change does not move the signature');
+  if(!r.where)throw new Error('a room change does not move the signature');
   if(!r.same)throw new Error('the signature does not come back to itself — every refresh would redraw');
 });
 /* A poll firing mid-gesture replaces every EVENTS object, so the drag's own
@@ -1833,6 +1845,129 @@ await step('the Synced time keeps up on a calendar where nothing changes',async(
   if(r.before===r.after)
     throw new Error('a successful quiet refresh left the label on "'+r.after+'"');
   if(!/54/.test(r.after))throw new Error('the label reads "'+r.after+'", not the newer read');
+});
+/* 🐛 A FAILED ERWIN READ HAS TO SAY SO. loadErwin signals failure through
+   ERWIN_STATE/ERWIN_ERR and never through EVENTS — it throws before the
+   filter — so gating the redraw on calSig() alone meant a timeout painted
+   nothing: no bars, no message, and no Try again button. An empty grid reads
+   as a broken page rather than as data nobody could fetch. */
+await step('a failed Erwin read paints its message and its Try again',async()=>{
+  const r=await p.evaluate(async()=>{
+    CAL_BUSY=false; CAL_WIDENING=''; S.cardEdit=null; RM_SAVING.clear(); RMDRAG.on=null;
+    ERWIN_STATE='ok'; ERWIN_ERR=''; S.view='roadmap'; render();
+    // the Try again BUTTON is the signal, not body text: DATA_ERR draws its
+    // own banner and would make this step pass or fail for the wrong reason.
+    const seen=()=>{const b=document.querySelector('[data-erwinretry]');
+      return {retry:!!b,banner:b?(b.parentElement.textContent||'').trim():''};};
+    const before=seen();
+    const wasCal=window.STUB_CAL;
+    // the shared read still answers; Erwin's times out
+    window.STUB_CAL=body=>(body.only==='erwin')
+      ? {error:new Error('timeout')} : wasCal(body);
+    await calRefresh();
+    await new Promise(r=>setTimeout(r,500));
+    const after=seen();
+    const state=ERWIN_STATE;
+    window.STUB_CAL=wasCal;
+    await calRefresh(); await new Promise(r=>setTimeout(r,500));
+    return {before,after,state};});
+  if(r.before.retry)throw new Error('a banner was already up — this step is checking nothing');
+  if(r.state!=='failed')throw new Error("the read did not fail, so there is nothing to paint: "+r.state);
+  if(!r.after.retry)throw new Error("Erwin's calendar failed and the page said nothing");
+  if(!/Erwin/.test(r.after.banner))throw new Error('the banner reads "'+r.after.banner+'"');
+});
+/* 🐛 THE SPEAKERS READ MAY ONLY REPAINT AN EVENT CARD. S.cardOpen is set by
+   openList() as well as openCard() — they share one dialog — and openList()
+   leaves S.eventId null, so pageEvent() returned "Not found" and wiped an
+   open Home list out from under whoever had just clicked it. */
+await step('the speakers read does not wipe an open list',async()=>{
+  const r=await p.evaluate(async()=>{
+    const wasLoaded=SPK_LOADED, wasSpk=SPEAKERS;
+    S.section='home'; render();
+    const card=[...document.querySelectorAll('[data-cardlist]')][0];
+    if(!card)return {err:'no list card on Home to open'};
+    card.click();
+    const opened=(document.getElementById('cardBody').textContent||'').trim().slice(0,60);
+    // the real thing, not a copy of its guard
+    SPK_LOADED=true;
+    speakersRepaint();
+    const after=(document.getElementById('cardBody').textContent||'').trim().slice(0,60);
+    const st={eventId:S.eventId,cardList:S.cardList};
+    closeCard(); SPK_LOADED=wasLoaded; SPEAKERS=wasSpk; S.section='calendar'; render();
+    return {opened,after,st};});
+  if(r.err)throw new Error(r.err);
+  if(r.st.eventId)throw new Error('the list set an event id — this step is checking nothing');
+  if(/Not found/.test(r.after))
+    throw new Error('the speakers read replaced the open list with "Not found"');
+  if(r.after!==r.opened)
+    throw new Error('the open list changed under the repaint: "'+r.opened+'" -> "'+r.after+'"');
+});
+/* 🐛 A HOLIDAY WITH A MIDDLING GAP LOST ITS BADGE ALTOGETHER. Requiring the
+   full 78px beside and 78+46 inside left a band — MLK Day with two free
+   columns (60px) and a 56px bar satisfied neither — where "US HOLIDAY" was
+   drawn nowhere at all, and a closed office changes what can be planned
+   around it. */
+await step('a holiday with room beside it keeps its badge',async()=>{
+  const r=await p.evaluate(()=>{
+    S.range=qRange(2027,1); S.rmZoom=1; S.rmRow=''; S.state='all';
+    const mk=(id,title,d,e)=>({id:'cal:'+id,graphId:id,cal:'mosaic',type:'cal',campus:'LA',
+      title,date:d,dateEnd:e||d,allDay:true});
+    EVENTS.push(mk('mlk','Martin Luther King Jr. Day','2027-01-18','2027-01-19'));
+    // the neighbour has to land in the SAME ROW, or the gap runs to the end
+    // of the row and the old rule drew the badge anyway — a marathon is the
+    // city's business, which is Other, same as a US holiday.
+    EVENTS.push(mk('nxt','LA Marathon Expo','2027-01-22','2027-01-23'));
+    render();
+    const bar=[...document.querySelectorAll('.rm-ev')]
+      .find(b=>/Martin Luther King/.test(b.getAttribute('aria-label')||''));
+    /* THIS bar's badge, not any badge on the page: the fixtures already
+       carry "Office Closed - Holiday" on 1 January, so a body-wide search
+       passed with the fix reverted — the step was checking nothing. */
+    const lane=bar&&bar.parentElement;
+    const mine=lane?[...lane.children].filter(el=>
+      el===bar||/Martin Luther King/.test((el.getAttribute('aria-label')||'')+el.textContent)):[];
+    const out={drawn:!!bar,
+      badge:mine.some(el=>!!el.querySelector('.rm-tag.hol')),
+      aria:bar?bar.getAttribute('aria-label'):''};
+    out.lane=lane?[...lane.children].length:0;
+    EVENTS=EVENTS.filter(e=>!/^cal:(mlk|nxt)$/.test(e.id)); render();
+    return out;});
+  if(!r.drawn)throw new Error('the holiday bar is not drawn at all');
+  if(r.lane<3)throw new Error('the neighbour is not in the same lane ('+r.lane+' children) — the gap runs to the end of the row and this step is checking nothing');
+  if(!/US holiday/i.test(r.aria||''))throw new Error('the accessible name does not say holiday');
+  if(!r.badge)throw new Error('a holiday with two free columns beside it drew no US HOLIDAY badge');
+});
+/* 🐛 THE PARTIAL-FAILURE TOAST MUST SURVIVE A REFRESH LANDING MID-WRITE.
+   `before` was keyed on the ORIGINAL part objects while the catch pushed the
+   RESOLVED one — a different object whenever a read landed while the writes
+   were out, which is exactly what live() exists for. before.get() then
+   answered undefined and the toast threw, so a drag where one copy moved and
+   the other did not said NOTHING: one event quietly becoming two. */
+await step('one copy refused still says so, even if the page reloaded mid-write',async()=>{
+  const errs=[]; const onErr=e=>errs.push(e.message); p.on('pageerror',onErr);
+  const r=await p.evaluate(async()=>{
+    S.range=monthRange(new Date(2027,0,1)); S.rmZoom=1; S.rmRow=''; S.state='all';
+    S.filters.add('erwin'); render();
+    const wasInvoke=window.calInvoke;
+    // Erwin's copy is refused; the shared one saves — and a read lands in
+    // between and replaces every EVENTS object, orphaning the originals.
+    window.calInvoke=o=>new Promise((res,rej)=>setTimeout(()=>{
+      if(o.cal==='erwin')rej(new Error('Outlook refused the move (409)'));
+      else res({event:{date:o.date,end:o.end}});},120));
+    const swap=setTimeout(()=>{EVENTS=EVENTS.map(e=>e.cal?Object.assign({},e):e);},40);
+    return {wasInvoke:!!wasInvoke,swap:!!swap};});
+  // a real drag on the one event that lives on both calendars
+  let hint='';
+  try{ hint=await dragBy('Vision Sunday',2); }catch(e){ /* reported below */ }
+  const out=await p.evaluate(()=>{
+    const t=document.querySelector('.cal-toast,#calToast,.toast');
+    return {toast:t?(t.textContent||'').trim():'',
+            body:(document.body.textContent||'')};});
+  p.off('pageerror',onErr);
+  await p.evaluate(()=>{delete window.calInvoke;});
+  if(errs.length)throw new Error('the drag threw: '+errs[0]);
+  if(!/still on|Didn't move|Moved to/.test(out.toast+out.body))
+    throw new Error('a part-refused move said nothing at all');
 });
 /* A LONG BAR KEEPS ITS NAME WHILE ANY OF IT IS ON SCREEN (Hannita, 2 Dec).
    An entry running a whole quarter had its name at its start date and nothing
