@@ -1077,16 +1077,19 @@ await step('a speaker is one entry, not one per record',async()=>{
 await step('a speaker entry cannot be dragged, and does not look like it can',async()=>{
   const r=await p.evaluate(()=>{
     CAL_RIGHTS.can_edit=true;
-    EVENTS.push({id:'cal:dr1',graphId:'dr1',cal:'mosaic',type:'cal',title:'Sunday Gathering',
+    // NOT "Sunday Gathering": that name is on the seeded hidden list, so its
+    // bar is never drawn and the two-bars-share-an-id premise cannot be seen
+    EVENTS.push({id:'cal:dr1',graphId:'dr1',cal:'mosaic',type:'cal',title:'LA Gathering',
       date:'2027-01-24',dateEnd:'2027-01-24',allDay:true,desc:'Speaker: Dana Ruiz.'});
-    EVENTS.push({id:'cal:dr2',graphId:'dr2',cal:'erwin',type:'cal',title:'Sunday Gathering',
+    EVENTS.push({id:'cal:dr2',graphId:'dr2',cal:'erwin',type:'cal',title:'LA Gathering',
       date:'2027-01-24',dateEnd:'2027-01-24',allDay:true});
     render();
     const cards=rmCards();
     const spk=cards.find(c=>c.rmSpeaker&&/Dana Ruiz/i.test(c.title||''));
     if(!spk)return {err:'no speaker entry was built'};
-    // the bar on screen, and what a drag started on it would resolve to
-    const bar=[...document.querySelectorAll('.rm-ev')]
+    // the GATHERING's own bar: explicitly not the derived one, since LA
+    // Speakers is the first row and would otherwise be found first
+    const bar=[...document.querySelectorAll('.rm-ev:not([data-spk])')]
       .find(b=>b.dataset.ev===(spk.evId||spk.id));
     // the speaker bar and the gathering's own bar share a data-ev, so the
     // bar itself has to say which it is, or the drag cannot tell them apart
@@ -1101,6 +1104,9 @@ await step('a speaker entry cannot be dragged, and does not look like it can',as
       barGrabs:spkBar?spkBar.classList.contains('can-drag'):null};});
   if(r.err)throw new Error(r.err);
   if(!r.marked)throw new Error('the speaker bar is not marked, so nothing can tell it from its gathering');
+  // the PREMISE of the defect: the two bars share a data-ev. Left unasserted,
+  // this test would keep passing while testing nothing if that ever changed.
+  if(!r.sharesId)throw new Error('the speaker bar no longer shares its gathering’s data-ev — this test is checking nothing');
   if(r.canDrag)throw new Error('the speaker entry is draggable — dragging it would move the gathering');
   if(r.startedADrag)throw new Error('a drag began on the speaker bar; it would have moved the gathering');
   if(r.barGrabs)throw new Error('the bar still shows a drag cursor it will not honour');
@@ -1256,6 +1262,127 @@ await step('scrolled right, nothing paints over the frozen column',async()=>{
     if(r[k]!=='frozen')
       throw new Error('scrolled right, the '+k+' has "'+r[k]+'" painted over it');});
   await p.evaluate(()=>{S.rmZoom=1;render();});
+});
+
+/* 🐛 esc() escaped only & < >, and nearly every caller drops the result into
+   a double-quoted attribute. A title on the shared calendar could therefore
+   close the attribute and add its own handler — and an inbound Outlook
+   invitation is enough to set a title. The portal holds the Supabase session
+   it hands to every app it frames, so this is the worst thing on the page. */
+await step('an event title cannot write HTML attributes',async()=>{
+  const r=await p.evaluate(async()=>{
+    window.__pwn=0;
+    EVENTS.push({id:'cal:xss',graphId:'xss',cal:'mosaic',type:'cal',
+      title:'A" onmouseenter="window.__pwn=1" z="',
+      date:'2027-01-12',dateEnd:'2027-01-12',allDay:true});
+    render();
+    const bar=[...document.querySelectorAll('.rm-ev,.rm-lab')]
+      .find(b=>/onmouseenter|__pwn|^A"/.test((b.getAttribute('aria-label')||'')+b.outerHTML));
+    if(!bar)return {err:'the hostile entry was not drawn at all, so this proves nothing'};
+    bar.dispatchEvent(new MouseEvent('mouseenter',{bubbles:false}));
+    bar.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));
+    await new Promise(r=>setTimeout(r,30));
+    return {pwn:window.__pwn,
+      attrs:[...bar.attributes].map(a=>a.name).join(','),
+      label:bar.getAttribute('aria-label')||''};});
+  if(r.err)throw new Error(r.err);
+  if(r.pwn)throw new Error('the title ran script: a calendar invitation can own the portal session');
+  if(/onmouseenter|\bz\b/.test(r.attrs))
+    throw new Error('the title created attributes: '+r.attrs);
+  if(!r.label.includes('"'))
+    throw new Error('the quote was not preserved as text in the name: '+r.label);
+  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>e.id!=='cal:xss');render();});
+});
+
+/* 🐛 The fold took EVERY card that day holding the speaker's name, from any
+   row, into a card that is one day long — so a multi-day trip disappeared
+   from its own row with nothing on screen saying so. */
+await step('a speaker entry does not swallow a multi-day trip',async()=>{
+  const r=await p.evaluate(()=>{
+    EVENTS.push({id:'cal:sg',graphId:'sg',cal:'mosaic',type:'cal',title:'Sunday Gathering',
+      date:'2027-01-10',dateEnd:'2027-01-10',allDay:true,desc:'Speaker: Erwin McManus.'});
+    EVENTS.push({id:'cal:tour',graphId:'tour',cal:'mosaic',type:'cal',
+      title:'Erwin McManus Brazil Tour',
+      date:'2027-01-10',dateEnd:'2027-01-20',allDay:true});
+    render();
+    const cards=rmCards();
+    const tour=cards.find(c=>/Brazil Tour/i.test(c.title||''));
+    return {kept:!!tour,
+      row:tour?rmRow(tour):null,
+      ends:tour?(tour.dateEnd||tour.date):null,
+      onScreen:[...document.querySelectorAll('.rm-ev,.rm-lab')]
+        .some(b=>/Brazil Tour/i.test((b.getAttribute('aria-label')||'')+b.textContent)),
+      speaker:cards.some(c=>c.rmSpeaker&&/Erwin McManus/i.test(c.title||''))};});
+  if(!r.speaker)throw new Error('the speaker entry was not built, so the fold never ran');
+  if(!r.kept)throw new Error('the 11-day tour was folded away into a one-day speaker chip');
+  if(r.ends!=='2027-01-20')throw new Error('the tour lost its end date: '+r.ends);
+  if(!r.onScreen)throw new Error('the tour is in the data but draws no bar');
+  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>!/^cal:(sg|tour)$/.test(e.id));render();});
+});
+
+/* 🐛 The throttle rewrite dropped the per-event clamp while the comment above
+   it went on claiming it was there. A trackpad sends many small deltas; a
+   MOUSE WHEEL sends one notch of 100, which unclamped is 100% → 400%. */
+await step('one mouse-wheel notch cannot jump the whole zoom range',async()=>{
+  const r=await p.evaluate(async()=>{
+    const w=document.querySelector('.rm-wrap');
+    if(!w)return {err:'no roadmap scroller'};
+    const notch=async dy=>{ S.rmZoom=1;
+      w.dispatchEvent(new WheelEvent('wheel',{deltaY:dy,ctrlKey:true,bubbles:true,cancelable:true}));
+      await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      return S.rmZoom; };
+    return {inZoom:await notch(-100), out:await notch(100)};});
+  if(r.err)throw new Error(r.err);
+  if(!(r.inZoom>1))throw new Error('a wheel notch did not zoom in at all: '+r.inZoom);
+  if(r.inZoom>1.6001)throw new Error('one notch jumped to '+r.inZoom+'× — the clamp is gone');
+  if(r.out<0.6249)throw new Error('one notch out dropped to '+r.out+'× — the clamp is gone');
+  await p.evaluate(()=>{S.rmZoom=1;render();});
+});
+
+/* 🐛 A short bar prints its name beside itself, but only where there IS a gap
+   before the next entry. Back to back with nothing wide enough, the old rule
+   emitted neither and the bar was blank everywhere on the page — and a phone
+   has no hover to recover it with. */
+await step('a bar always has its name somewhere on the page',async()=>{
+  const r=await p.evaluate(()=>{
+    EVENTS.push({id:'cal:n1',graphId:'n1',cal:'mosaic',type:'cal',
+      title:'Campus Leads Strategy Meeting',date:'2027-01-02',dateEnd:'2027-01-06',allDay:true});
+    EVENTS.push({id:'cal:n2',graphId:'n2',cal:'mosaic',type:'cal',
+      title:'Baptism Sunday Preparation',date:'2027-01-07',dateEnd:'2027-01-11',allDay:true});
+    // zoomed out, nothing is wide enough to hold its own name, so every bar
+    // depends on the label beside it — and back-to-back entries have no gap
+    S.rmZoom=0.6; render();
+    const seen=t=>[...document.querySelectorAll('.rm-ev,.rm-lab')]
+      .some(b=>b.textContent.replace(/US HOLIDAY/,'').includes(t));
+    // and the general invariant, over the whole roadmap: no bar is nameless
+    const nameless=[...document.querySelectorAll('.rm-ev')].filter(b=>{
+      if(b.textContent.replace(/US HOLIDAY/,'').trim())return false;
+      const lab=[...document.querySelectorAll('.rm-lab')]
+        .some(l=>l.dataset.ev===b.dataset.ev&&l.textContent.trim());
+      return !lab;
+    }).map(b=>b.getAttribute('aria-label')||'(no label)');
+    return {first:seen('Campus Leads Strategy Meeting'),
+      second:seen('Baptism Sunday Preparation'),nameless};});
+  if(!r.first||!r.second)
+    throw new Error('a back-to-back bar prints no name at all (first:'+r.first+' second:'+r.second+')');
+  if(r.nameless.length)
+    throw new Error(r.nameless.length+' bar(s) print no name anywhere: '+r.nameless.slice(0,3).join(' | '));
+  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>!/^cal:n[12]$/.test(e.id));S.rmZoom=1;render();});
+});
+
+/* The corner announces itself as a button, so it has to answer Enter. */
+await step('the period corner works from the keyboard',async()=>{
+  const r=await p.evaluate(()=>{
+    S.rmRow='arena'; render();
+    const c=document.querySelector('.rm-corner[role="button"][data-rmrow]');
+    if(!c)return {err:'the corner is not exposed as a button while a row is focused'};
+    c.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+    const after=S.rmRow;
+    // and with nothing focused it must NOT claim to be a button
+    return {after,stillButton:!!document.querySelector('.rm-corner[role="button"]')};});
+  if(r.err)throw new Error(r.err);
+  if(r.after!=='')throw new Error('Enter on the corner did nothing: row is still '+r.after);
+  if(r.stillButton)throw new Error('the corner announces itself as a button with nothing to clear');
 });
 
 console.log('--- "and also be able to select default view" ---');

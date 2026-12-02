@@ -1444,11 +1444,17 @@ body.rm-full main,body.rm-full #main{padding:10px 14px}
    ring in the row's own ink, which on MOSAIC MSC's purple was a white
    rectangle floating inside a purple one — a second border that read as a
    rendering fault rather than a selection. Selection is now said by what
-   RECEDES: the chosen row keeps its true colour and everything else loses
-   most of its saturation and opacity. Nothing is hidden, so the shape of the
-   quarter is still there to read behind the row being looked at. */
+   RECEDES: the chosen row keeps its true colour and every other row NAME
+   loses most of its saturation and opacity.
+   WHAT IT DOES NOT DO IS DIM THE BARS, and the first version of this comment
+   claimed it did — "nothing is hidden, so the shape of the quarter is still
+   there to read behind it". That was false and the rule beneath it was dead
+   code: roadmapBody filters the cards by the chosen row BEFORE the grid is
+   built, so the other rows hold no bars to dim. Filtering is the behaviour
+   Hannita asked for on the colour key ("that only shows me those ones"), so
+   it stays; what changed is that this says so. A selector that can never
+   match is worse than none, because the next person reads it as the rule. */
 .rm-row.rm-dim .rm-rowname{opacity:.3;filter:saturate(.3)}
-.rm-row.rm-dim .rm-ev,.rm-row.rm-dim .rm-lab{opacity:.22;filter:saturate(.3)}
 .rm-row.rm-dim .rm-rowname:hover{opacity:.62;filter:none}
 .rm-row.rm-dim,.rm-rowname.on{transition:opacity .12s ease}
 .rm-rowbody{border-top:1px solid var(--hairline);padding:5px 0;display:flex;flex-direction:column;gap:4px;height:var(--rh);box-sizing:border-box;
@@ -1550,6 +1556,9 @@ body.rm-full main,body.rm-full #main{padding:10px 14px}
   font-size:12.5px;font-weight:600;line-height:1.35;
   box-shadow:0 6px 20px rgba(0,0,0,.28);white-space:pre-line}
 #rmTip .t{font-size:12.5px;font-weight:600}
+/* A bar with no gap beside it keeps its name inside, clipped — see the
+   "nowhere to put its name" note in the bar render. */
+.rm-ev.squeeze>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
 #rmTip .h{font-size:11px;font-weight:400;color:#9a9a9a;margin-top:2px}
 .rm-kitem{display:inline-flex;align-items:center;gap:6px;cursor:pointer;
   padding:3px 6px;border-radius:5px}
@@ -2924,7 +2933,19 @@ function statusStyle(e){
   return 'border-left-color:'+t.hue+';background:var(--fill);color:'+t.deep+';opacity:.8';
 }
 const STATUS_LABEL={done:'Sent',scheduled:'Scheduled',waiting:'Waiting on someone',drafting:'Drafting'};
-function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+/* 🐛 QUOTES TOO, OR AN EVENT TITLE CAN WRITE ATTRIBUTES. This escaped only
+   & < >, and most of its callers drop the result inside a double-quoted HTML
+   attribute — title="…", aria-label="…", data-…="…". So an entry on
+   calendar@mosaic.org called   A" onmouseenter="…" z="   closed the
+   attribute and added its own, and the handler ran on hover.
+   That matters more here than the usual XSS sum: anyone who can put a title
+   on the shared calendar can do it, an inbound Outlook INVITATION is enough,
+   and the portal holds the Supabase session it hands to every app it frames.
+   Escaping quotes is safe in text as well — a browser renders &quot; as a
+   quote — so one function covers both uses and no caller has to remember
+   which context it is in. */
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+  .replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 function lastSunday(){let d=addDays(TODAY,0);while(d.getDay()!==0)d=addDays(d,-1);return d;}
 function metricFor(dt){return METRICS[key(dt)]||null;}
 /* The board writes campuses short ("LA", "NYC"); Metrics stores them by id
@@ -3857,6 +3878,18 @@ function rmSpeakerCards(cards){
         const rx=new RegExp('\\b'+who.trim().replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\s+/g,'\\s+')+'\\b','i');
         cards.forEach(o=>{
           if(o.date!==p.date||!rx.test(rawT(o)))return;
+          /* 🐛 A SPEAKER ENTRY IS ONE DAY, SO IT MAY ONLY SWALLOW ONE DAY.
+             This folded in EVERY card that day whose title held the person's
+             name, from any row — and the entry it folded them into is a
+             single-day chip. So a Sunday with "Speaker: Erwin McManus" ate
+             "Erwin McManus Brazil Tour", Jan 10–20: the 11-day bar vanished
+             from ERM Travel, the subtitle still said everything was on the
+             roadmap, and the trip survived only as a one-day chip in LA
+             Speakers that could not even be dragged back. A row that quietly
+             loses something reads as "this is everything" — the failure this
+             file is warned about twice. A multi-day entry is never the same
+             thing as the Sunday it starts on, so it stays where it is. */
+          if((o.dateEnd||o.date)!==p.date)return;
           RM_FOLDED.add(o.id);
           (o.parts||[o]).forEach(x=>parts.push(x));
         });
@@ -3946,7 +3979,10 @@ function rmZoomNudge(f){
 let _rmTipEl=null;
 function rmTipHide(){ if(_rmTipEl){_rmTipEl.remove();_rmTipEl=null;} }
 function rmTipShow(el,x,y){
+  /* The name and the hint are two attributes now, so that a screen reader is
+     told the name only. The card still shows both, name first. */
   const t=el.getAttribute('aria-label')||el.getAttribute('title')||'';
+  const hint=el.getAttribute('data-hint')||'';
   if(!t)return;
   if(!_rmTipEl){_rmTipEl=document.createElement('div');_rmTipEl.id='rmTip';document.body.appendChild(_rmTipEl);}
   /* THE NAME IS THE ANSWER; THE DRAG HINT IS A FOOTNOTE (Hannita, 1 Dec:
@@ -3958,16 +3994,15 @@ function rmTipShow(el,x,y){
      BOTH HALVES ARE SET WITH textContent, never innerHTML — a title is
      somebody's typing, and this tip is drawn for every bar on the roadmap. */
   _rmTipEl.textContent='';
-  const nl=t.indexOf('\n');
   const head=document.createElement('div');
   head.className='t';
-  head.textContent=nl<0?t:t.slice(0,nl);
+  head.textContent=t;
   _rmTipEl.appendChild(head);
-  if(nl>=0){
-    const hint=document.createElement('div');
-    hint.className='h';
-    hint.textContent=t.slice(nl+1);
-    _rmTipEl.appendChild(hint);
+  if(hint){
+    const sub=document.createElement('div');
+    sub.className='h';
+    sub.textContent=hint;
+    _rmTipEl.appendChild(sub);
   }
   const r=_rmTipEl.getBoundingClientRect();
   // flip above / to the left near an edge, so it is never half off screen
@@ -4022,7 +4057,13 @@ document.addEventListener('wheel',e=>{
      full two-finger spread moved 100% to 101%. The NUMBER moves on every
      event now and the DRAWING is throttled to one frame, so the zoom follows
      the fingers however fast they move. */
-  rmZoomNudge(Math.exp(-e.deltaY*0.035));
+  /* 🐛 CLAMPED PER EVENT, which the throttle rewrite dropped. A trackpad
+     pinch arrives as many small deltas, so the exponent above is tuned for
+     those — but a physical MOUSE WHEEL sends one notch of deltaY 100, and
+     unclamped that is a single click from 100% to 400% (or down to 60%).
+     The comment above had gone on claiming this was clamped after it was
+     not. One notch may at most half or 1.6× the zoom. */
+  rmZoomNudge(Math.min(1.6,Math.max(0.625,Math.exp(-e.deltaY*0.035))));
 },{passive:false});
 function rmColW(){
   const d=document.querySelector('.rm-d');
@@ -4426,8 +4467,17 @@ function rmRangeGrid(from,to,cards,opts){
            mid-sentence and the title — the only part that was actually
            missing from the screen — went with it. Name first, on its own
            line; the hint underneath, where it can be ignored. */
-        const tip=esc(t)+(hol?' — US holiday':'')+
-          (busy?'\nSaving…':grab?'\nDrag to move · drag an end to change its length':'');
+        /* 🐛 THE ACCESSIBLE NAME IS THE NAME, NOT THE INSTRUCTIONS. The hint
+           was folded into aria-label, so a screen reader announced "21 Days
+           of Prayer, Drag to move · drag an end to change its length" — and
+           on the label beside a chip it was worse: the visible text was the
+           title while the accessible name was title-plus-hint, so a voice
+           control user saying what they can see would not match it. They are
+           two attributes now; the hover card reads both and keeps printing
+           them on two lines. */
+        const name=esc(t)+(hol?' — US holiday':'');
+        const hint=busy?'Saving…':grab?'Drag to move · drag an end to change its length':'';
+        const tip=' aria-label="'+name+'"'+(hint?' data-hint="'+esc(hint)+'"':'');
         const tag=(hol?'<b class="rm-tag hol">US HOLIDAY</b>':'');
         /* 🐛 data-ev CANNOT SAY WHICH BAR THIS IS. A speaker bar carries the
            GATHERING's id so that clicking it opens that gathering's card —
@@ -4437,9 +4487,18 @@ function rmRangeGrid(from,to,cards,opts){
            Gathering and moved it. (Folding does not save us: it only fires
            when the person's name is in the title, which it usually is not.)
            data-spk marks the derived one, so the drag can refuse it. */
-        const bar='<button class="rm-ev'+(wide?'':' chip')+grab+busy+'" data-ev="'+esc(e.evId||e.id)+'"'+
-          (e.rmSpeaker?' data-spk="1"':'')+' aria-label="'+tip+'"'+
-          ' style="--c:'+hue+';grid-column:'+a+' / '+(b+1)+'">'+(wide?'<span>'+tag+esc(t)+'</span>':'')+'</button>';
+        /* 🐛 A BAR WITH NOWHERE TO PUT ITS NAME STILL PRINTS IT. The name goes
+           beside a narrow bar only when there is a gap before the next entry
+           in the lane; where two entries are back to back (gap 0) and neither
+           is wide enough to hold its own name, the old rule emitted NEITHER,
+           and the bar was blank everywhere on the page. On a phone there is
+           no hover to recover it. So with no gap the name goes inside and is
+           clipped with an ellipsis — less than ideal, and far better than a
+           bar that says nothing at all. */
+        const inside=wide||gap<=0;
+        const bar='<button class="rm-ev'+(wide?'':' chip')+(inside&&!wide?' squeeze':'')+grab+busy+'" data-ev="'+esc(e.evId||e.id)+'"'+
+          (e.rmSpeaker?' data-spk="1"':'')+tip+
+          ' style="--c:'+hue+';grid-column:'+a+' / '+(b+1)+'">'+(inside?'<span>'+tag+esc(t)+'</span>':'')+'</button>';
         /* The name beside a chip is a BUTTON, not a span (Hannita, 1 Dec:
            "if I click it on the phone, I want to be able to see the view of
            the name"). It is the half of a short entry that carries the name,
@@ -4447,7 +4506,7 @@ function rmRangeGrid(from,to,cards,opts){
            where there is no hover to fall back on, tapping it has to open the
            card the same way tapping the chip does. */
         const lab=(!wide&&gap>0)
-          ? '<button class="rm-lab" data-ev="'+esc(e.evId||e.id)+'" style="grid-column:'+(b+1)+' / '+next+'" aria-label="'+tip+'">'+tag+esc(t)+'</button>'
+          ? '<button class="rm-lab" data-ev="'+esc(e.evId||e.id)+'" style="grid-column:'+(b+1)+' / '+next+'"'+tip+'>'+tag+esc(t)+'</button>'
           : '';
         return bar+lab;
       }).join('')+'</div>';
@@ -4488,8 +4547,14 @@ function rmRangeGrid(from,to,cards,opts){
            under is the obvious place to undo that, and it is already on
            screen and frozen. data-rmrow="" is the same handler the rows and
            the colour key use, so there is one idea of what is focused. */
-        '<div class="rm-corner rm-frz'+(S.rmRow?' rm-corner-on':'')+'" data-rmrow="" role="button" tabindex="0"'+
-          ' aria-label="'+esc(periodLabel())+(S.rmRow?' — show every category':'')+'">'+esc(periodLabel())+'</div>'+
+        /* tabindex and role only where it ACTS like a button: announcing one
+           that does nothing on Enter is worse than announcing nothing, and
+           with no row focused there is nothing for it to clear. The keydown
+           that activates it is beside the click handler. */
+        '<div class="rm-corner rm-frz'+(S.rmRow?' rm-corner-on':'')+'"'+
+          (S.rmRow?' data-rmrow="" role="button" tabindex="0" aria-label="'
+            +esc(periodLabel()+' — show every category')+'"':'')+
+          '>'+esc(periodLabel())+'</div>'+
         '<div class="rm-days"'+wst+'>'+head.join('')+'</div>'+
       '</div>'+
       rows.map(r=>'<div class="rm-row'+(S.rmRow&&r.key!==S.rmRow?' rm-dim':'')+'">'+r.name+r.body+'</div>').join('')+
@@ -7692,6 +7757,18 @@ document.addEventListener('toggle',e=>{
   if(!(d instanceof HTMLElement)||!d.classList.contains('cc-card')||!d.dataset.campus)return;
   if(d.open)ADMIN.campusOpen.add(d.dataset.campus);else ADMIN.campusOpen.delete(d.dataset.campus);
 },true);
+/* 🐛 A <div> THAT ANNOUNCES ITSELF AS A BUTTON HAS TO ACT LIKE ONE. The
+   period corner carries role="button" and tabindex="0", so a keyboard user
+   can focus it — and nothing answered Enter or Space, which is worse than
+   announcing nothing. It forwards to the click path rather than keeping a
+   second copy of the rule. */
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Enter'&&e.key!==' ')return;
+  const k=e.target&&e.target.closest&&e.target.closest('[role="button"][data-rmrow]');
+  if(!k)return;
+  e.preventDefault();
+  k.click();
+});
 document.addEventListener('click',e=>{
   /* Anywhere else closes the New menu. It sits over the page, so leaving it up
      while somebody clicks past it is how a menu ends up covering the thing
