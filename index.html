@@ -1357,6 +1357,10 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
 .rm-bar{display:flex;align-items:center;justify-content:space-between;gap:14px;
   flex-wrap:wrap;margin:0 0 10px}
 .rm-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+/* The percentage is a READOUT, not a button: it used to be the middle of the
+   segment, which made "Fit" look like a label for the number rather than a
+   thing you press. */
+.rm-zpc{font-size:12px;color:var(--text2);min-width:42px;text-align:right;font-variant-numeric:tabular-nums}
 .rm-tag.hol{background:#202020}
 /* IT HAS TO SCROLL (Hannita, 1 Dec: "also i need to be able to scroll"). The
    grid is its own scrolling area in both directions — the days stay on screen
@@ -4221,7 +4225,7 @@ let _rmZoomRaf=0, _rmZoomKeep=null;
 function rmZoomNudge(f){
   const w=document.querySelector('.rm-wrap');
   if(w&&!_rmZoomKeep)_rmZoomKeep={l:w.scrollLeft,t:w.scrollTop,cw:w.clientWidth,was:S.rmZoom||1};
-  S.rmZoom=Math.min(4,Math.max(0.6,(S.rmZoom||1)*f));
+  S.rmZoom=Math.min(RM_ZMAX,Math.max(RM_ZMIN,(S.rmZoom||1)*f));
   if(_rmZoomRaf)return;
   _rmZoomRaf=requestAnimationFrame(()=>{
     _rmZoomRaf=0;
@@ -4288,12 +4292,37 @@ document.addEventListener('mousemove',e=>{
 document.addEventListener('scroll',rmTipHide,true);
 document.addEventListener('click',rmTipHide,true);
 document.addEventListener('pointerdown',rmTipHide,true);
+/* 🐛 "FIT THE PERIOD" HAS TO ACTUALLY FIT IT, and zooming out has to be able
+   to reach that (Hannita, 2 Dec: "the zoom in and zoom out is not working").
+   Both halves were the same mistake. The middle button's tooltip said Fit the
+   period and it set the zoom to 1 — 100% is not a fit, it is just 100%, and
+   at 100% Q1 2027 is 2,890px wide. And the floor was 0.6, where that quarter
+   is still 1,810px: on any normal screen you could press − until it stopped
+   moving and the quarter STILL ran off the edge, which is what "not working"
+   looks like from the outside. So the button computes the zoom that makes the
+   days fit the scroller, and the floor is low enough for a whole year to
+   reach it. */
+const RM_ZMIN=0.12, RM_ZMAX=4;
+function rmFitZoom(){
+  const w=document.querySelector('.rm-wrap'), g=document.querySelector('.rm-grid');
+  if(!w||!g)return 1;
+  const cs=getComputedStyle(g), days=+cs.getPropertyValue('--days')||0;
+  const frz=parseFloat(getComputedStyle(w).getPropertyValue('--frz'))||190;
+  if(!days)return 1;
+  /* Work in COLUMNS, not in a ratio: the column is Math.round(30*z), so a
+     zoom computed straight from the width rounds every one of 90 days UP and
+     the grid lands tens of pixels wider than the scroller — a "fit" with a
+     scrollbar still on it. Pick the whole pixel that fits, then say what zoom
+     that is. 30px is the day column at 100%. */
+  const cw=Math.floor((w.clientWidth-frz-4)/days);
+  return Math.min(RM_ZMAX,Math.max(RM_ZMIN,cw/30));
+}
 function rmZoomBy(f){
   // zoom keeps the middle of the view, read off the one scroller
   const w=document.querySelector('.rm-wrap');
   const keep=w?{l:w.scrollLeft,t:w.scrollTop,cw:w.clientWidth}:null;
   const was=S.rmZoom||1;
-  S.rmZoom=f==null?1:Math.min(4,Math.max(0.6,was*f));
+  S.rmZoom=f==null?rmFitZoom():Math.min(RM_ZMAX,Math.max(RM_ZMIN,was*f));
   render();
   const w2=document.querySelector('.rm-wrap');
   if(w2&&keep){ // keep the middle of the view where it was
@@ -4328,6 +4357,29 @@ document.addEventListener('wheel',e=>{
      not. One notch may at most half or 1.6× the zoom. */
   rmZoomNudge(Math.min(1.6,Math.max(0.625,Math.exp(-e.deltaY*0.035))));
 },{passive:false});
+/* 🐛 SAFARI DOES NOT SEND A PINCH AS ctrl+wheel (Hannita, 2 Dec: "the zoom in
+   and zoom out is not working... like with my fingers", then "it is working
+   great with the button but not with my trackpad"). That is the whole shape
+   of the bug: the buttons go through the click handler and work, and the
+   gesture went through a wheel listener Safari never fires for a pinch. It
+   sends its own non-standard gesturestart / gesturechange / gestureend with a
+   cumulative `scale` instead — so the page zoomed and the roadmap sat still.
+   Chrome and Firefox never fire these, so this costs them nothing and the
+   ctrl+wheel path above is untouched. scale is cumulative from the start of
+   the gesture, so the factor is the step since the last event, clamped the
+   same way one wheel notch is. */
+let _rmGest=0;
+document.addEventListener('gesturestart',e=>{
+  if(!(e.target&&e.target.closest&&e.target.closest('.rm-wrap')))return;
+  e.preventDefault(); _rmGest=e.scale||1;
+},{passive:false});
+document.addEventListener('gesturechange',e=>{
+  if(!_rmGest)return;
+  e.preventDefault();
+  const sc=e.scale||1, f=sc/_rmGest; _rmGest=sc;
+  if(f&&isFinite(f))rmZoomNudge(Math.min(1.6,Math.max(0.625,f)));
+},{passive:false});
+document.addEventListener('gestureend',e=>{ if(_rmGest){e.preventDefault();_rmGest=0;} },{passive:false});
 function rmColW(){
   const d=document.querySelector('.rm-d');
   return d?Math.max(12,d.getBoundingClientRect().width):44;
@@ -4888,7 +4940,8 @@ function roadmapBody(){
 '</div>'+
       '<div class="rm-tools">'+
         '<span class="rm-seg"><button data-rmzoom="out" title="Zoom out">−</button>'+
-        '<button data-rmzoom="reset" title="Fit the period">'+Math.round(z*100)+'%</button>'+
+        '<button data-rmzoom="reset" title="Fit the whole period on screen">Fit</button>'+
+        '<span class="rm-zpc" aria-live="polite">'+Math.round(z*100)+'%</span>'+
         '<button data-rmzoom="in" title="Zoom in">+</button></span>'+
         '<button class="btn-ghost" data-rmzoom="full">'+(S.rmFull?'Exit full screen':'Full screen')+'</button>'+
         (S.rmRow?'<button class="btn-ghost" data-rmrow="">All rows</button>':'')+
@@ -6486,7 +6539,37 @@ async function paUserPage(id){
       return;
     }
   });
-  document.getElementById('puSave').addEventListener('click',async()=>{
+  /* AUTO-SAVE (Hannita, 2 Dec: "can we auto save?"). The same routine the
+     button runs, on a short debounce after any control in the card changes.
+     Three things it must not do, each of which is a rule this repo already
+     has somewhere:
+       - never say it saved before the database says so. The note reads
+         "Saving…" while the write is out and only then "Saved" or the error,
+         exactly as the Close-it-out button does.
+       - never overlap two writes. A save in flight sets a flag; a change
+         during it queues ONE more run at the end, so the last state on screen
+         is the state that lands.
+       - never redraw the card from under somebody's hands. The manual button
+         still re-renders the admin list behind; an auto-save does not, or
+         the next click lands on a control that has just been replaced. */
+  let puT=0, puBusy=false, puAgain=false;
+  const puSaveNow=async(auto)=>{
+    if(puBusy){ puAgain=true; return; }
+    puBusy=true;
+    try{ await puWrite(auto); }
+    finally{
+      puBusy=false;
+      if(puAgain){ puAgain=false; puSaveNow(true); }
+    }
+  };
+  const auBody=document.getElementById('auBody');
+  if(auBody)auBody.addEventListener('change',e=>{
+    if(!e.target.closest('select.pu-yesno[data-app],[data-calview],[data-calcampus],[data-perm],[data-campusperm]'))return;
+    const n=document.getElementById('puNote'); if(n)n.textContent='Saving…';
+    clearTimeout(puT); puT=setTimeout(()=>puSaveNow(true),600);
+  });
+  document.getElementById('puSave').addEventListener('click',()=>{clearTimeout(puT);puSaveNow(false);});
+  const puWrite=async(auto)=>{
     const n=document.getElementById('puNote');
     const app={};
     document.querySelectorAll('#auBody select.pu-yesno[data-app]').forEach(sel=>{app[sel.dataset.app]=(sel.value==='yes');});
@@ -6549,9 +6632,9 @@ async function paUserPage(id){
       }
     }
     p.app_access=app;p.campus_ids=camIds;
-    n.textContent='Permissions saved.';
-    if(S.section==='admin')render();
-  });
+    n.textContent=auto?'Saved.':'Permissions saved.';
+    if(!auto&&S.section==='admin')render();
+  };
   document.getElementById('puReset').addEventListener('click',async()=>{
     const n=document.getElementById('puNote');
     const {error:e4}=await sb.from('profiles').update({app_access:null,campus_ids:null}).eq('id',id);

@@ -703,6 +703,33 @@ default already worked. `tests/roadmap.mjs` asserts the render path asks, not
 just that the function answers: everything else called `calendarView()`
 directly, so that one line could have been deleted with the suite still green.
 
+🐛 **Safari sends a trackpad pinch as `gesture*`, not as ctrl+wheel.** The
+zoom buttons worked and the fingers did nothing (Hannita, 2 Dec: "it is
+working great with the button but not with my trackpad") — the buttons go
+through the click handler, the pinch went through a `wheel` listener Safari
+never fires for one. It sends `gesturestart` / `gesturechange` / `gestureend`
+with a cumulative `scale`. Chrome and Firefox never fire these, so the
+ctrl+wheel path is untouched and costs nothing.
+
+🐛 **"Fit the period" has to fit it, and zoom out has to be able to reach
+that.** The middle button's tooltip said Fit and it set the zoom to 1 — 100%
+is not a fit, and at 100% Q1 2027 is 2,890px wide. The floor was 0.6, where
+that quarter is still 1,810px, so on a normal screen you could press − until
+it stopped moving and the quarter still ran off the right-hand edge. `Fit` is
+its own word on the button now with the percentage beside it as a readout,
+`rmFitZoom()` works in WHOLE PIXELS (the column is `Math.round(30*z)`, so a
+zoom computed from a ratio rounds 90 days up and lands wider than the
+scroller), and the floor is low enough for a year to reach it.
+
+**Admin → Users saves itself** (Hannita, 2 Dec: "can we auto save?"). The same
+routine the button runs, on a 600ms debounce after any control in the card
+changes. Three things it must not do: say it saved before the database says
+so (the note reads "Saving…" and only then "Saved" or the error); overlap two
+writes (a save in flight queues ONE more run at the end, so the last state on
+screen is the state that lands); or redraw the card from under somebody's
+hands — the manual button still re-renders the admin list behind it, an
+auto-save does not. The button stays, as a manual flush.
+
 🐛 **A card must merge the way the view behind it merged.** The loose title
 rule is the roadmap's alone and must not reach Month or List — but the card
 opened FROM the roadmap was rebuilt with the strict rule, so the two bars the

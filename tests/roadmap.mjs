@@ -1363,6 +1363,63 @@ await step('a speaker entry does not swallow a multi-day trip',async()=>{
 /* 🐛 The throttle rewrite dropped the per-event clamp while the comment above
    it went on claiming it was there. A trackpad sends many small deltas; a
    MOUSE WHEEL sends one notch of 100, which unclamped is 100% → 400%. */
+/* 🐛 FIT HAS TO FIT, AND − HAS TO BE ABLE TO GET THERE (Hannita, 2 Dec: "the
+   zoom in and zoom out is not working"). The middle button said "Fit the
+   period" and set the zoom to 1 — 100% is not a fit, and at 100% Q1 2027 is
+   2,890px wide. The floor was 0.6, where that quarter is still 1,810px, so on
+   a normal screen you could press − until it stopped moving and the quarter
+   still ran off the edge. */
+await step('Fit puts the whole period on screen, and zoom out can reach it',async()=>{
+  const r=await p.evaluate(async()=>{
+    const read=()=>{const w=document.querySelector('.rm-wrap'),g=document.querySelector('.rm-grid');
+      return {grid:Math.round(g.getBoundingClientRect().width),wrap:w.clientWidth,z:S.rmZoom};};
+    S.range=qRange(2027,1); S.rmZoom=1; render();
+    const before=read();
+    document.querySelector('[data-rmzoom="reset"]').click();
+    const fit=read();
+    // and − keeps going from there rather than stopping above the fit
+    document.querySelector('[data-rmzoom="out"]').click();
+    const out=read();
+    S.rmZoom=1; render();
+    return {before,fit,out};});
+  if(!(r.before.grid>r.before.wrap))
+    throw new Error('the fixture period already fits at 100%, so this proves nothing');
+  if(r.fit.grid>r.fit.wrap+1)
+    throw new Error('Fit left '+(r.fit.grid-r.fit.wrap)+'px off the right-hand edge');
+  if(!(r.fit.z<r.before.z))throw new Error('Fit did not change the zoom: '+r.fit.z);
+  if(!(r.out.z<r.fit.z))throw new Error('zoom out stopped at '+r.out.z+' — it cannot reach a fit');
+});
+
+/* 🐛 SAFARI SENDS A PINCH AS gesture*, NOT AS ctrl+wheel (Hannita, 2 Dec:
+   "it is working great with the button but not with my trackpad"). That is
+   the shape of it exactly: the buttons go through the click handler, and the
+   gesture went through a wheel listener Safari never fires for a pinch — so
+   the page zoomed and the roadmap sat still. */
+await step('a trackpad pinch zooms the roadmap, spread and squeeze',async()=>{
+  const r=await p.evaluate(async()=>{
+    S.range=qRange(2027,1); S.rmZoom=1; render();
+    // the scroller is replaced on every render, so re-read it each time
+    const fire=(t,scale)=>{const ev=new Event(t,{bubbles:true,cancelable:true});ev.scale=scale;
+      document.querySelector('.rm-wrap').dispatchEvent(ev);};
+    const settle=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    fire('gesturestart',1); fire('gesturechange',1.2); fire('gesturechange',1.44);
+    await settle(); const spread=S.rmZoom; fire('gestureend',1.44);
+    fire('gesturestart',1); fire('gesturechange',0.8);
+    await settle(); const squeeze=S.rmZoom; fire('gestureend',0.8);
+    // and a gesture that starts outside the roadmap is the browser's own
+    S.rmZoom=1; render();
+    const ev=new Event('gesturestart',{bubbles:true,cancelable:true}); ev.scale=1;
+    document.body.dispatchEvent(ev);
+    const ev2=new Event('gesturechange',{bubbles:true,cancelable:true}); ev2.scale=2;
+    document.body.dispatchEvent(ev2);
+    await settle(); const outside=S.rmZoom;
+    S.rmZoom=1; render();
+    return {spread:+spread.toFixed(3),squeeze:+squeeze.toFixed(3),outside};});
+  if(!(r.spread>1.3))throw new Error('spreading two fingers did not zoom in: '+r.spread);
+  if(!(r.squeeze<r.spread))throw new Error('squeezing did not zoom back out: '+r.squeeze);
+  if(r.outside!==1)throw new Error('a pinch outside the roadmap zoomed it: '+r.outside);
+});
+
 await step('one mouse-wheel notch cannot jump the whole zoom range',async()=>{
   const r=await p.evaluate(async()=>{
     const w=document.querySelector('.rm-wrap');
