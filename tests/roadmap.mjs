@@ -1593,6 +1593,33 @@ await step('a holiday badge is drawn only where it can be read',async()=>{
   if(!/US holiday/i.test(tight.aria||''))
     throw new Error('with no badge on screen, nothing says it is a holiday: '+tight.aria);
 
+  /* 🐛 AND WITH ONE FREE COLUMN. Only gap<=0 was measured, so a holiday with
+     a single day's gap fell through to the beside-label — a cell about one
+     column wide holding a 75px badge, and the NAME went in there too, so the
+     entry had no readable name anywhere on the page. */
+  const gap1=await p.evaluate(()=>{
+    S.range=qRange(2027,1); S.rmZoom=1; S.rmRow='';
+    const mk=(id,title,d,e)=>({id:'cal:'+id,graphId:id,cal:'mosaic',type:'cal',campus:'LA',
+      title,date:d,dateEnd:e||d,allDay:true});
+    EVENTS.push(mk('hg1',"New Year's Day",'2027-01-01'));
+    EVENTS.push(mk('hg2','Rose Parade and Rose Bowl','2027-01-03','2027-01-05'));
+    render();
+    const bar=[...document.querySelectorAll('.rm-ev')]
+      .find(b=>/New Year/.test(b.getAttribute('aria-label')||''));
+    const lab=[...document.querySelectorAll('.rm-lab')]
+      .find(b=>/New Year|US HOLIDAY/.test((b.getAttribute('aria-label')||'')+b.textContent));
+    const out={
+      labW:lab?Math.round(lab.getBoundingClientRect().width):0,
+      labText:lab?(lab.textContent||'').trim():'',
+      inBar:(bar&&bar.textContent||'').trim(),
+      barW:bar?Math.round(bar.getBoundingClientRect().width):0};
+    EVENTS=EVENTS.filter(e=>!/^cal:hg[12]$/.test(e.id)); render();
+    return out;});
+  if(gap1.labW&&gap1.labText&&gap1.labW<46)
+    throw new Error('with one free column it printed "'+gap1.labText+'" into a '+gap1.labW+'px cell');
+  if(!/New Year/.test(gap1.inBar+gap1.labText))
+    throw new Error('with one free column the name went nowhere readable at all');
+
   // Zoomed right in, the same bar is wide enough and the badge comes back.
   const wide=await look(14);
   if(!wide.badge)throw new Error('a '+wide.span+'px bar still refuses the badge');
@@ -1653,6 +1680,13 @@ await step('the speaking panel claims only the campuses it read',async()=>{
     SPK_CAMPUSES=new Set(['c1']);        out.one=speakerScope();
     SPK_CAMPUSES=new Set(['c1','c2']);   out.two=speakerScope();
     SPK_CAMPUSES=new Set(['c1','c2','c3','c4']); out.all=speakerScope();
+    /* 🐛 A COUNT IS NOT A SET. CAMPUSES is loaded with no active filter and
+       the window reaches eighteen months back, well into the campuses that
+       closed in 2025 — so four ids against four active campuses claimed
+       Mosaic while two live campuses had never been read. */
+    CAMPUSES=CAMPUSES.concat([{id:'x1',name:'Sherman Oaks',active:false},
+                              {id:'x2',name:'Pasadena',active:false}]);
+    SPK_CAMPUSES=new Set(['c1','c2','x1','x2']); out.closed=speakerScope();
     SPK_CAMPUSES=new Set(['zz']);        out.unknown=speakerScope();
     SPK_CAMPUSES=was; CAMPUSES=wasC;
     return out;});
@@ -1662,6 +1696,8 @@ await step('the speaking panel claims only the campuses it read',async()=>{
   if(r.one!=='in Los Angeles')throw new Error('one campus: "'+r.one+'"');
   if(r.all!=='across Mosaic')throw new Error('every active campus read, and it would not say Mosaic: "'+r.all+'"');
   if(/Mosaic/.test(r.unknown))throw new Error('an unnamed campus claimed Mosaic: "'+r.unknown+'"');
+  if(/Mosaic/.test(r.closed))
+    throw new Error('two live campuses and two closed ones claimed Mosaic: "'+r.closed+'"');
 });
 /* OUTLOOK → THE PAGE WITHOUT A RELOAD (Hannita, 2 Dec). The three things a
    background refresh must not do, each of which is how this normally goes
@@ -1692,51 +1728,152 @@ await step('a refresh keeps the period, keeps the scroll, and waits for an edito
   if(r.whileEditing.length)throw new Error('it refreshed over an open editor');
   if(r.whileSaving.length)throw new Error('it refreshed with a drag still in flight');
 });
+/* THE REAL LOAD PATH, not a stubbed one: the shared read AND the Erwin
+   follow-up, which is a separate promise that redrew unconditionally — so
+   for the strategic group, the people this view was built for, every refresh
+   rebuilt the grid whether anything had changed or not. */
 await step('a refresh that changed nothing does not redraw, and never moves the page',async()=>{
-  const r=await p.evaluate(async()=>{
-    /* Earlier steps in this file change the period, and a widen whose real
-       network read never lands leaves CAL_WIDENING set — which calHeld()
-       reads, so every refresh would be skipped and this step would pass by
-       not running. Clear the leftovers, then assert the gate is actually
-       open. */
-    CAL_BUSY=false; S.cardEdit=null; RM_SAVING.clear();
+  const prep=()=>p.evaluate(()=>{
+    CAL_BUSY=false; S.cardEdit=null; RM_SAVING.clear(); RMDRAG.on=null;
     S.view='roadmap'; S.range=qRange(2027,1); S.rmZoom=2;
-    // A window that covers what is on screen, or render()'s own
-    // ensureCalWindow() starts a widen whose read never lands in the harness
-    // — and a widen in flight holds every refresh off, so this step would
-    // pass by not running.
     CAL_WINDOW={from:'2026-01-01',to:'2027-12-31'};
     render(); CAL_WIDENING='';
-    if(calHeld())return {err:'calHeld() is still true with nothing held: '+JSON.stringify(
-      {busy:CAL_BUSY,widen:CAL_WIDENING,edit:!!S.cardEdit,saving:RM_SAVING.size,
-       note:!!(document.getElementById('noteNew')&&document.getElementById('noteNew').value.trim())})};
-    const realLoad=window.loadCalendar;
-    /* A SENTINEL, not a spy on render(). The question is whether the DOM was
-       rebuilt, and a rebuilt grid loses an attribute put on it by hand —
-       which is the same thing that loses the scroll position. */
-    const stamp=()=>{const w=document.querySelector('.rm-wrap');
-      if(w){w.dataset.sentinel='1';w.scrollLeft=300;}return !!w;};
-    const survived=()=>{const w=document.querySelector('.rm-wrap');
-      return w?{kept:w.dataset.sentinel==='1',left:Math.round(w.scrollLeft)}:null;};
-    if(!stamp())return {err:'no roadmap grid on screen to test with'};
-    window.loadCalendar=()=>Promise.resolve();      // answers with the same events
-    await calRefresh();
-    const quiet=survived();
-    const ev=EVENTS.find(e=>e.cal==='mosaic');
-    if(!ev){window.loadCalendar=realLoad;return {err:'no shared-calendar event to move'};}
-    const was=ev.title;
-    window.loadCalendar=()=>{ev.title=was+' (moved)';return Promise.resolve();};
-    await calRefresh();
-    const after=survived();
-    ev.title=was; window.loadCalendar=realLoad; render();
-    return {quiet,after};});
-  if(r.err)throw new Error(r.err);
-  if(!r.quiet||!r.quiet.kept)
+    const w=document.querySelector('.rm-wrap');
+    if(!w)return false;
+    w.dataset.sentinel='1'; w.scrollLeft=300; return true;});
+  const look=()=>p.evaluate(()=>{const w=document.querySelector('.rm-wrap');
+    return w?{kept:w.dataset.sentinel==='1',left:Math.round(w.scrollLeft)}:null;});
+
+  /* One refresh FIRST, to normalise. Earlier steps push synthetic cal:
+     events, and a real read replaces every shared-calendar event with the
+     fixture's — so without this the page genuinely has changed and the step
+     would be measuring the fixtures, not the mechanism. */
+  await p.evaluate(()=>{CAL_BUSY=false;CAL_WIDENING='';S.cardEdit=null;RM_SAVING.clear();
+    RMDRAG.on=null;CAL_WINDOW={from:'2026-01-01',to:'2027-12-31'};return calRefresh();});
+  await p.waitForTimeout(600);
+  if(!await prep())throw new Error('no roadmap grid on screen to test with');
+  if(!await p.evaluate(()=>!calHeld()))throw new Error('calHeld() is true with nothing held');
+  await p.evaluate(()=>calRefresh());
+  await p.waitForTimeout(600);          // long enough for Erwin's to land too
+  const quiet=await look();
+  if(!quiet||!quiet.kept)
     throw new Error('a refresh that changed nothing rebuilt the page anyway');
-  if(!r.after||r.after.kept)
-    throw new Error('a refresh that DID change something never redrew');
-  if(r.after.left<250)
-    throw new Error('the redraw threw the scroll back to '+r.after.left+'px');
+
+  // now the calendar really does answer differently
+  if(!await prep())throw new Error('lost the grid');
+  await p.evaluate(()=>{const was=window.STUB_CAL;
+    window.STUB_CAL=body=>{const r=was(body);
+      (r.data.events||[]).forEach(e=>{if(e.graphId==='g'||e.id==='cal:g')
+        e.subject=e.title=(e.title||'')+' (moved)';});
+      return r;};});
+  await p.evaluate(()=>calRefresh());
+  await p.waitForTimeout(600);
+  const after=await look();
+  if(!after||after.kept)throw new Error('a refresh that DID change something never redrew');
+  if(after.left<250)throw new Error('the redraw threw the scroll back to '+after.left+'px');
+});
+/* 🐛 EVERY FIELD THE PAGE DRAWS. The signature left the TIME out, so the most
+   common Outlook edit there is — a meeting moved from 9am to 10am — was
+   fetched, compared equal and never drawn: the data right and the screen
+   wrong, for as long as the tab stayed open. */
+await step('a time change in Outlook is seen by the refresh',async()=>{
+  const r=await p.evaluate(()=>{
+    const e=EVENTS.find(x=>x.cal==='mosaic');
+    if(!e)return {err:'no shared-calendar event'};
+    const out={}; const was=e.timeOfDay, wasL=e.location;
+    const a=calSig();
+    e.timeOfDay='10am–11am';  out.time=calSig()!==a;
+    e.timeOfDay=was;
+    e.location='Rialto';      out.where=calSig()!==a;
+    e.location=wasL;
+    out.same=calSig()===a;
+    return out;});
+  if(r.err)throw new Error(r.err);
+  if(!r.time)throw new Error('a time change does not move the signature — it would be fetched and never drawn');
+  if(!r.where)throw new Error('a location change does not move the signature');
+  if(!r.same)throw new Error('the signature does not come back to itself — every refresh would redraw');
+});
+/* A poll firing mid-gesture replaces every EVENTS object, so the drag's own
+   references are orphaned: the move reaches Outlook and the bar is drawn back
+   on the old date under a toast saying it saved. */
+await step('a drag under the finger holds a refresh off',async()=>{
+  const r=await p.evaluate(async()=>{
+    CAL_BUSY=false; S.cardEdit=null; RM_SAVING.clear(); RMDRAG.on=null; CAL_WIDENING='';
+    const out={clear:calHeld()};
+    RMDRAG.on=EVENTS.find(x=>x.cal==='mosaic')||{id:'x'};
+    out.dragging=calHeld();
+    const asked=[]; const real=window.loadCalendar;
+    window.loadCalendar=w=>{asked.push(1);return Promise.resolve();};
+    await calRefresh();
+    out.fetched=asked.length;
+    RMDRAG.on=null; window.loadCalendar=real;
+    return out;});
+  if(r.clear)throw new Error('calHeld() was already true — this step is checking nothing');
+  if(!r.dragging)throw new Error('a drag in progress does not hold a refresh off');
+  if(r.fetched)throw new Error('it refetched mid-drag anyway');
+});
+/* "Synced 2:41 PM" is a readout of the last READ. It is printed by render(),
+   and a quiet refresh deliberately does not render — so it froze on exactly
+   the page it was added to reassure. */
+await step('the Synced time keeps up on a calendar where nothing changes',async()=>{
+  const r=await p.evaluate(async()=>{
+    CAL_BUSY=false; CAL_WIDENING=''; S.cardEdit=null; RM_SAVING.clear(); RMDRAG.on=null;
+    S.view='month'; CAL_LAST=Date.parse('2027-01-05T19:07:00'); render();
+    const el=()=>document.querySelector('.calttl .synced');
+    if(!el())return {err:'no Synced label on the Calendar heading'};
+    const before=el().textContent;
+    // a read that succeeds and changes nothing: the label must still move
+    const real=window.loadCalendar;
+    window.loadCalendar=()=>{CAL_LAST=Date.parse('2027-01-05T19:54:00');return Promise.resolve();};
+    await calRefresh();
+    const after=el()?el().textContent:'(the label is gone)';
+    window.loadCalendar=real; S.view='roadmap'; render();
+    return {before,after};});
+  if(r.err)throw new Error(r.err);
+  if(r.before===r.after)
+    throw new Error('a successful quiet refresh left the label on "'+r.after+'"');
+  if(!/54/.test(r.after))throw new Error('the label reads "'+r.after+'", not the newer read');
+});
+/* A LONG BAR KEEPS ITS NAME WHILE ANY OF IT IS ON SCREEN (Hannita, 2 Dec).
+   An entry running a whole quarter had its name at its start date and nothing
+   after it, so most of what you scroll past is an unlabelled coloured band. */
+await step('a long bar keeps its name as you scroll along it',async()=>{
+  const r=await p.evaluate(async()=>{
+    S.view='roadmap'; S.range=qRange(2027,1); S.rmZoom=1; S.rmRow='';
+    CAL_WINDOW={from:'2026-01-01',to:'2027-12-31'};
+    EVENTS.push({id:'cal:long',graphId:'long',cal:'mosaic',type:'cal',campus:'LA',
+      title:'Jesus 2027',date:'2027-01-03',dateEnd:'2027-03-28',allDay:true});
+    render(); CAL_WIDENING='';
+    const w=document.querySelector('.rm-wrap');
+    const bar=[...document.querySelectorAll('.rm-ev')]
+      .find(b=>/Jesus 2027/.test(b.getAttribute('aria-label')||''));
+    if(!w||!bar)return {err:'the long bar is not drawn'};
+    const lab=bar.querySelector('span');
+    if(!lab)return {err:'the long bar carries no name at all'};
+    const frz=parseFloat(getComputedStyle(w).getPropertyValue('--frz'))||190;
+    const read=()=>{const wb=w.getBoundingClientRect(), lb=lab.getBoundingClientRect(),
+                          bb=bar.getBoundingClientRect();
+      return {labLeft:Math.round(lb.left-wb.left), labW:Math.round(lb.width),
+              barRight:Math.round(bb.right-wb.left), wrapW:Math.round(wb.width),
+              text:(lab.textContent||'').trim()};};
+    const start=read();
+    // scroll a long way along the bar, well past where its name began
+    w.scrollLeft=900; await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    const mid=read();
+    const out={frz,start,mid,sticky:getComputedStyle(lab).position};
+    EVENTS=EVENTS.filter(e=>e.id!=='cal:long'); render();
+    return out;});
+  if(r.err)throw new Error(r.err);
+  if(r.sticky!=='sticky')throw new Error('the label is '+r.sticky+', so it cannot follow the scroll');
+  if(!/Jesus 2027/.test(r.mid.text))throw new Error('the name is gone once scrolled: "'+r.mid.text+'"');
+  // still on screen, and clear of the frozen category column
+  if(r.mid.labLeft<r.frz)
+    throw new Error('the name slid under the frozen column — '+r.mid.labLeft+'px, column is '+r.frz+'px');
+  if(r.mid.labLeft+r.mid.labW>r.mid.wrapW)
+    throw new Error('the name is off the right-hand edge at '+r.mid.labLeft+'px');
+  // and it actually MOVED: a label that never left its start was never tested
+  if(Math.abs(r.mid.labLeft-r.start.labLeft)<2&&r.start.labLeft>=r.frz+40)
+    throw new Error('the label did not travel with the scroll — this step is checking nothing');
 });
 /* LONGEST AT THE TOP (Hannita, 2 Dec: "sort the items from biggest to
    smallest from top to bottom... Jesus 2027 should be at top bc it is the

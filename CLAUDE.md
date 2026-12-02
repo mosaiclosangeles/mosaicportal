@@ -752,6 +752,67 @@ in flight, a note half typed), it will not move the page (`calRender()` keeps
 `.rm-wrap`'s scroll, which a rebuilt grid otherwise resets to 1 January), and
 it will not redraw at all when nothing changed (`calSig()`).
 
+🐛 **`calSig()` must carry every field the page draws, and must be SORTED.**
+It began as id, date, dateEnd, title, pending, detail and desc — so the most
+common Outlook edit there is, a meeting moved from 9am to 10am, was fetched,
+compared equal and never drawn: the data right and the screen wrong, for as
+long as the tab stayed open. A page that is confidently out of date is worse
+than one that is visibly stale, which is the whole reason the refresh exists.
+It was also unsorted, and EVENTS is rebuilt and re-sorted by every read, so
+two entries on one date could come back in either order and the signature
+differed from itself — every refresh redrawing, which is what it exists to
+stop. It describes the SET.
+
+🐛 **A drag under the finger holds a refresh off, and a move resolves its
+parts again when the writes answer.** `calHeld()` knew about a drag whose
+WRITE was in flight (`RM_SAVING`) and not about one still being dragged
+(`RMDRAG.on`) — and on a page whose main interaction is dragging bars, a poll
+firing mid-gesture replaces every EVENTS object, orphans the drag's own
+references, and the move reaches Outlook while the bar is drawn back on the
+old date under a toast saying it saved. The guard is the fix; `live(x)` in
+`rmDragEnd`, which looks the part up by id when Outlook answers, is the belt
+to it.
+
+🐛 **Erwin's follow-up read has to ask whether anything changed too.** It
+redrew unconditionally, so for everybody in `portal_calendar_access` — the
+group this view was built for — every refresh rebuilt the grid whether
+anything had changed or not. It fires even for an abandoned read, because the
+token check RESOLVES the promise rather than rejecting it.
+
+🐛 **"Synced 2:41 PM" is a readout of the last READ, so it updates in place.**
+It is printed by `render()`, and a refresh that changed nothing deliberately
+does not render — so on a quiet Calendar left open it kept the time of the
+last CHANGE. Forty-seven minutes of successful polling and the page said it
+had last synced forty-seven minutes ago: the label saying the opposite of what
+it exists to say. `calStamp()` writes the one text node.
+
+**A long bar keeps its name while any of it is on screen** (Hannita, 2 Dec:
+"as I'm scrolling to the left... I want it to be visible as long as that block
+is still visible"). Jesus 2027 runs a whole quarter, so its name sat at
+3 January and was gone by the second week, leaving hundreds of pixels of green
+saying nothing. `.rm-ev>span` is `position:sticky`, offset by the frozen
+column's own `--frz` so it parks beside the black category cell rather than
+under it. It works only because nothing between the bar and `.rm-wrap` clips:
+an `overflow:hidden` anywhere in that chain becomes the scroll container and
+the name stops sticking, silently. `inline-block`, not `block` — a block-level
+sticky box is as wide as its bar and has nothing to slide within.
+
+**The Calendar's two preferences are the person's own, in Profile** (Hannita,
+2 Dec: "in my personal settings, I don't see the option to select a specific
+default calendar for myself"). `calendar_view` and `calendar_campus` existed
+as columns and as an admin control and nowhere a person could reach — which
+the note below already flagged. They sit in Profile beside Home campus and
+"Opens on", and neither can grant anything: the view is offered from
+`allowedSections()` and checked again by `calendarView()` at boot, and the
+campus is a filter over what they may already read.
+
+🐛 **Settings had two controls that changed nothing, one offering a view that
+no longer exists.** "Numbers widget shows" and "Default calendar view" were
+prototype selects wired to no state, and the second still offered WEEK, taken
+out on 30 Nov — so the one place somebody went looking for this preference
+showed them a stale answer and then ignored it. A dead control beside live
+ones is worse than no control; Settings points at Profile now.
+
 🐛 **A refresh must refetch the period ON SCREEN.** The refetch-on-return at
 boot called `loadCalendar()` with no window, which reads the DEFAULT window
 and sets `CAL_WINDOW` to it — so somebody who had widened to 2026 and switched
