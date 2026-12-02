@@ -7019,7 +7019,7 @@ function neId(){return 'n'+Date.now().toString(36)+Math.random().toString(36).sl
 
 async function openNewEventDrawer(){
   let facCampuses=[];
-  try{const {data}=await sb.from('campuses').select('id,name').order('name');facCampuses=data||[];}catch(_){}
+  try{const {data}=await sb.from('campuses').select('id,name').eq('active',true).order('name');facCampuses=data||[];}catch(_){}
   const todayStr=TODAY.toISOString().slice(0,10);
   const hcId=homeCampusId();
   const fcOpts=facCampuses.map(c=>'<option value="'+esc(c.id)+'"'+(c.id===hcId?' selected':'')+'>'+esc(c.name)+'</option>').join('');
@@ -7044,7 +7044,7 @@ async function openNewEventDrawer(){
           '<input id="neDateEnd" class="pa-in" type="date"></div>'+
       '</div>'+
       '<div class="ne-field"><label class="ne-label">Campus</label>'+
-        '<input id="neCampus" class="pa-in" type="text" placeholder="e.g. LA, Pasadena, Global" autocomplete="off"></div>'+
+        '<input id="neCampus" class="pa-in" type="text" placeholder="e.g. LA, Pasadena, Global" autocomplete="off" value="'+esc(homeCampusName())+'"></div>'+
       '<div class="ne-field"><label class="ne-label">Description</label>'+
         '<textarea id="neDesc" class="pa-in" rows="2" style="resize:vertical"></textarea></div>'+
     '</div>'+
