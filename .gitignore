@@ -6,3 +6,5 @@ tests/*.png
 /portal-facilities.png
 # Python bytecode from scripts/
 __pycache__/
+# Playwright test artifacts
+test-results/
