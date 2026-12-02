@@ -703,6 +703,35 @@ default already worked. `tests/roadmap.mjs` asserts the render path asks, not
 just that the function answers: everything else called `calendarView()`
 directly, so that one line could have been deleted with the suite still green.
 
+🐛 **A trip must carry its parts' pending state.** `isPendingE()` reads
+`(e.parts||[e]).some(x=>x.pending)` and a trip card sets `parts:null`, so a
+trip of proposed dates read as APPROVED: switching the filter to Still pending
+drew no bar, counted 0, and took the trip's nights down with it, because
+`rmCards()` had already folded them in. Every entry on the 2027 calendar is
+proposed, so that is the whole ERM Travel row disappearing under a subtitle
+saying there is nothing there — the failure this file warns about three times.
+
+🐛 **A trip may not gather staff noise.** Everything on Erwin's calendar lands
+in ERM Travel, so a birthday or somebody's day off falling inside a trip's
+dates was absorbed and listed on the card as itinerary — "South Carolina ·
+Canopy Hotel · Duffy's b'day · Sarah PTO". The grouping asks `rmIsStaff()` now.
+And 🐛 `RM_STAFF` matched `b'day` and `b-day` but not `b’day` with a CURLY
+apostrophe, which is what Outlook's autocorrect writes — `RM_PERSONAL`, two
+lines below it, had the right answer all along.
+
+**The Admin → Users note may not promise a Settings control that is not
+there.** It said the person "can change either in their own Settings";
+`calendar_view` and `calendar_campus` are written only by this card, so
+somebody going to look would not have found them. Add the pickers to Profile
+or keep the note honest — it says now that an admin sets them.
+
+**`calendar_campus` has THREE answers, not two,** which is why it is `text` and
+not `uuid`: nothing stored means "nobody has chosen", which has meant their own
+campus since 8 Sep; `'all'` is an explicit All campuses; anything else is a
+campus id. As a uuid column the first two could not be told apart — All
+campuses stored null, the login fallback read null as "no choice" and put their
+own campus straight back, so the option could never take effect.
+
 🐛 **Three views do not fit on a phone's one row, and shrinking the segment
 hid a button.** The Calendar's controls are one row at 640px and under —
 range, Filter, Month | List — and adding Roadmap for every admin pushed List

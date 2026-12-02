@@ -1498,6 +1498,68 @@ await step('a trip card opens and lists its nights',async()=>{
     S.range=qRange(2027,1);render();});
 });
 
+/* 🐛 A TRIP CARRIES ITS PARTS' PENDING STATE, OR THE FILTER DELETES IT.
+   isPendingE() reads (e.parts||[e]).some(x=>x.pending) and a trip sets
+   parts:null, so a trip of proposed dates read as approved: Still pending
+   drew no bar and counted 0, and took its nights down with it because
+   rmCards() had already folded them in. Every entry on the 2027 calendar is
+   proposed, so that is the whole ERM Travel row gone, under a subtitle saying
+   there is nothing there. Found by the pre-merge review of PR #19. */
+await step('a trip of proposed dates is still there under "Still pending"',async()=>{
+  const r=await p.evaluate(()=>{
+    CAL_RIGHTS.can_edit=true;
+    S.range={from:'2027-03-01',to:'2027-03-31'};
+    const mk=(id,title,d,e,pend)=>({id,graphId:id.split(':')[1],cal:'erwin',type:'erwin',
+      title,date:d,dateEnd:e||d,allDay:true,pending:!!pend});
+    EVENTS.push(mk('erwin:sc4','Carolina Trip?','2027-03-20','2027-03-23',true));
+    EVENTS.push(mk('erwin:hot4','Canopy Hotel?','2027-03-21',null,true));
+    EVENTS.push(mk('erwin:din4','Dinner with the team?','2027-03-22',null,true));
+    const out={};
+    const trip=rmCards().find(c=>c.rmTrip&&/Carolina Trip/.test(c.title||''));
+    out.made=!!trip; out.pending=trip?!!isPendingE(trip):null;
+    S.state='pending'; render();
+    out.barsPending=[...document.querySelectorAll('.rm-ev')]
+      .filter(b=>/Carolina Trip/.test(b.getAttribute('aria-label')||'')).length;
+    out.sub=(document.querySelector('.rm-sub')||{}).textContent||'';
+    S.state='done'; render();
+    out.barsApproved=[...document.querySelectorAll('.rm-ev')]
+      .filter(b=>/Carolina Trip/.test(b.getAttribute('aria-label')||'')).length;
+    S.state='all'; EVENTS=EVENTS.filter(e=>!/^erwin:(sc4|hot4|din4)$/.test(e.id));
+    S.range=qRange(2027,1); render();
+    return out;});
+  if(!r.made)throw new Error('no trip was gathered');
+  if(!r.pending)throw new Error('a trip of three proposed dates reads as approved');
+  if(r.barsPending!==1)throw new Error('Still pending drew '+r.barsPending+' bars for a proposed trip');
+  if(r.barsApproved!==0)throw new Error('Approved drew a trip that is entirely proposed');
+});
+
+/* AND A TRIP IS NOT AN EXCUSE TO SHOW STAFF NOISE. Everything on Erwin's
+   calendar lands in ERM Travel, so a birthday or somebody's day off falling
+   inside a trip's dates was gathered into it and listed on the card as
+   itinerary. Also 🐛 the curly apostrophe: RM_STAFF took "b'day" and "b-day"
+   and not "b’day", which is what Outlook's autocorrect writes. */
+await step("a birthday inside a trip's dates is not part of the trip",async()=>{
+  const r=await p.evaluate(()=>{
+    S.range={from:'2027-03-01',to:'2027-03-31'};
+    const mk=(id,title,d,e)=>({id,graphId:id.split(':')[1],cal:'erwin',type:'erwin',
+      title,date:d,dateEnd:e||d,allDay:true});
+    EVENTS.push(mk('erwin:sc5','Georgia Trip','2027-03-20','2027-03-23'));
+    EVENTS.push(mk('erwin:hot5','Marriott Atlanta','2027-03-21'));
+    EVENTS.push(mk('erwin:bd5','David Arcos\u2019 b\u2019day','2027-03-21'));
+    EVENTS.push(mk('erwin:pto5','Sarah PTO','2027-03-22'));
+    const trip=rmCards().find(c=>c.rmTrip&&/Georgia Trip/.test(c.title||''));
+    const out={made:!!trip,nights:trip?trip.trip.map(x=>x.title):[],
+      curlyIsStaff:rmIsStaff(EVENTS.find(e=>e.id==='erwin:bd5')),
+      curlyRow:rmRow(EVENTS.find(e=>e.id==='erwin:bd5'))};
+    EVENTS=EVENTS.filter(e=>!/^erwin:(sc5|hot5|bd5|pto5)$/.test(e.id));
+    S.range=qRange(2027,1); render();
+    return out;});
+  if(!r.made)throw new Error('no trip was gathered');
+  if(!r.curlyIsStaff)throw new Error("a b\u2019day with a curly apostrophe is not read as staff noise, and sat in "+r.curlyRow);
+  const bad=r.nights.filter(t=>/b\u2019day|PTO/.test(t));
+  if(bad.length)throw new Error('the trip card lists somebody\'s birthday or day off as itinerary: '+bad.join(' | '));
+});
+
 /* 🐛 AND A REAL DRAG, because rmCanDrag(card) was the wrong thing to ask.
    The trip bar's data-ev is the ANCHOR's id, which rmCards() has just folded
    away — so the lookup fell through to the raw EVENTS row and the rmTrip

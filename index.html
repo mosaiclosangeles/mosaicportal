@@ -3841,7 +3841,7 @@ const RM_HUE=Object.fromEntries(RM_ROWS.map(r=>[r[0],r[2]]));
    birthdays, if we can remove that... from ERM travel"). A named row is
    exempt from the lane test, so the TITLE is the only thing that can catch
    this, and it was one character short of doing so. */
-const RM_STAFF=/\b(pto|ooo|out of office|office closed|offices closed|holiday|b['-]?day|birthday|anniversary|huddle|staff meeting|payroll|strike day|1:1)\b/i;
+const RM_STAFF=/\b(pto|ooo|out of office|office closed|offices closed|holiday|b['\u2019-]?day|birthday|anniversary|huddle|staff meeting|payroll|strike day|1:1)\b/i;
 /* OTHERS IS WHAT THE CITY IS DOING (Hannita, 1 Dec: "in the Others row we want
    to include things that are happening in the calendar like NYC marathons or
    LA marathons and events"). Not Mosaic's work — the weekend the roads shut,
@@ -3995,7 +3995,12 @@ function rmTripCards(cards){
      about three times over. Leaving hidden entries out of the grouping
      entirely means hiding the trip hides exactly the trip, and its nights
      draw as themselves. */
-  const here=cards.filter(c=>RM_TRIP_ROWS.has(rmRow(c))&&!rmIsHidden(c));
+  /* AND NOT STAFF NOISE. Everything on Erwin's calendar lands in ERM Travel,
+     so a birthday or somebody's day off falling inside a trip's dates was
+     gathered into it and listed on the card as itinerary — "South Carolina ·
+     Canopy Hotel · Duffy's b'day · Sarah PTO". They are hidden from the chart
+     either way; what this stops is a trip claiming them. */
+  const here=cards.filter(c=>RM_TRIP_ROWS.has(rmRow(c))&&!rmIsHidden(c)&&!rmIsStaff(c));
   // longest first, so the trip wins the entries rather than a night inside it
   const anchors=here.filter(c=>rmDays(c)>=2).sort((a,b)=>rmDays(b)-rmDays(a));
   anchors.forEach(a=>{
@@ -4031,9 +4036,17 @@ function rmTripCards(cards){
     RM_TRIPPED.add(a.id);
     const trip=[a].concat(inside).sort((x,y)=>D(x.date)-D(y.date));
     RM_TRIP_OF.set(a.id,trip);
+    /* 🐛 A TRIP MUST CARRY ITS PARTS' PENDING STATE. isPendingE() reads
+       (e.parts||[e]).some(x=>x.pending), and a trip sets parts:null — so
+       without this a trip was always "approved", and switching the filter to
+       Still pending drew NOTHING and counted 0 while taking its nights down
+       with it, because rmCards() had already folded them in. On a 2027
+       calendar where every entry is proposed that is the whole ERM Travel
+       row vanishing with the subtitle saying there is nothing there. */
     out.push({id:'trip:'+a.id, evId:a.id, rmTrip:true,
       title:rmT(a), date:a.date, dateEnd:a.dateEnd||a.date,
       type:a.type, cal:a.cal, campus:a.campus,
+      pending:trip.some(x=>isPendingE(x)),
       trip, parts:null});
   });
   return out;
@@ -5268,7 +5281,7 @@ async function loadAdmin(){
      these so the table describes what the database actually says, rather than
      a list kept in step by hand. */
   const [r1,r2,r3,r4,r5,r6,r7,r8,r9,r10,r11]=await Promise.all([
-    sb.from('profiles').select('id,display_name,full_name,role,campus_id,avatar_url,app_access,campus_ids,archived_at'),
+    sb.from('profiles').select('id,display_name,full_name,role,campus_id,avatar_url,app_access,campus_ids,archived_at,calendar_view,calendar_campus'),
     sb.from('campuses').select('id,name,parent_campus_id,active,region_id,timezone,language'),
     sb.from('pending_invites').select('id,email,name,role,campus_id,created_at').order('created_at'),
     sb.from('apps').select('key,name').order('name'),
@@ -5386,10 +5399,16 @@ function calExtras(p,secs){
       '</select></label>'+
     '<label class="pu-calrow"><span class="pu-calk">Opens filtered to</span>'+
       '<select class="pa-in" data-calcampus aria-label="Campus the calendar opens filtered to">'+
-        '<option value=""'+(camp?'':' selected')+'>All campuses</option>'+
+        /* THREE STATES, NOT TWO. Empty is "nobody has chosen", which has
+           always meant their own campus (Hannita, 8 Sep) — so labelling it
+           "All campuses" promised something it could not do: the fallback
+           below put their own campus straight back. All campuses is its own
+           stored value. Codex, 1 Dec. */
+        '<option value=""'+(camp?'':' selected')+'>Their own campus (default)</option>'+
+        '<option value="all"'+(camp==='all'?' selected':'')+'>All campuses</option>'+
         (ADMIN.campuses||[]).map(c=>'<option value="'+esc(c.id)+'"'+(camp===c.id?' selected':'')+'>'+esc(c.name)+'</option>').join('')+
       '</select></label>'+
-    '<p class="pu-note" style="margin:8px 0 0">Both are preferences, not access. Opening on the Roadmap only works if Roadmap is Yes above, and the campus filter can\'t show anyone a campus they couldn\'t already see — they can change either in their own Settings.</p>';
+    '<p class="pu-note" style="margin:8px 0 0">Both are preferences, not access. Opening on the Roadmap only works if Roadmap is Yes above, and the campus filter can\'t show anyone a campus they couldn\'t already see — these two are set here, by an admin.</p>';
 }
 const PERM_SECTIONS=SECTIONS.filter(s=>s.id&&s.id!=='settings'&&s.id!==CAL_EXTRA);
 function sectionsFor(p){
@@ -6474,6 +6493,11 @@ async function paUserPage(id){
     if(cSel)prefs.calendar_campus=cSel.value||null;
     const {error:e3}=await sb.from('profiles').update(Object.assign({app_access:app,campus_ids:camIds},prefs)).eq('id',id);
     if(e3){n.textContent="Couldn't save — "+(e3.message||'try again.');return;}
+    /* The row the editor was drawn from is the row it will be drawn from
+       again, so it has to carry what was just written — otherwise reopening
+       the card shows the old answer and saving it a second time puts the old
+       answer back. */
+    Object.assign(p,prefs);
     if(!isAdminUser){
       const rows=[];
       Object.keys(appCampuses).forEach(k=>{if(app[k])(appCampuses[k]||[]).forEach(cid=>rows.push({user_id:id,app_key:k,campus_id:cid}));});
@@ -8904,11 +8928,17 @@ async function enterPortal(){
      you're a part of" (Hannita, 8 Sep). Everything with no campus of its own
      still shows, and All campuses is one click away. */
   /* The campus the Calendar opens filtered to. calendar_campus is what an
-     admin chose for this person and wins; their own campus_id is the fallback
-     it always was. Either way this is a FILTER over what they may already
-     read — it cannot widen anything — and null means All campuses, which is
-     also where an unknown or deleted campus lands. */
-  const startCampus=(prof&&(prof.calendar_campus||prof.campus_id))||null;
+     admin chose for this person and wins; 'all' is an explicit All campuses,
+     and NOTHING stored still means their own campus_id, which is the fallback
+     it always was. Those are three different answers and the first version
+     had only two: an admin choosing All campuses stored null, which is what
+     "nobody has chosen" stores, so the line below handed their own campus
+     back and the choice could never take effect (Codex, 1 Dec). Either way
+     this is a FILTER over what they may already read — it cannot widen
+     anything — and no campus means All campuses, which is also where an
+     unknown or deleted campus lands. */
+  const pick=prof&&prof.calendar_campus;
+  const startCampus=(pick==='all'?null:(pick||(prof&&prof.campus_id)))||null;
   if(startCampus){
     try{
       const {data:c}=await sb.from('campuses').select('name').eq('id',startCampus).single();
