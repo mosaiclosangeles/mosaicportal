@@ -4776,12 +4776,25 @@ function rmRangeGrid(from,to,cards,opts){
   const colOf=(dt,dflt)=>{const v=idx.get(key(dt)); if(v)return v; return dt<first?1:(dt>last?n:dflt);};
   const LANE_H=26, LANE_GAP=4, ROW_PAD=10, ROW_MIN=64;
   const rows=RM_ROWS.filter(([k])=>!(S.rmHideRows&&S.rmHideRows.has(k))).map(([rkey,label,hue])=>{
-    const mine=evs.filter(e=>rmRow(e)===rkey);
+    /* LONGEST AT THE TOP (Hannita, 2 Dec: "sort the items from biggest to
+       smallest from top to bottom... Jesus 2027 should be at top bc it is the
+       biggest range"). The lanes are packed first-fit, so the order they are
+       FED in is the order they stack: unsorted, a one-day entry that happened
+       to come first took the top lane and the thing that runs the whole
+       quarter sat under it. Sorting by span before packing puts the long runs
+       — the campaigns and the rhythms, which are what the row is about — on
+       top, with the days filling in underneath. Ties go to whichever starts
+       first, so the order is stable rather than however the calendar
+       happened to answer. Packing still fills gaps, so a short entry may sit
+       beside a long one in the same lane; what changes is which bar owns the
+       top line. */
+    const mine=evs.filter(e=>rmRow(e)===rkey).map(e=>{
+      const a=colOf(D(e.date),1);
+      return {e,a,b:Math.max(a,colOf(D(e.dateEnd||e.date),n))};
+    }).sort((x,y)=>(y.b-y.a)-(x.b-x.a)||x.a-y.a);
     // Overlapping entries stack rather than cover each other.
     const lanes=[];
-    mine.forEach(e=>{
-      const a=colOf(D(e.date),1);
-      const b=Math.max(a,colOf(D(e.dateEnd||e.date),n));
+    mine.forEach(({e,a,b})=>{
       let li=lanes.findIndex(L=>L.every(x=>x.b<a||x.a>b));
       if(li<0){lanes.push([]);li=lanes.length-1;}
       lanes[li].push({e,a,b});

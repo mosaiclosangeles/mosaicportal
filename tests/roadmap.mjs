@@ -1390,6 +1390,33 @@ await step('Fit puts the whole period on screen, and zoom out can reach it',asyn
   if(!(r.out.z<r.fit.z))throw new Error('zoom out stopped at '+r.out.z+' — it cannot reach a fit');
 });
 
+/* LONGEST AT THE TOP (Hannita, 2 Dec: "sort the items from biggest to
+   smallest from top to bottom... Jesus 2027 should be at top bc it is the
+   biggest range"). The lanes pack first-fit, so the order they are fed in is
+   the order they stack — and unsorted, a one-day entry that happened to come
+   first took the top line while the thing running the whole quarter sat
+   under it. */
+await step('the longest run in a row takes the top lane',async()=>{
+  const r=await p.evaluate(()=>{
+    S.range=qRange(2027,1); S.rmZoom=1;
+    const mk=(id,title,d,e)=>({id:'cal:'+id,graphId:id,cal:'mosaic',type:'cal',campus:'LA',
+      title,date:d,dateEnd:e||d,allDay:true});
+    // fed shortest-first on purpose: the old code stacked them in this order
+    EVENTS.push(mk('ln1','One Day Thing','2027-01-05'));
+    EVENTS.push(mk('ln2','Three Week Thing','2027-01-06','2027-01-27'));
+    EVENTS.push(mk('ln3','Whole Quarter Thing','2027-01-02','2027-03-30'));
+    render();
+    const row=document.querySelector('.rm-rowbody');
+    const lanes=[...document.querySelectorAll('.rm-rowbody')].map(b=>
+      [...b.querySelectorAll('.rm-lane')].map(L=>[...L.querySelectorAll('.rm-ev')]
+        .map(x=>x.getAttribute('aria-label')||'')));
+    const la=lanes.find(ls=>ls.some(L=>L.some(t=>/Whole Quarter/.test(t))))||[];
+    EVENTS=EVENTS.filter(e=>!/^cal:ln[123]$/.test(e.id)); render();
+    return {top:(la[0]||[]).join(' | '), lanes:la.map(L=>L.join(' | '))};});
+  if(!/Whole Quarter Thing/.test(r.top))
+    throw new Error('the top lane is "'+r.top+'" — the longest run is not on it. Lanes: '+JSON.stringify(r.lanes));
+});
+
 /* 🐛 SAFARI SENDS A PINCH AS gesture*, NOT AS ctrl+wheel (Hannita, 2 Dec:
    "it is working great with the button but not with my trackpad"). That is
    the shape of it exactly: the buttons go through the click handler, and the

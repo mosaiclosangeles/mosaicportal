@@ -703,6 +703,15 @@ default already worked. `tests/roadmap.mjs` asserts the render path asks, not
 just that the function answers: everything else called `calendarView()`
 directly, so that one line could have been deleted with the suite still green.
 
+**The longest run in a row takes the top lane** (Hannita, 2 Dec: "sort the
+items from biggest to smallest from top to bottom... Jesus 2027 should be at
+top bc it is the biggest range"). The lanes are packed first-fit, so the order
+they are FED in is the order they stack — unsorted, a one-day entry that came
+first took the top line while the thing running the whole quarter sat beneath
+it. `mine` is sorted by span before packing, ties to whichever starts first so
+the order is stable. Packing still fills gaps, so a short entry may share a
+lane with a long one; what is guaranteed is which bar owns the top line.
+
 🐛 **Safari sends a trackpad pinch as `gesture*`, not as ctrl+wheel.** The
 zoom buttons worked and the fingers did nothing (Hannita, 2 Dec: "it is
 working great with the button but not with my trackpad") — the buttons go
