@@ -1222,6 +1222,42 @@ await step('every frozen cell is one width, and the days start where it ends',as
     throw new Error('the first day starts at '+r.first.l+', inside the frozen column ending at '+edges[0]);
 });
 
+/* 🐛 THE BLEED, AND WHY FOUR ROUNDS OF MEASURING MISSED IT. Every width was
+   already correct — the frozen column really was 190px and the days really
+   did start at its edge. What was wrong was the PAINT ORDER: .rm-corner was
+   declared three times with three z-indexes, the last (3) won, and .rm-days
+   sat at 4, so scrolling right slid the day headers over the top of the
+   frozen corner. Geometry cannot see that. So this asks the browser the
+   question a person asks with their eyes: after scrolling, WHAT IS ON TOP
+   at this point? (Hannita, 1 Dec: "When I scroll to the left, it's bleeding
+   into the left. And it cannot do that at the top.") */
+await step('scrolled right, nothing paints over the frozen column',async()=>{
+  const r=await p.evaluate(async()=>{
+    // zoom in so the quarter is wider than the window and there is something
+    // to scroll — which is the state she is in when it bleeds
+    S.rmRow=''; S.rmZoom=2.5; render();
+    const w=document.querySelector('.rm-wrap');
+    if(!w)return {err:'no roadmap scroller'};
+    w.scrollLeft=600;
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    const hit=el=>{const b=el.getBoundingClientRect();
+      const t=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);
+      return t?(t.closest('.rm-frz')?'frozen':(t.className||t.tagName)+''):'nothing';};
+    const corner=[...document.querySelectorAll('.rm-corner')].find(c=>c.textContent.trim());
+    const top=document.querySelector('.rm-corner-top');
+    const name=document.querySelector('.rm-rowname');
+    return {scrolled:w.scrollLeft,
+      corner:corner?hit(corner):'missing',
+      top:top?hit(top):'missing',
+      name:name?hit(name):'missing'};});
+  if(r.err)throw new Error(r.err);
+  if(!r.scrolled)throw new Error('the roadmap did not scroll, so this proves nothing');
+  ['corner','top','name'].forEach(k=>{
+    if(r[k]!=='frozen')
+      throw new Error('scrolled right, the '+k+' has "'+r[k]+'" painted over it');});
+  await p.evaluate(()=>{S.rmZoom=1;render();});
+});
+
 console.log('--- "and also be able to select default view" ---');
 await step('the chosen section is where the portal opens, and rubbish falls back to Home',async()=>{
   const r=await p.evaluate(()=>{

@@ -1326,8 +1326,21 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
    month is read by moving around it rather than by the page growing past the
    bottom of the screen. */
 .rm-wrap{max-height:calc(100vh - 250px);overflow:auto;overscroll-behavior:contain}
-.rm-days,.rm-corner{position:sticky;top:0;z-index:4}
-.rm-corner{z-index:6}
+/* 🐛 THE DAY HEADERS WERE PAINTING OVER THE FROZEN CORNER. These two lines
+   were written for the ORIGINAL layout, where .rm-days and .rm-corner each
+   stuck to the top on their own. The flex-row restructure moved that job to
+   `.rm-row.rm-head`, which sticks the whole header row — but nobody deleted
+   these, so .rm-corner ended up DECLARED THREE TIMES with three different
+   z-indexes, and the last one (3, below) won. .rm-days kept z-index:4.
+   4 beats 3, so scrolling right slid the day columns straight over the top
+   of the frozen "Q1 2027" corner — the bleed Hannita reported four times,
+   in two browsers, which no amount of measuring widths would ever have
+   found because every width was already correct. (Hannita, 1 Dec: "When I
+   scroll to the left, it's bleeding into the left. And it cannot do that at
+   the top.")
+   Both are gone. .rm-days is a plain grid inside a sticky row, and the
+   corner's one surviving rule carries a z-index above it. A rule declared
+   three times is the bug; deleting two of them is the fix. */
 .rm-mtabs{display:flex;gap:6px;overflow-x:auto;margin:0 0 14px;padding-bottom:2px}
 .rm-mtab{flex:0 0 auto;padding:8px 16px;border:1px solid var(--hairline);background:var(--surface);
   border-radius:var(--r-btn);font-size:13px;font-weight:600;color:var(--text);cursor:pointer}
@@ -1370,7 +1383,9 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
 .rm-frz{position:sticky;left:0;z-index:5;flex:0 0 190px;width:190px;
   box-sizing:border-box;background:var(--surface)}
 @media (max-width:860px){.rm-frz{flex-basis:120px;width:120px}}
-.rm-corner{position:sticky;left:0;z-index:3;background:#202020;color:#fff;font-weight:700;
+/* Above .rm-frz (5) and above anything in the date panes beside it: the
+   corner is the one cell that has to cover BOTH directions of scroll. */
+.rm-corner{position:sticky;left:0;top:0;z-index:7;background:#202020;color:#fff;font-weight:700;
   font-size:12px;letter-spacing:.04em;text-transform:uppercase;padding:13px 14px;display:flex;align-items:center;cursor:pointer}
 /* It only does something while a category is focused, so it only looks like a
    button then — an underline rather than a second box. */
@@ -1534,6 +1549,8 @@ body.rm-full main,body.rm-full #main{padding:10px 14px}
   background:#202020;color:#fff;padding:7px 11px;border-radius:8px;
   font-size:12.5px;font-weight:600;line-height:1.35;
   box-shadow:0 6px 20px rgba(0,0,0,.28);white-space:pre-line}
+#rmTip .t{font-size:12.5px;font-weight:600}
+#rmTip .h{font-size:11px;font-weight:400;color:#9a9a9a;margin-top:2px}
 .rm-kitem{display:inline-flex;align-items:center;gap:6px;cursor:pointer;
   padding:3px 6px;border-radius:5px}
 .rm-kitem:hover{background:var(--fill)}
@@ -3932,7 +3949,26 @@ function rmTipShow(el,x,y){
   const t=el.getAttribute('aria-label')||el.getAttribute('title')||'';
   if(!t)return;
   if(!_rmTipEl){_rmTipEl=document.createElement('div');_rmTipEl.id='rmTip';document.body.appendChild(_rmTipEl);}
-  _rmTipEl.textContent=t;
+  /* THE NAME IS THE ANSWER; THE DRAG HINT IS A FOOTNOTE (Hannita, 1 Dec:
+     "I don't want that to stand out the same as the other one. It should be
+     like a smaller text and more gray"). They were one string in one weight,
+     so "Drag to move · drag an end to change its length" read as loudly as
+     the title somebody hovered to find out. Split on the first newline: the
+     title keeps its weight, the rest goes small and grey.
+     BOTH HALVES ARE SET WITH textContent, never innerHTML — a title is
+     somebody's typing, and this tip is drawn for every bar on the roadmap. */
+  _rmTipEl.textContent='';
+  const nl=t.indexOf('\n');
+  const head=document.createElement('div');
+  head.className='t';
+  head.textContent=nl<0?t:t.slice(0,nl);
+  _rmTipEl.appendChild(head);
+  if(nl>=0){
+    const hint=document.createElement('div');
+    hint.className='h';
+    hint.textContent=t.slice(nl+1);
+    _rmTipEl.appendChild(hint);
+  }
   const r=_rmTipEl.getBoundingClientRect();
   // flip above / to the left near an edge, so it is never half off screen
   let left=x+14, top=y+18;
