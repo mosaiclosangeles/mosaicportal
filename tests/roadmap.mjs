@@ -1410,10 +1410,11 @@ await step('ERM travel gathers a trip into one bar, with its nights on the card'
       .map(b=>(b.getAttribute('aria-label')||b.textContent||'').trim());
     return {
       made:!!trip,
-      row:trip?rmRow(trip):null,
+      row:trip?rmRow(trip):null,  // asserted below
       span:trip?trip.date+'..'+trip.dateEnd:null,
       nights:trip?trip.trip.map(x=>x.title):[],
       canDrag:trip?rmCanDrag(trip):null,
+      marked:!!document.querySelector('.rm-ev[data-trip]'),
       // the hotel and the dinner are off the chart as bars of their own
       hotelBar:bars.some(t=>/Canopy Hotel/.test(t)),
       dinnerBar:bars.some(t=>/Dinner with the team/.test(t)),
@@ -1422,14 +1423,134 @@ await step('ERM travel gathers a trip into one bar, with its nights on the card'
       azCard:cards.some(c=>/Jeff Jobe/.test(c.title||'')&&!c.rmTrip),
       };});
   if(!r.made)throw new Error('no trip was gathered for South Carolina');
+  if(r.row!=='erm')throw new Error('the trip landed in '+r.row+', not ERM Travel');
   if(r.span!=='2027-03-12..2027-03-15')throw new Error('the trip bar does not run the whole trip: '+r.span);
   if(r.nights.length!==3)throw new Error('the card carries '+r.nights.length+' entries, expected 3: '+r.nights.join(' | '));
   if(!r.nights.some(t=>/Canopy Hotel/.test(t))||!r.nights.some(t=>/Dinner/.test(t)))
     throw new Error('a night is missing from the card: '+r.nights.join(' | '));
   if(r.hotelBar||r.dinnerBar)throw new Error('the nights still draw their own bars');
   if(r.canDrag)throw new Error('the trip is draggable — a drag would move one event and strand the rest');
+  if(!r.marked)throw new Error('the trip bar is not marked, so the drag cannot tell it from its anchor');
   if(!r.azBar||!r.azCard)throw new Error('an event OUTSIDE the trip was swallowed by it');
   await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>!/^erwin:(sc|hot|din|az)$/.test(e.id));
+    S.range=qRange(2027,1);render();});
+});
+
+/* 🐛 THE TEST THAT WAS MISSING, and the reason the feature shipped dead.
+   The first version read the trip off the DATA and never rendered the card,
+   so it was green while tripBox() threw on its very first row — fmtRange
+   takes date STRINGS and was handed Date objects, so pageEvent() blew up
+   before the dialog was written. Clicking a trip bar did nothing at all,
+   and the nights were off the chart with nowhere left to read them.
+   So: click the real bar and assert the rows are on the real card. */
+await step('a trip card opens and lists its nights',async()=>{
+  await p.evaluate(()=>{
+    S.range={from:'2027-03-01',to:'2027-03-31'};
+    const mk=(id,title,d,e)=>({id,graphId:id.split(':')[1],cal:'erwin',type:'erwin',
+      title,date:d,dateEnd:e||d,allDay:true});
+    EVENTS.push(mk('erwin:sc2','South Carolina','2027-03-12','2027-03-15'));
+    EVENTS.push(mk('erwin:hot2','Canopy Hotel','2027-03-13'));
+    EVENTS.push(mk('erwin:din2','Dinner with the team','2027-03-14'));
+    render();});
+  const errs=[]; const onErr=e=>errs.push(e.message); p.on('pageerror',onErr);
+  const bar=await p.evaluateHandle(()=>[...document.querySelectorAll('.rm-ev[data-trip]')]
+    .find(b=>/South Carolina/.test(b.getAttribute('aria-label')||'')));
+  const el=bar.asElement();
+  if(!el){p.off('pageerror',onErr);throw new Error('no trip bar was drawn');}
+  await el.click();
+  await p.waitForTimeout(250);
+  const r=await p.evaluate(()=>({
+    open:!!document.querySelector('#cardWrap.open')||S.cardOpen===true,
+    rows:[...document.querySelectorAll('.tripitem')].map(b=>b.textContent.trim()),
+    body:(document.getElementById('cardBody')||{}).innerHTML?.length||0}));
+  p.off('pageerror',onErr);
+  if(errs.length)throw new Error('opening the trip card threw: '+errs[0]);
+  if(!r.body)throw new Error('the card body is empty — pageEvent produced nothing');
+  if(r.rows.length!==3)throw new Error(r.rows.length+' nights on the card, expected 3: '+r.rows.join(' | '));
+  if(!r.rows.some(t=>/Canopy Hotel/.test(t)))throw new Error('the hotel is not on the card: '+r.rows.join(' | '));
+  if(!r.rows.some(t=>/Mar/.test(t)))throw new Error('no dates on the rows: '+r.rows.join(' | '));
+  await p.evaluate(()=>{S.cardOpen=false;
+    const w=document.getElementById('cardWrap'); if(w)w.classList.remove('open');
+    EVENTS=EVENTS.filter(e=>!/^erwin:(sc2|hot2|din2)$/.test(e.id));
+    S.range=qRange(2027,1);render();});
+});
+
+/* 🐛 AND A REAL DRAG, because rmCanDrag(card) was the wrong thing to ask.
+   The trip bar's data-ev is the ANCHOR's id, which rmCards() has just folded
+   away — so the lookup fell through to the raw EVENTS row and the rmTrip
+   guard was never consulted. A 90px drag wrote a new date to Outlook and
+   left the nights behind. */
+await step('dragging a trip bar writes nothing to Outlook',async()=>{
+  await p.evaluate(()=>{
+    CAL_RIGHTS.can_edit=true;
+    S.range={from:'2027-03-01',to:'2027-03-31'};
+    const mk=(id,title,d,e)=>({id,graphId:id.split(':')[1],cal:'erwin',type:'erwin',
+      title,date:d,dateEnd:e||d,allDay:true});
+    EVENTS.push(mk('erwin:sc3','South Carolina','2027-03-12','2027-03-18'));
+    EVENTS.push(mk('erwin:hot3','Canopy Hotel','2027-03-13'));
+    render();});
+  const h=await p.evaluateHandle(()=>[...document.querySelectorAll('.rm-ev[data-trip]')]
+    .find(b=>/South Carolina/.test(b.getAttribute('aria-label')||'')));
+  const el=h.asElement();
+  if(!el)throw new Error('no trip bar to drag');
+  const bx=await el.boundingBox();
+  // the guard itself, checked while the drag would still be live: after
+  // mouse-up RMDRAG.on is cleared either way, so asserting it then proves
+  // nothing about whether a drag ever began
+  const began=await p.evaluate(()=>{
+    const b=document.querySelector('.rm-ev[data-trip]');
+    RMDRAG.on=null;
+    let started=false;
+    try{ rmDragStart({clientX:0,clientY:0,preventDefault(){},pointerId:9,button:0},b); }
+    catch(err){ started=true; }   // reached setPointerCapture: it got past the guard
+    started=started||!!RMDRAG.on;
+    RMDRAG.on=null; return started;});
+  if(began)throw new Error('a drag began on a trip bar — it would move the anchor and strand the nights');
+  calls.length=0;
+  await p.mouse.move(bx.x+bx.width/2,bx.y+bx.height/2);
+  await p.mouse.down();
+  await p.mouse.move(bx.x+bx.width/2+90,bx.y+bx.height/2,{steps:8});
+  await p.waitForTimeout(80);
+  await p.mouse.up();
+  await p.waitForTimeout(400);
+  const moves=calls.filter(c=>JSON.stringify(c).includes('"move"'));
+  if(moves.length)throw new Error('the drag wrote to Outlook: '+JSON.stringify(moves[0]));
+  const stillThere=await p.evaluate(()=>{
+    const e=EVENTS.find(x=>x.id==='erwin:sc3');
+    return e?e.date+'..'+e.dateEnd:'gone';});
+  if(stillThere!=='2027-03-12..2027-03-18')
+    throw new Error('the anchor moved anyway: '+stillThere);
+  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>!/^erwin:(sc3|hot3)$/.test(e.id));
+    S.range=qRange(2027,1);render();});
+});
+
+/* 🐛 Hiding ONE name took three entries off the roadmap, with no count and
+   no trace, because the hidden list was applied after the grouping. */
+await step('hiding a trip hides the trip, not its nights',async()=>{
+  const r=await p.evaluate(()=>{
+    S.range={from:'2027-03-01',to:'2027-03-31'};
+    const mk=(id,title,d,e)=>({id,graphId:id.split(':')[1],cal:'erwin',type:'erwin',
+      title,date:d,dateEnd:e||d,allDay:true});
+    EVENTS.push(mk('erwin:sc4','South Carolina','2027-03-12','2027-03-15'));
+    EVENTS.push(mk('erwin:hot4','Canopy Hotel','2027-03-13'));
+    EVENTS.push(mk('erwin:din4','Dinner with the team','2027-03-14'));
+    render();
+    const before=[...document.querySelectorAll('.rm-ev,.rm-lab')]
+      .map(b=>(b.getAttribute('aria-label')||b.textContent||'')).join('|');
+    RM_HIDDEN.add(normTitle('South Carolina'));
+    render();
+    const after=[...document.querySelectorAll('.rm-ev,.rm-lab')]
+      .map(b=>(b.getAttribute('aria-label')||b.textContent||'')).join('|');
+    RM_HIDDEN.delete(normTitle('South Carolina'));
+    return {tripBefore:/South Carolina/.test(before),
+      tripAfter:/South Carolina/.test(after),
+      hotelAfter:/Canopy Hotel/.test(after),
+      dinnerAfter:/Dinner with the team/.test(after)};});
+  if(!r.tripBefore)throw new Error('the trip was not drawn to begin with');
+  if(r.tripAfter)throw new Error('hiding it did not hide it');
+  if(!r.hotelAfter||!r.dinnerAfter)
+    throw new Error('hiding the trip took its nights with it — hotel:'+r.hotelAfter+' dinner:'+r.dinnerAfter);
+  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>!/^erwin:(sc4|hot4|din4)$/.test(e.id));
     S.range=qRange(2027,1);render();});
 });
 
@@ -1440,6 +1561,9 @@ await step('a trip never swallows a shared event or another trip',async()=>{
     const mk=(id,cal,title,d,e)=>({id,graphId:id.split(':')[1],cal,type:cal==='erwin'?'erwin':'cal',
       title,date:d,dateEnd:e||d,allDay:true});
     EVENTS.push(mk('erwin:tr2','erwin','Brazil','2027-03-20','2027-03-27'));
+    // one legitimate night, so a trip actually forms and the refusals below
+    // are proved against a real trip rather than against nothing
+    EVENTS.push(mk('erwin:fas','erwin','Hotel Fasano','2027-03-21'));
     // on BOTH calendars, so somebody put it there on purpose
     EVENTS.push(mk('erwin:shared','erwin','Global Leaders Call','2027-03-22'));
     EVENTS.push(mk('cal:shared','mosaic','Global Leaders Call','2027-03-22'));
@@ -1453,13 +1577,18 @@ await step('a trip never swallows a shared event or another trip',async()=>{
       sharedKept:cards.some(c=>/Global Leaders Call/.test(c.title||'')&&!c.rmTrip),
       innerKept:cards.some(c=>/Sao Paulo Sessions/.test(c.title||'')&&!c.rmTrip),
       };});
-  if(r.made&&r.nights.some(t=>/Global Leaders Call/.test(t)))
+  // the swallow checks were guarded on r.made, so with the feature deleted
+  // they were all vacuously true and the test proved nothing
+  if(!r.made)throw new Error('no trip formed, so this test is checking nothing');
+  if(!r.nights.some(t=>/Hotel Fasano/.test(t)))
+    throw new Error('the trip did not even gather its own night: '+r.nights.join(' | '));
+  if(r.nights.some(t=>/Global Leaders Call/.test(t)))
     throw new Error('a shared event was swallowed into the trip');
-  if(r.made&&r.nights.some(t=>/Sao Paulo/.test(t)))
+  if(r.nights.some(t=>/Sao Paulo/.test(t)))
     throw new Error('a multi-day run was swallowed into the trip');
   if(!r.sharedKept)throw new Error('the shared event vanished');
   if(!r.innerKept)throw new Error('the multi-day run vanished');
-  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>!/^(erwin:(tr2|shared|inner)|cal:shared)$/.test(e.id));
+  await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>!/^(erwin:(tr2|fas|shared|inner)|cal:shared)$/.test(e.id));
     S.range=qRange(2027,1);render();});
 });
 

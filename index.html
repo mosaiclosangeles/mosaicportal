@@ -3865,7 +3865,15 @@ const rmDays=c=>Math.round((D(c.dateEnd||c.date)-D(c.date))/86400000)+1;
 function rmTripCards(cards){
   RM_TRIPPED.clear(); RM_TRIP_OF.clear();
   const out=[];
-  const here=cards.filter(c=>RM_TRIP_ROWS.has(rmRow(c)));
+  /* 🐛 A HIDDEN ENTRY TAKES PART IN NOTHING. roadmapBody applies the hidden
+     list AFTER the bars are built, so a trip that had already swallowed its
+     nights took them off the roadmap with it — hiding ONE name removed three
+     entries, with no count and no trace, which is the "a row that quietly
+     disappears reads as this is everything" failure this file is warned
+     about three times over. Leaving hidden entries out of the grouping
+     entirely means hiding the trip hides exactly the trip, and its nights
+     draw as themselves. */
+  const here=cards.filter(c=>RM_TRIP_ROWS.has(rmRow(c))&&!rmIsHidden(c));
   // longest first, so the trip wins the entries rather than a night inside it
   const anchors=here.filter(c=>rmDays(c)>=2).sort((a,b)=>rmDays(b)-rmDays(a));
   anchors.forEach(a=>{
@@ -4307,7 +4315,15 @@ function rmDragStart(ev,btn){
      speaker bar carries its gathering's id so clicking it opens that card.
      Without this the lookup resolved to the gathering and dragging a
      speaker's name moved the Sunday Gathering under it. */
-  if(btn.dataset.spk)return;
+  /* 🐛 AND THE SAME FOR A TRIP, FOR A SHARPER REASON. The trip bar's data-ev
+     is the ANCHOR's id, and rmCards() has just removed the anchor into the
+     trip — so `find(x=>x.id===id)` missed and fell through to the raw EVENTS
+     row, on which rmCanDrag happily returns true. The rmTrip guard in
+     rmCanDrag was never consulted, and a sideways drag wrote a new date to
+     the anchor in Outlook and left the hotel and the dinners on the old
+     ones. A guard that the lookup can walk around is not a guard; the BAR
+     has to say what it is, the way the speaker bar does. */
+  if(btn.dataset.spk||btn.dataset.trip)return;
   const id=btn.dataset.ev;
   const e=rmCards().find(x=>x.id===id)||EVENTS.find(x=>x.id===id);
   if(!rmCanDrag(e))return;
@@ -4600,7 +4616,7 @@ function rmRangeGrid(from,to,cards,opts){
            bar that says nothing at all. */
         const inside=wide||gap<=0;
         const bar='<button class="rm-ev'+(wide?'':' chip')+(inside&&!wide?' squeeze':'')+grab+busy+'" data-ev="'+esc(e.evId||e.id)+'"'+
-          (e.rmSpeaker?' data-spk="1"':'')+tip+
+          (e.rmSpeaker?' data-spk="1"':'')+(e.rmTrip?' data-trip="1"':'')+tip+
           ' style="--c:'+hue+';grid-column:'+a+' / '+(b+1)+'">'+(inside?'<span>'+tag+esc(t)+'</span>':'')+'</button>';
         /* The name beside a chip is a BUTTON, not a span (Hannita, 1 Dec:
            "if I click it on the phone, I want to be able to see the view of
@@ -6946,11 +6962,25 @@ function pendingBox(card){
    as anybody reading can tell. Each part keeps its own dates and opens its own
    card, so nothing about the grouping is one-way. */
 function tripBox(e){
+  /* ON THE ROADMAP ONLY. The grouping is a Roadmap idea, and RM_TRIP_OF is
+     filled where the Roadmap's bars are built — so on Month or List it would
+     be answering from whatever the Roadmap last drew, which is stale the
+     moment anything changes. The Calendar shows each entry as itself. */
+  if(S.view!=='roadmap')return '';
   const parts=e&&tripFor(e.id);
   if(!parts||parts.length<2)return '';
   const row=p=>{
-    const a=D(p.date), b=D(p.dateEnd||p.date);
-    const when=+a===+b?fmt(a):fmtRange(a,b);
+    /* 🐛 fmtRange TAKES THE STRINGS, NOT DATES. It calls D() on what it is
+       given, and D() is `s.split('-')` — so passing Date objects threw
+       `s.split is not a function` on the FIRST row of every trip (the anchor
+       is multi-day by construction, so this branch always ran). pageEvent()
+       threw before the dialog was written, so clicking a trip bar did
+       nothing at all and the nights were off the chart with nowhere to read
+       them — the feature's whole promise, dead on arrival. The tests read
+       the trip off the data and never rendered this box, which is exactly
+       how it shipped. */
+    const s=p.date, en=p.dateEnd||p.date;
+    const when=s===en?fmt(D(s)):fmtRange(s,en);
     return '<li><button class="tripitem" data-ev="'+esc(p.id)+'">'+
       '<span class="w">'+esc(when)+'</span>'+
       '<span class="n">'+esc(rmT(p)||'(no title)')+'</span></button></li>';
