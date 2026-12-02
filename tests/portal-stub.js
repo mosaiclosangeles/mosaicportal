@@ -115,6 +115,10 @@ function builder(table){
            : table==='staff_ministries' ? MINISTRIES.slice()
            : table==='pending_invites' ? PENDING.slice()
            : table==='campus_locations' ? LOCATIONS.slice()
+           // Mosaic Metrics' own service rows, for the speaking history on a
+           // card. One row per SERVICE, which is the whole point of the test:
+           // a Sunday with three services is one Sunday.
+           : table==='services' ? (window.__services||[]).slice()
            // what has been taken off the roadmap; a test seeds it directly
            : table==='portal_roadmap_hidden' ? (window.__rmHidden||[]).slice()
            : [];

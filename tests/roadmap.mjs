@@ -30,13 +30,31 @@ const FIX=[
   ev('feb',"Dana's Birthday",Y+'-02-09'),
   Object.assign(ev('r','Weekly Prayer',Y+'-01-06'),{recurring:true})
 ];
+/* Mosaic Metrics' service rows for the speaking history. Dates are relative to
+   today so the four-month window is the same whenever the suite runs. Three
+   rows share one Sunday ON PURPOSE: the count must be of DAYS, not rows. */
+const day=n=>new Date(Date.now()+n*864e5).toISOString().slice(0,10);
+const D20=day(-20), D40=day(-40), D200=day(-200), DF=day(10);
+const SERVICES=[
+  {date:D20,speaker:'Dana Ruiz',campus_id:'c1'},
+  {date:D20,speaker:'Dana Ruiz',campus_id:'c1'},
+  {date:D20,speaker:'Dana Ruiz',campus_id:'c1'},
+  {date:D40,speaker:'Dana Ruiz & Sam Castillo',campus_id:'c1'},
+  {date:D200,speaker:'Dana Ruiz',campus_id:'c1'},
+  // not yet happened: a speaker can be entered weeks ahead
+  {date:DF,speaker:'Dana Ruiz',campus_id:'c1'},
+  // one word is not a name, and "varios" is not a person
+  {date:D20,speaker:'varios',campus_id:'c2'},
+  {date:D40,speaker:'Erwin McManus',campus_id:'c2'}
+];
 const calls=[];
 const open=async({w=1500,h=980,canEdit=true}={})=>{
   const p=await b.newPage({viewport:{width:w,height:h}});
   p.on('pageerror',e=>errs.push('PAGEERROR: '+e.message));
   await p.exposeFunction('logCall',x=>calls.push(JSON.parse(x)));
-  await p.addInitScript(([fix,canEdit])=>{
+  await p.addInitScript(([fix,canEdit,services])=>{
     window.STUB_RIGHTS={see_erwin:true,can_edit:canEdit};
+    window.__services=services;
     window.STUB_CAL=body=>{
       window.logCall(JSON.stringify(body));
       if(body.action==='move'){
@@ -47,7 +65,7 @@ const open=async({w=1500,h=980,canEdit=true}={})=>{
       return {data:{ok:true,configured:true,complete:true,
         events:fix.filter(e=>e.cal!=='erwin'||(body.include||[]).includes('erwin')),can_write:true},error:null};
     };
-  },[FIX,canEdit]);
+  },[FIX,canEdit,SERVICES]);
   await p.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:8100')?r.continue():r.abort());
   await p.goto('http://127.0.0.1:8100/calendar',{waitUntil:'domcontentloaded'});
   await p.waitForFunction(()=>typeof EVENTS!=='undefined'&&EVENTS.length>5,{timeout:12000});
@@ -893,6 +911,64 @@ await step('clicking a speaker opens the gathering it was read from',async()=>{
   if(!await p.evaluate(()=>!!document.querySelector('.cardWrap.open')))throw new Error('no card opened');
   await p.keyboard.press('Escape'); await p.waitForTimeout(200);
   await p.evaluate(()=>{EVENTS=EVENTS.filter(e=>e.id!=='pm:sun9');render();});
+});
+/* "Last time Carlos spoke was on XYZ ... in the last 4 months, he has spoken
+   X amount of times" (Hannita, 2 Dec). The counts are of DAYS: Dana has five
+   past rows across three days, and a card that said "spoken 5 times" would be
+   wrong by the width of a Sunday's service times. */
+await step('a card with a speaker says when they last spoke, counting days',async()=>{
+  const r=await p.evaluate(([d20,d40,d200])=>{
+    const h=speakerHistory('Dana Ruiz',null);
+    return {loaded:SPK_LOADED,h,
+            // the second name in "Dana Ruiz & Sam Castillo" counts too
+            sam:speakerHistory('Sam Castillo',null),
+            // accents and case are not identity
+            accent:!!speakerHistory('Erwin Mcmanus',null),
+            // one word is not a name; "varios" is not a person
+            varios:speakerHistory('varios',null),
+            one:speakerHistory('Dana',null),
+            // a card may not count ITSELF as a past appearance
+            own:speakerHistory('Dana Ruiz',d20),
+            seen:{d20,d40,d200}};
+  },[D20,D40,D200]);
+  if(!r.loaded)throw new Error('the services read never landed');
+  if(!r.h)throw new Error('no history for a speaker who has five rows');
+  if(r.h.recent!==2)throw new Error('the last four months count '+r.h.recent+' — three rows on one day were counted separately, or the older one was folded in');
+  if(r.h.total!==3)throw new Error('the eighteen-month count is '+r.h.total+', expected 3 days (a future row must not count)');
+  if(r.h.last!==r.seen.d20)throw new Error('last spoke reads '+r.h.last+', expected '+r.seen.d20);
+  if(!r.sam||r.sam.total!==1)throw new Error('the second name in a joint entry was dropped');
+  if(!r.accent)throw new Error('"Erwin Mcmanus" did not reach "Erwin McManus"');
+  if(r.varios)throw new Error('"varios" was treated as a person');
+  if(r.one)throw new Error('a single word was treated as a name');
+  if(!r.own||r.own.last!==r.seen.d40||r.own.recent!==1)
+    throw new Error('the card counted its own date as a past appearance');
+});
+await step('the speaking history is on the card, and names its scope',async()=>{
+  const r=await p.evaluate(d20=>{
+    EVENTS.push({id:'pm:spksun',type:'event',title:'Sunday Gathering',date:d20,dateEnd:d20,
+      speaker:'Dana Ruiz',campus:'LA',boardId:'bspk'});
+    render(); openCard('pm:spksun');
+    const t=(document.querySelector('#cardWrap')||{}).textContent||'';
+    return {has:/SPEAKING HISTORY/.test(t),
+            four:/In the last 4 months/.test(t),
+            times:/In the last 4 months1 time(?!s)/.test(t),
+            scope:/A day counts once/.test(t)&&/Mosaic Metrics/.test(t),
+            snip:t.slice(t.indexOf('SPEAKING HISTORY'),t.indexOf('SPEAKING HISTORY')+200)};
+  },D20).finally(()=>p.evaluate(()=>{closeCard&&closeCard();EVENTS=EVENTS.filter(e=>e.id!=='pm:spksun');render();}));
+  if(!r.has)throw new Error('no speaking history on a card with a speaker');
+  if(!r.four)throw new Error('the four-month line is missing');
+  if(!r.times)throw new Error('the card did not exclude its own date — expected "1 time" in the last four months: '+r.snip);
+  if(!r.scope)throw new Error('the panel does not say where the figures come from');
+});
+await step('a name Metrics has never recorded adds nothing',async()=>{
+  const has=await p.evaluate(()=>{
+    EVENTS.push({id:'pm:nospk',type:'event',title:'Sunday Gathering',date:'2027-01-10',dateEnd:'2027-01-10',
+      speaker:'Nobody Here',campus:'LA',boardId:'bns'});
+    render(); openCard('pm:nospk');
+    const t=(document.querySelector('#cardWrap')||{}).textContent||'';
+    return /SPEAKING HISTORY/.test(t);})
+    .finally(()=>p.evaluate(()=>{closeCard&&closeCard();EVENTS=EVENTS.filter(e=>e.id!=='pm:nospk');render();}));
+  if(has)throw new Error('an empty panel reads as "they have never spoken"');
 });
 // The only way OUT of full screen is the roadmap's own toolbar, so leaving the
 // view while full screen left the rail and top bar hidden with no exit.

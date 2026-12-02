@@ -2051,6 +2051,30 @@ let METRICS_BY_CAMPUS={};
    empty set because the fetch failed would accuse every owner on the board of
    missing a week they filed on time. */
 let METRICS_DATES=new Set(), METRICS_LOADED=false;
+/* WHO HAS SPOKEN, AND WHEN (Hannita, 2 Dec: "last time Carlos spoke was on
+   XYZ ... in the last 4 months, he has spoken X amount of times").
+   Mosaic keeps its speakers in Metrics' `services.speaker`, one row per
+   SERVICE — so Erwin reads 213 rows across 59 days in eighteen months.
+   Counting rows would say he has spoken 213 times, which is four times the
+   honest answer: a Sunday he preached three services is ONE Sunday. Every
+   count here is of DISTINCT DATES, and the panel says so, because "times" on
+   its own is exactly the ambiguity that produces the wrong number.
+   RLS decides what is read — `services_read` is admin OR my_campuses() — so
+   the panel NAMES the scope it actually saw rather than claiming Mosaic. */
+let SPEAKERS={}, SPK_CAMPUSES=new Set(), SPK_LOADED=false;
+const SPK_RECENT_DAYS=122;   // "the last four months"
+const SPK_WINDOW_DAYS=548;   // how far back the read goes: eighteen months
+/* Accents and case are not identity: the board writes "Andres Gonzalez" and
+   Metrics writes "Andrés González". */
+function spkKey(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'')
+  .replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();}
+/* A field can hold several people — "Erwin McManus & Aaron McManus",
+   "Andrés & Ana González" — so each is counted for the day. TWO WORDS at
+   least: "Álvaro" out of "Álvaro & Mariana Martínez" is half a name and
+   would match nobody, and "varios" ("various", on two Ecuador rows) is not a
+   person at all. A one-word part is dropped rather than guessed at. */
+function spkParts(s){return String(s||'').split(/\s*(?:&|\/|,|\band\b|\by\b)\s*/i)
+  .map(spkKey).filter(k=>k.indexOf(' ')>0);}
 /* The board owner names that are this person, from board_owners.email.
    First names alone are not an identity here: "Aaron" and "Aaron Weits" are
    both Aaron Weits while "ACM" is Aaron McManus, so matching on the first name
@@ -2261,8 +2285,62 @@ async function loadLive(){
         });
         METRICS=METRICS_BY_CAMPUS[homeCampusId()]||{};
       }
+      await loadSpeakers();
     }
   }catch(e){/* metrics card stays empty */}
+}
+/* `services` is read directly rather than through v_service_totals, which
+   carries the attendance and not the speaker. The signed-in person's own
+   session, so RLS answers with their campuses and nothing else. */
+async function loadSpeakers(){
+  try{
+    // key(), not an ISO conversion: a date is a DAY, and toISOString()
+    // on local midnight is the day before in any zone ahead of UTC.
+    const since=key(addDays(TODAY,-SPK_WINDOW_DAYS));
+    const {data,error}=await sb.from('services')
+      .select('date,speaker,campus_id')
+      .is('deleted_at',null).gte('date',since)
+      .not('speaker','is',null).limit(3000);
+    if(error||!data)return;
+    const by={}, camps=new Set();
+    data.forEach(r=>{
+      const parts=spkParts(r.speaker);
+      if(!parts.length||!r.date)return;
+      if(r.campus_id)camps.add(r.campus_id);
+      parts.forEach(k=>{(by[k]=by[k]||new Set()).add(r.date);});
+    });
+    SPEAKERS=by; SPK_CAMPUSES=camps; SPK_LOADED=true;
+  }catch(_){/* the panel simply does not draw */}
+}
+/* What this person has spoken, as of today. Three rules worth keeping:
+   — NEVER the card's own date. A Sunday card saying "last spoke 6 Dec" about
+     ITSELF reads as a fact about the past and is the card in front of you.
+   — NEVER a future date. A service row can be entered with its speaker weeks
+     ahead, and "last spoke" about something that has not happened is wrong.
+   — Distinct DATES throughout; see the note on SPEAKERS. */
+function speakerHistory(name,ownDate){
+  if(!SPK_LOADED)return null;
+  const k=spkKey(name);
+  if(!k||k.indexOf(' ')<0)return null;          // one word is not a name here
+  const rec=SPEAKERS[k];
+  if(!rec)return null;
+  const today=key(TODAY);
+  const dates=[...rec].filter(d=>d<=today&&d!==ownDate).sort();
+  if(!dates.length)return null;
+  const from=key(addDays(TODAY,-SPK_RECENT_DAYS));
+  return {last:dates[dates.length-1],
+          recent:dates.filter(d=>d>=from).length,
+          total:dates.length};
+}
+/* The scope the panel may claim: what RLS actually returned, never "Mosaic"
+   by assumption. One campus is named; several is the church. */
+function speakerScope(){
+  if(SPK_CAMPUSES.size!==1)return 'across Mosaic';
+  const id=[...SPK_CAMPUSES][0];
+  const c=CAMPUSES.find(x=>x.id===id);
+  // One campus read and no name for it: say what is true — one campus — not
+  // "across Mosaic", which would be a claim about data this never saw.
+  return c&&c.name?'in '+c.name:'for the one campus this can read';
 }
 /* The shared Mosaic Calendar (calendar@mosaic.org), read through an edge
    function because Graph needs an app credential the browser must never hold.
@@ -7803,14 +7881,35 @@ function pageEvent(){
   const sameDay=EVENTS.filter(x=>x.type==='comms'&&x.date===e.date&&!commsForEvent.includes(x));
   if(sameDay.length)
     h+='<div class="eyebrow">OTHER COMMS THAT DAY · '+sameDay.length+'</div>'+sameDay.map(commsRow).join('');
-  // Notes, for the strategic calendar group: a log, newest first.
-  if(CAL_RIGHTS.see_erwin)
-    h+='<div class="eyebrow">NOTES</div>'+
-       '<div class="note-add"><textarea id="noteNew" rows="2" maxlength="4000" placeholder="Add a note…"></textarea>'+
-       '<button class="btn-ghost" data-addnote="1">Add note</button></div><div class="nf-note" id="noteMsg"></div>'+
-       '<div id="notesLog" data-key="'+esc(noteKey(card))+'"><div class="empty">Loading notes…</div></div>';
-
   h+='</div><div>';
+
+  /* HOW OFTEN THIS PERSON SPEAKS (Hannita, 2 Dec). Metrics already keeps a
+     speaker on every service, so the card can answer the question people were
+     opening Metrics for: when was the last time, and how often lately.
+     Three things it deliberately does NOT do. It does not count rows — see
+     SPEAKERS; it does not count this card's own date, which is the gathering
+     being read rather than a past appearance; and it does not say "Mosaic"
+     unless it read more than one campus, because RLS may have handed back
+     one. A speaker nobody has a record for adds nothing: an empty panel under
+     a name reads as "they have never spoken", and the honest answer is that
+     Metrics has no row saying so. */
+  const spkName=facts.speaker||e.speaker||(e.rmSpeaker?e.title:'');
+  const sh=speakerHistory(spkName,e.date);
+  if(sh){
+    const ymd=s=>{const x=D(s);return MON[x.getMonth()]+' '+x.getDate()+', '+x.getFullYear();};
+    const times=n=>n+(n===1?' time':' times');
+    const srow=(k,v)=>'<div class="kv"><span>'+esc(k)+'</span><span>'+esc(v)+'</span></div>';
+    h+='<div class="eyebrow">SPEAKING HISTORY</div>'+
+       srow('Last spoke',ymd(sh.last))+
+       srow('In the last '+Math.round(SPK_RECENT_DAYS/30.5)+' months',times(sh.recent))+
+       /* The wider number is the READ's window, never the earliest row in
+          it: "Since Jun 7, 2025" would read as the first time they ever
+          spoke, when it is only as far back as this page fetched. */
+       srow('In the last '+Math.round(SPK_WINDOW_DAYS/30.5)+' months',times(sh.total))+
+       '<div style="font-size:12px;color:var(--text3);margin:6px 0 2px">'+
+         esc('From Mosaic Metrics, '+speakerScope()+'. A day counts once, however many services ran on it.')+
+       '</div>';
+  }
 
   if(isSunday&&!ks.length){
     h+='<div class="eyebrow">NUMBERS</div><div class="empty">No attendance data available yet.</div>';
@@ -7869,6 +7968,19 @@ function pageEvent(){
           (overdue?(same(D(x.due),TODAY)?'due today':'overdue'):fmt(D(x.due)))+'</span></span></button>';
       }).join('');
   }
+
+  /* Notes, for the strategic calendar group: a log, newest first.
+     IN THE RIGHT COLUMN (Hannita, 2 Dec: "I don't want the cards to be so
+     long vertically ... the notes and the no notes, that could be on the
+     right column"). The left column carries the description, the details, the
+     milestones and the Rhythm's three affirmations, which is most of the
+     card's height; the right had the numbers and then a lot of white space.
+     Nothing about a note belongs on the left in particular. */
+  if(CAL_RIGHTS.see_erwin)
+    h+='<div class="eyebrow" style="margin-top:24px">NOTES</div>'+
+       '<div class="note-add"><textarea id="noteNew" rows="2" maxlength="4000" placeholder="Add a note…"></textarea>'+
+       '<button class="btn-ghost" data-addnote="1">Add note</button></div><div class="nf-note" id="noteMsg"></div>'+
+       '<div id="notesLog" data-key="'+esc(noteKey(card))+'"><div class="empty">Loading notes…</div></div>';
 
   /* Offered only where it is true: something on the board, its date passed,
      and not already Complete. The board's own words are used for the state,
