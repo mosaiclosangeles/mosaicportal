@@ -711,3 +711,38 @@ How to find out, in about a minute:
 This is best-effort: a decision made verbally or in a channel this session
 cannot read will not show up. Say so plainly rather than implying a more
 thorough check than actually happened.
+
+- 🐛 **The month name stuck BEHIND the frozen column.** `.rm-mcell>span` was
+  `left:0` — the left edge of the SCROLLER, whose first 190px is the frozen
+  column painted on top at z-index 7. So scrolling into mid-January slid
+  "JANUARY 2027" leftwards until it disappeared under the black corner, which
+  is the one place it cannot be read (Hannita, 1 Dec, having asked for this
+  twice). The offset is the frozen column's own width, held in `--frz` on
+  `.rm-wrap` so the column and the label cannot drift apart. The old test
+  measured from the scroller's edge, so a label hidden under the corner
+  counted as on screen — "visible" means past the frozen column.
+- **A trip is ONE bar, with its nights on the card** (Hannita, 1 Dec:
+  "everything is just in one line, like South Carolina... and then in that is
+  like all the calendar details"). ERM Travel was a scatter of hotels,
+  dinners and flights, none of which is what anybody is looking for.
+  `rmTripCards()` gathers them; `tripBox()` lists them on the card, each
+  opening its own entry, so the grouping is never one-way.
+  **The rule is CONTAINMENT, not adjacency**, and then three more tests,
+  each of which was needed: a part must be ONE DAY (another multi-day run is
+  its own thing), on the SAME CALENDAR as the anchor, and NOT a card that
+  merged across calendars — two calendars carrying one entry means somebody
+  put it on both on purpose, which is a shared event and never a night inside
+  somebody's trip. Without that last test a long ERM entry swallowed a real
+  NYC gathering that merely fell inside it. Clustering by "these dates touch"
+  was rejected outright: it would have merged South Carolina into Arizona the
+  moment they sat a day apart. **ERM Travel only** — a rule for every row
+  would have turned 21 Days of Prayer into an umbrella over every Sunday in
+  it. A trip is **not draggable**: it is several separate Outlook events, so a
+  drag would move the anchor and strand the rest.
+- 🐛 **What a trip gathered is REMEMBERED, not recomputed.** `tripFor()` first
+  called `rmCards()` again — which clears `RM_FOLDED` and `RM_TRIPPED` at the
+  top of every call. The card is drawn inside `render()`, so opening one
+  re-entered `rmCards()` while `roadmapBody()` was still reading those sets.
+  A module-level set that a function both clears and reads cannot be
+  re-entered; `RM_TRIP_OF` is filled where the bars are built and only read
+  from the card.
