@@ -355,6 +355,46 @@ await step('only a Sunday gathering claims a Sunday attendance',async()=>{
   if(!r.gathering)throw new Error('the Sunday gathering lost its numbers');
   if(r.nested)throw new Error('an item nested under the Sunday still claims its attendance');
 });
+/* THE NUMBERS PANEL (Hannita, 2 Dec): "these are missing commas, so it's a
+   little bit funny"; "it'll be cool if I can hover over the boxes of that
+   little graph"; and the headline "we can just remove... that should just be
+   used for the pending attendance. And once we have it, it will be filled."
+   The six-week average was printed in the SAME box, at the same size, where a
+   counted Sunday prints its own attendance — one number standing in for
+   another with only a caption to tell them apart. */
+await step('a Sunday with no attendance yet says so, and every bar carries its figure',async()=>{
+  const r=await p.evaluate(()=>{
+    const keep=JSON.stringify(METRICS_BY_CAMPUS), keepC=JSON.stringify(CAMPUSES), keepE=EVENTS.slice();
+    CAMPUSES=[{id:'c-la',name:'Los Angeles'}];
+    const by={};
+    // five counted Sundays, all over a thousand so the commas matter
+    [['2026-10-25',1180],['2026-11-01',1240],['2026-11-08',1310],
+     ['2026-11-15',1222],['2026-11-22',1408]].forEach(([k,a])=>{by[k]={a:a,k:120,n:0};});
+    METRICS_BY_CAMPUS={'c-la':by}; METRICS_LOADED=true;
+    const future='2027-01-17', past='2026-11-22';
+    const mk=(id,date)=>({id:'pm:'+id+':'+date,type:'event',title:'Sunday Gathering',
+      boardId:id,campus:'LA',date:date,dateEnd:date,isGathering:true,desc:''});
+    EVENTS=keepE.concat([mk('sun-future',future),mk('sun-past',past)]);
+    const grab=id=>{S.eventId=id;const d=document.createElement('div');d.innerHTML=pageEvent();
+      return {text:d.textContent,
+        bars:[...d.querySelectorAll('.bar-v')].map(b=>b.getAttribute('title')||'')};};
+    const out={future:grab('pm:sun-future:'+future), past:grab('pm:sun-past:'+past)};
+    EVENTS=keepE; METRICS_BY_CAMPUS=JSON.parse(keep); CAMPUSES=JSON.parse(keepC);
+    return out;});
+  if(!/attendance pending/.test(r.future.text))
+    throw new Error('a Sunday that has not happened does not say its attendance is pending');
+  if(/recent Sunday avg/.test(r.future.text))
+    throw new Error('the six-week average is still printed where an attendance goes');
+  if(!r.future.bars.length)throw new Error('no bars were drawn');
+  if(!r.future.bars.every(t=>t))
+    throw new Error('a bar carries no figure on hover: '+JSON.stringify(r.future.bars));
+  if(!r.future.bars.some(t=>/1,408/.test(t)))
+    throw new Error('a four-figure attendance has no comma: '+JSON.stringify(r.future.bars));
+  if(!r.future.bars.some(t=>/not counted yet/.test(t)))
+    throw new Error("the Sunday being read has no bar saying it is not counted yet");
+  if(!/1,408/.test(r.past.text))
+    throw new Error('a counted Sunday prints its attendance without a comma: '+r.past.text.slice(0,200));
+});
 await step('attendance is one campus, never every campus added up',async()=>{
   const r=await p.evaluate(()=>{
     const keep=JSON.stringify(METRICS_BY_CAMPUS), keepC=JSON.stringify(CAMPUSES);

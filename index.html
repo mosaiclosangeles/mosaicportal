@@ -1203,6 +1203,15 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
 .nm2{border-radius:9px;padding:10px 12px;flex:1;min-width:0}
 .nm2 .v{font-size:19px;font-weight:600;letter-spacing:-.02em;line-height:1.05}
 .nm2 .k{font-size:11px;color:var(--text2);margin-top:3px}
+/* AN EMPTY BOX, NOT A FULL ONE HOLDING SOMEBODY ELSE'S NUMBER. A Sunday that
+   has not happened has no attendance, and the panel says so with the same
+   dashed outline the chart's own pending bar uses, so the two read as one
+   thing waiting rather than two different states. */
+.nm2.nm-wait{background:transparent;border:1.5px dashed var(--hairline)}
+.nm2.nm-wait .v{color:var(--text3)}
+/* Every bar carries its own figure on hover, so a cursor over the chart is
+   worth something. */
+.bar-v[title]{cursor:help}
 .pg{height:5px;border-radius:3px;background:var(--fill);position:relative;margin:7px 0 4px}
 .pg i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--gathering)}
 .bar-v.q{background:repeating-linear-gradient(45deg,#efefec,#efefec 3px,#fbfbf9 3px,#fbfbf9 6px);
@@ -7253,6 +7262,10 @@ function paCampusDrawer(campusId){
   });
 }
 function money(n){return '$'+n.toLocaleString('en-US');}
+/* THOUSANDS HAVE A COMMA (Hannita, 2 Dec: "these are missing commas, so it's
+   a little bit funny"). Attendance passes a thousand most Sundays, and 1239
+   reads as a part number. */
+function nfmt(n){const v=Number(n); return isFinite(v)?v.toLocaleString('en-US'):String(n==null?'':n);}
 function pageBudgets(){
   const el=Math.round((TODAY-new Date(2026,0,1))/86400000/365*100);
   const tb=BUDGETS.reduce((x,y)=>x+y.b,0), ta=BUDGETS.reduce((x,y)=>x+y.a,0);
@@ -7755,19 +7768,38 @@ function pageEvent(){
     if(m){
       const dl=Math.round(((m.a-avg6)/avg6)*1000)/10;
       h+='<div style="display:flex;gap:8px">'+
-        '<div class="nm2" style="background:var(--gathering-t)"><div class="v" style="color:var(--gathering-d)">'+m.a+'</div><div class="k">attendance</div></div>'+
-        '<div class="nm2" style="background:var(--fill)"><div class="v">'+m.k+'</div><div class="k">online views</div></div>'+
-        '<div class="nm2" style="background:var(--fill)"><div class="v">'+m.n+'</div><div class="k">baptisms</div></div></div>'+
+        '<div class="nm2" style="background:var(--gathering-t)"><div class="v" style="color:var(--gathering-d)">'+nfmt(m.a)+'</div><div class="k">attendance</div></div>'+
+        '<div class="nm2" style="background:var(--fill)"><div class="v">'+nfmt(m.k)+'</div><div class="k">online views</div></div>'+
+        '<div class="nm2" style="background:var(--fill)"><div class="v">'+nfmt(m.n)+'</div><div class="k">baptisms</div></div></div>'+
         '<div style="font-size:12.5px;color:'+(dl>=0?'var(--session-d)':'var(--red-d)')+';margin-top:10px">'+
-        (dl>=0?'+':'')+dl+'% against the six-week average of '+avg6+'</div>';
+        (dl>=0?'+':'')+dl+'% against the six-week average of '+nfmt(avg6)+'</div>';
     } else {
+      /* THE BOX SAYS WHAT IS MISSING, NOT SOMEBODY ELSE'S NUMBER (Hannita,
+         2 Dec: "we can just remove... that should just be used for the
+         pending attendance. And once we have it, it will be filled"). It
+         printed the six-week average in the slot where every counted Sunday
+         prints its own attendance — the same box, the same size, a different
+         number's meaning, and a caption doing all the work of telling them
+         apart. The average has not gone: it is on every bar's hover, where it
+         can be compared rather than mistaken. */
       h+='<div style="display:flex;gap:8px">'+
-        '<div class="nm2" style="background:var(--fill)"><div class="v">'+avg6+'</div><div class="k">recent Sunday avg</div></div></div>';
+        '<div class="nm2 nm-wait"><div class="v">—</div><div class="k">attendance pending</div></div></div>';
     }
     h+='<div style="font-size:12px;color:var(--text2);margin:16px 0 7px">Attendance · last 5 Sundays'+(m?'':' and this one')+'</div>'+
       '<div class="bars-chart" style="height:76px">'+
-      ks.map(k=>'<div class="bar-v'+(k===key(d)?' hi':'')+'" style="height:'+Math.round(EM[k].a/mx*100)+'%"></div>').join('')+
-      (m?'':'<div class="bar-v q" style="height:100%"></div>')+'</div>'+
+      /* EVERY BAR SAYS ITS OWN NUMBER (Hannita, 2 Dec: "it'll be cool if I
+         can hover over the boxes of that little graph"). The chart was five
+         grey rectangles with dates underneath and no way to read any of
+         them, which is why the average had to be printed above it. title=
+         rather than a hover card, because this is one short fact and the
+         browser's own tooltip works on every one of them without a listener
+         per bar. */
+      ks.map(k=>{const x=D(k);
+        return '<div class="bar-v'+(k===key(d)?' hi':'')+'" style="height:'+Math.round(EM[k].a/mx*100)+'%"'+
+          ' title="'+esc(fmt(x)+' · '+nfmt(EM[k].a)+' in person'+
+            (EM[k].k?' · '+nfmt(EM[k].k)+' online':'')+
+            ' · six-week average '+nfmt(avg6))+'"></div>';}).join('')+
+      (m?'':'<div class="bar-v q" style="height:100%" title="'+esc(fmt(d)+' · not counted yet · six-week average '+nfmt(avg6))+'"></div>')+'</div>'+
       '<div class="bar-labels">'+ks.map(k=>{const x=D(k);return '<div>'+(x.getMonth()+1)+'/'+x.getDate()+'</div>';}).join('')+
       (m?'':'<div style="color:var(--gathering)">'+(d.getMonth()+1)+'/'+d.getDate()+'</div>')+'</div>'+
       (m?'':'<div style="font-size:12px;color:var(--text2);margin-top:10px">Actuals appear here once attendance is submitted after the service.</div>');
