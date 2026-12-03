@@ -144,8 +144,12 @@ await step('an Arena call is Arena, although the Calendar calls it staff busines
 
 console.log('--- staff business is never on the roadmap ---');
 // Hannita, 1 Dec: "the show staff, I already told you we don't need that...
-// for the roadmap, it's not necessary". Birthdays, PTO, closures and the
-// weekly huddle are simply not roadmap work; Month and List still show them.
+// for the roadmap, it's not necessary". Birthdays, PTO and closures are not
+// roadmap work; Month and List still show them.
+// THE HUDDLE IS NO LONGER ONE OF THEM. It was, until Meeting Rhythms arrived
+// on 2 Dec naming it ("Campus Leads, Creative Leads, NYC Team Leads and the
+// huddle, which were landing in Mosaic LA or being dropped as staff noise").
+// It is asserted as DRAWN two blocks down; this list must not claim it twice.
 await step('staff business never appears, and there is no toggle for it',async()=>{
   await p.evaluate(()=>{S.state='all';S.rmRow='';S.range=monthRange(new Date(2027,0,1));render();});
   const r=await p.evaluate(()=>({
@@ -153,7 +157,7 @@ await step('staff business never appears, and there is no toggle for it',async()
     toggle:!!document.querySelector('[data-rmzoom="staff"]'),
     sub:document.querySelector('.rm-bar .sub').textContent}));
   if(r.toggle)throw new Error('Show staff is still offered');
-  const staff=r.seen.filter(t=>/Birthday|Bday|PTO|Office Closed|Huddle|Anniversary/i.test(t));
+  const staff=r.seen.filter(t=>/Birthday|Bday|PTO|Office Closed|Anniversary/i.test(t));
   if(staff.length)throw new Error('staff business is drawn: '+staff.join(' | '));
   if(/staff/i.test(r.sub))throw new Error('the subtitle still talks about staff: '+r.sub);
   if(/hidden/i.test(r.sub))throw new Error('the subtitle still counts hidden things: '+r.sub);
@@ -162,7 +166,7 @@ await step('a row name filters to that row alone, and All rows comes back',async
   const one=await p.evaluate(()=>{S.rmRow='arena';render();return document.querySelectorAll('.rm-ev').length;});
   if(one!==2)throw new Error(one+' blocks for Arena, expected 2');
   const all=await p.evaluate(()=>{S.rmRow='';render();return document.querySelectorAll('.rm-ev').length;});
-  if(all!==11)throw new Error('All rows gave '+all);
+  if(all!==12)throw new Error('All rows gave '+all);
 });
 // A step that throws leaves the state it was holding; the filter above would
 // then hide every bar from every test after it, and 11 failures would all read
@@ -170,7 +174,7 @@ await step('a row name filters to that row alone, and All rows comes back',async
 await step('the row filter is cleared before anything else runs',async()=>{
   await p.evaluate(()=>{S.rmRow='';S.range=monthRange(new Date(2027,0,1));render();});
   const n=await p.evaluate(()=>document.querySelectorAll('.rm-ev').length);
-  if(n!==11)throw new Error(n+' bars with nothing filtered');
+  if(n!==12)throw new Error(n+' bars with nothing filtered');
 });
 
 console.log('--- it reads as a roadmap ---');
@@ -2163,13 +2167,24 @@ await step('a meeting rhythm collapses to one entry a month, with its cadence',a
     // and the row itself exists on the Roadmap
     out.row=rmRow({title:'NYC Team Leads'});
     out.exec=rmRow({title:'Executive Meeting · ERM · ACM · Alisah'});
+    /* 🐛 THE INPUT IS THE WHOLE TEST. This asked about "Campus Leads
+       Meeting" — the one RM_MEET title that does NOT also match RM_STAFF —
+       so it was green while the two rhythms the row was built for were being
+       dropped. RM_STAFF matches "huddle" and "staff meeting" by title and
+       that half fired first. Ask about those. */
     out.staff=rmIsStaff({title:'Campus Leads Meeting',type:'cal'});
+    out.staffHuddle=rmIsStaff({title:'Team Huddle',type:'cal'});
+    out.staffMtg=rmIsStaff({title:'Staff Meeting',type:'cal'});
+    out.rowHuddle=rmRow({title:'Team Huddle'});
     EVENTS=EVENTS.filter(e=>!/^cal:(tl|xm)\d$/.test(e.id)); S.view=was; render();
     return out;});
   if(!r.chips)throw new Error('no Meeting Rhythms section drawn');
   if(r.row!=='meetings')throw new Error('"NYC Team Leads" landed in '+r.row+', not meetings');
   if(r.exec!=='meetings')throw new Error('an Executive Meeting naming ERM landed in '+r.exec);
   if(r.staff)throw new Error('a meeting rhythm is being dropped as staff noise');
+  if(r.rowHuddle!=='meetings')throw new Error('"Team Huddle" landed in '+r.rowHuddle+', not meetings');
+  if(r.staffHuddle)throw new Error('the Team Huddle is dropped as staff noise — thirteen entries a quarter, the row\'s own reason for existing');
+  if(r.staffMtg)throw new Error('the Staff Meeting is dropped as staff noise');
   const jan=r.chips.filter(t=>/Executive/.test(t));
   if(jan.length!==1)throw new Error('four weekly Executive Meetings drew '+jan.length+' entries in January');
   if(!/Weekly/.test(jan[0]))throw new Error('the cadence is missing: "'+jan[0]+'"');
@@ -2863,6 +2878,234 @@ await step('the picker offers only what this person may see',async()=>{
   if(r.opts.includes('roadmap'))throw new Error('offers a section they cannot see');
   if(!r.opts.includes('home'))throw new Error('Home is not on offer');
   if(r.sel!=='numbers')throw new Error('the current choice is not selected: '+r.sel);
+});
+
+console.log('--- the self-review on 96c87d5 (Codex was out of credits) ---');
+/* The block above ends on Profile with the roadmap permission taken away, and
+   a step that leaves that state makes every test after it read as a broken
+   roadmap rather than a stale fixture — the same trap the "row filter is
+   cleared" step was written for. Put the page back on the Calendar first. */
+await step('the page is back on the Calendar, with the roadmap allowed',async()=>{
+  const ok=await p.evaluate(()=>{
+    ME.app_access={roadmap:true}; ME.default_section=null;
+    S.section='calendar'; S.viewPicked=true; S.view='roadmap';
+    S.range=qRange(2027,1); S.rmRow=''; S.rmHideRows=null; S.state='all';
+    CAL_WINDOW={from:'2026-01-01',to:'2027-12-31'}; render(); CAL_WIDENING='';
+    return !!document.querySelector('.rm-wrap');});
+  if(!ok)throw new Error('the roadmap is not on screen, so nothing below is testing it');
+});
+/* Every one of these reproduces a finding from that review on the real page.
+   Each fails with its own fix reverted and nothing else changed. */
+
+/* 🐛 THE TWO RHYTHMS THE ROW EXISTS FOR, drawn — on BOTH views. The row test
+   above asks the predicate; this asks the page, because rmIsStaff is applied
+   separately by roadmapBody and by overviewBody. */
+await step('the huddle and the staff meeting are drawn, on both roadmap views',async()=>{
+  const r=await p.evaluate(()=>{
+    const was=S.view;
+    const mk=(id,t,d)=>({id:'cal:'+id,graphId:id,cal:'mosaic',type:'cal',campus:'LA',
+      title:t,date:d,dateEnd:d,allDay:true});
+    ['2027-01-06','2027-01-13','2027-01-20'].forEach((d,i)=>EVENTS.push(mk('hud'+i,'Team Huddle',d)));
+    ['2027-01-05','2027-01-12'].forEach((d,i)=>EVENTS.push(mk('smt'+i,'Staff Meeting',d)));
+    S.range=qRange(2027,1); S.rmRow=''; S.rmHideRows=null; S.state='all';
+    S.view='roadmap'; render();
+    const bars=[...document.querySelectorAll('.rm-ev')].map(x=>x.getAttribute('aria-label')||'');
+    S.view='overview'; render();
+    const sec=[...document.querySelectorAll('.ov-sec')].find(x=>/Meeting Rhythms/.test(x.textContent));
+    const chips=sec?[...sec.querySelectorAll('.ov-ev')].map(x=>x.textContent.trim()):[];
+    EVENTS=EVENTS.filter(e=>!/^cal:(hud|smt)\d$/.test(e.id)); S.view=was; render();
+    return {bars,chips};});
+  if(!r.bars.some(t=>/Team Huddle/.test(t)))
+    throw new Error('the huddle draws no bar on the Roadmap: '+r.bars.join(' | '));
+  if(!r.bars.some(t=>/Staff Meeting/.test(t)))
+    throw new Error('the staff meeting draws no bar on the Roadmap');
+  if(!r.chips.some(t=>/Team Huddle/.test(t)))
+    throw new Error('the huddle draws no chip in the Overview: '+r.chips.join(' | '));
+  if(!r.chips.some(t=>/Staff Meeting/.test(t)))
+    throw new Error('the staff meeting draws no chip in the Overview');
+});
+
+/* 🐛 A CARD OPENED FROM THE OVERVIEW MERGES THE WAY THE OVERVIEW MERGED.
+   The 2 Dec rule, one view along: the Overview draws from rmCards(), which
+   merges loosely, so its chip joined the two copies — and cardMerge asked for
+   S.view==='roadmap' by name, so the card came apart and offered a + to add
+   the event to a calendar it is already on. */
+await step('a card opened from the Overview says it lives on both calendars',async()=>{
+  const r=await p.evaluate(()=>{
+    const was=S.view;
+    S.range=qRange(2027,1);
+    EVENTS.push({id:'cal:ovtn',graphId:'ovtn',cal:'mosaic',type:'cal',title:'Team Night?',
+      date:'2027-01-31',dateEnd:'2027-01-31',allDay:true,pending:true});
+    EVENTS.push({id:'erwin:ovtn2',graphId:'ovtn2',cal:'erwin',type:'erwin',title:'Mosaic Team Night',
+      date:'2027-01-31',dateEnd:'2027-01-31',allDay:true});
+    CAL_RIGHTS.see_erwin=true; CAL_RIGHTS.can_edit=true;
+    S.view='overview'; S.rmRow=''; S.state='all'; render();
+    const c=cardOf('cal:ovtn');
+    const out={parts:(c.parts||[c]).map(x=>x.cal).sort(),box:livesOnBox(c),
+      chips:[...document.querySelectorAll('.ov-ev')].filter(x=>/Team Night/i.test(x.textContent)).length};
+    EVENTS=EVENTS.filter(e=>!/^(cal:ovtn|erwin:ovtn2)$/.test(e.id)); S.view=was; render();
+    return out;});
+  if(r.chips!==1)throw new Error('the Overview drew '+r.chips+' chips for one event');
+  if(r.parts.join()!=='erwin,mosaic')
+    throw new Error('the Overview card holds '+r.parts.join('/')+' — it does not know about Erwin\'s copy');
+  if(/Add to Erwin/.test(r.box))
+    throw new Error('it offers to add the event to a calendar it is already on — that writes a third copy');
+});
+
+/* 🐛 A TRIP OPENED FROM THE OVERVIEW KEEPS ITS NIGHTS. The Overview groups
+   them (it calls the same rmCards()), so without the box three real entries
+   are off the chip AND off the card — which is tripBox's own comment
+   describing what it must never do. */
+await step('a trip card opened from the Overview still lists its nights',async()=>{
+  const r=await p.evaluate(()=>{
+    const was=S.view;
+    S.range=qRange(2027,1);
+    const mk=(id,title,d,e)=>({id,graphId:id.split(':')[1],cal:'erwin',type:'erwin',
+      title,date:d,dateEnd:e||d,allDay:true});
+    EVENTS.push(mk('erwin:ovsc','South Carolina','2027-01-15','2027-01-18'));
+    EVENTS.push(mk('erwin:ovhot','Canopy Hotel','2027-01-16'));
+    EVENTS.push(mk('erwin:ovdin','Dinner with the team','2027-01-17'));
+    S.view='overview'; S.rmRow=''; S.state='all'; render();
+    const box=tripBox(cardOf('erwin:ovsc'));
+    EVENTS=EVENTS.filter(e=>!/^erwin:ov(sc|hot|din)$/.test(e.id)); S.view=was; render();
+    return {box:box||''};});
+  if(!/Canopy Hotel/.test(r.box)||!/Dinner with the team/.test(r.box))
+    throw new Error('the trip gathered its nights and the card does not list them: "'+r.box.slice(0,120)+'"');
+});
+
+/* 🐛 A RUN READS ITS DAY AGAINST THE COLUMN IT IS DRAWN IN. cellOf repeats a
+   run in every month it touches, so a start date printed bare said a thing
+   started on the 3rd of February AND of March — and, worse, said Winter Camp
+   started on 26 March when it ended on the 4th. */
+await step('a run repeated in a later month says it continues, not that it starts',async()=>{
+  const r=await p.evaluate(()=>{
+    const was=S.view;
+    const mk=(id,title,d,e)=>({id:'cal:'+id,graphId:id,cal:'mosaic',type:'cal',campus:'LA',
+      title,date:d,dateEnd:e,allDay:true});
+    EVENTS.push(mk('jq','Jesus 2027','2027-01-03','2027-03-31'));
+    EVENTS.push(mk('wc','Winter Camp','2027-02-26','2027-03-04'));
+    S.view='overview'; S.range=qRange(2027,1); S.rmRow=''; S.rmHideRows=null; S.state='all'; render();
+    const out={};
+    [...document.querySelectorAll('.ov-row')].forEach(row=>{
+      [...row.querySelectorAll('.ov-cell')].forEach((cell,i)=>{
+        [...cell.querySelectorAll('.ov-ev')].forEach(ch=>{
+          const t=ch.textContent.trim();
+          if(/Jesus 2027/.test(t))out['jesus'+i]=(ch.querySelector('.ov-d')||{}).textContent||'';
+          if(/Winter Camp/.test(t))out['camp'+i]=(ch.querySelector('.ov-d')||{}).textContent||'';
+        });});});
+    EVENTS=EVENTS.filter(e=>!/^cal:(jq|wc)$/.test(e.id)); S.view=was; render();
+    return out;});
+  if(!/^03 /.test(r.jesus0||''))throw new Error('January reads "'+r.jesus0+'", not its real start');
+  if(/\b03\b/.test(r.jesus1||''))throw new Error('February reads "'+r.jesus1+'" — a run that began in January claiming the 3rd of February');
+  if(/\b26\b/.test(r.camp2||''))throw new Error('March reads "'+r.camp2+'" for a camp that ENDED on 4 March');
+  if(!/←/.test(r.camp2||''))throw new Error('March does not say the camp continues from February: "'+r.camp2+'"');
+});
+
+/* 🐛 A FILTERED OVERVIEW SAYS SO, AND CAN BE UNDONE. It obeys S.rmRow and
+   S.rmHideRows — clicking a row on the Roadmap sets the first — and drew no
+   key, no All rows, no chip and a footer counting only what survived. "A row
+   that quietly disappears reads as 'this is everything'." */
+await step('the Overview shows the colour key and the way back out of a row filter',async()=>{
+  const r=await p.evaluate(()=>{
+    const was=S.view;
+    S.view='overview'; S.range=qRange(2027,1); S.rmHideRows=null; S.state='all';
+    S.rmRow='arena'; render();
+    const out={key:document.querySelectorAll('.ov-wrap ~ .rm-key .rm-kitem, .rm-key .rm-kitem').length,
+      all:!!document.querySelector('[data-rmrow=""]'),
+      sel:!!document.querySelector('.rm-kitem.sel'),
+      panel:/Roadmap rows/.test(filterPanel())};
+    S.rmRow=''; S.view=was; render();
+    return out;});
+  if(r.key!==10)throw new Error('the Overview drew '+r.key+' key entries');
+  if(!r.all)throw new Error('nothing on the Overview can clear the row filter');
+  if(!r.sel)throw new Error('the key does not mark which row is being looked at');
+  if(!r.panel)throw new Error('the Filter panel does not offer Roadmap rows on the Overview');
+});
+
+/* 🐛 A CADENCE IS A FACT ABOUT THE RHYTHM, so it is read off the whole
+   period. Per month, a MONTHLY rhythm had one date and said nothing, and two
+   meetings 26 days apart inside one February were labelled "Monthly". */
+await step('a cadence is read over the period, not inside one month',async()=>{
+  const r=await p.evaluate(()=>{
+    const was=S.view;
+    const mk=(id,t,d)=>({id:'cal:'+id,graphId:id,cal:'mosaic',type:'cal',campus:'LA',
+      title:t,date:d,dateEnd:d,allDay:true});
+    ['2027-01-06','2027-02-03','2027-03-03'].forEach((d,i)=>EVENTS.push(mk('cl'+i,'Campus Leads',d)));
+    ['2027-02-02','2027-02-28'].forEach((d,i)=>EVENTS.push(mk('lm'+i,'Creative Leads',d)));
+    S.view='overview'; S.range=qRange(2027,1); S.rmRow=''; S.rmHideRows=null; S.state='all'; render();
+    const sec=[...document.querySelectorAll('.ov-sec')].find(x=>/Meeting Rhythms/.test(x.textContent));
+    const chips=sec?[...sec.querySelectorAll('.ov-ev')].map(x=>x.textContent.trim()):[];
+    EVENTS=EVENTS.filter(e=>!/^cal:(cl|lm)\d$/.test(e.id)); S.view=was; render();
+    return {chips};});
+  const cl=r.chips.filter(t=>/Campus Leads/.test(t));
+  if(cl.length!==3)throw new Error('a monthly rhythm drew '+cl.length+' entries over three months');
+  if(!cl.every(t=>/Monthly/.test(t)))
+    throw new Error('a monthly rhythm prints no cadence, so each entry reads as a one-off: '+cl.join(' | '));
+  /* And a month that holds two says so. One chip stands for the month, so
+     "Monthly" over two February meetings is a label its own month
+     contradicts unless the count is beside it. */
+  const lm=r.chips.filter(t=>/Creative Leads/.test(t));
+  if(lm.length!==1)throw new Error('two meetings in one February drew '+lm.length+' chips');
+  if(!/2 this month/.test(lm[0]))
+    throw new Error('a chip standing for two February meetings does not say so: "'+lm[0]+'"');
+});
+
+/* 🐛 THE STICKY MONTH BAND ONLY STICKS IF ITS BOX SCROLLS. overflow-x:auto
+   makes overflow-y compute to auto, so .ov-wrap IS the scrollport — and with
+   no height it never scrolled, so the band scrolled off with the page exactly
+   as a static header would. */
+await step('the Overview month band is in a box that can actually scroll',async()=>{
+  const r=await p.evaluate(()=>{
+    const was=S.view;
+    S.view='overview'; S.range=qRange(2027,1); render();
+    const w=document.querySelector('.ov-wrap'), band=document.querySelector('.ov-months');
+    const cw=getComputedStyle(w), cb=band?getComputedStyle(band):{};
+    const out={max:cw.maxHeight,oy:cw.overflowY,pos:cb.position};
+    S.view=was; render();
+    return out;});
+  if(r.pos!=='sticky')throw new Error('the month band is '+r.pos+', not sticky');
+  if(r.oy==='visible')throw new Error('the wrap does not scroll vertically, so nothing inside it can stick');
+  if(r.max==='none')throw new Error('.ov-wrap has no height, so it never scrolls and the band never sticks');
+});
+
+/* 🐛 THE LEGEND PRINTS IN COLOUR OR THE PRINTOUT SAYS NOTHING. The colour IS
+   the category, and print-color-adjust was set on named elements the key's
+   swatches descend from none of. */
+await step('every coloured thing prints in colour, the legend included',async()=>{
+  const r=await p.evaluate(()=>{
+    let onBody=false;
+    for(const sh of document.styleSheets){
+      let rules; try{rules=sh.cssRules;}catch(_){continue;}
+      for(const rl of rules||[]){
+        if(rl.conditionText==='print'||String(rl.cssText||'').startsWith('@media print')){
+          if(/(^|[{,\s])body[,\s{][^}]*print-color-adjust:\s*exact/.test(rl.cssText))onBody=true;
+        }}}
+    return {onBody};});
+  if(!r.onBody)throw new Error('print-color-adjust:exact is not on body, so anything not named loses its colour');
+});
+
+/* 🐛 THE ONE NEW ROW HAD NO HOVER TEXT, and it is the least self-explanatory
+   of the ten. */
+await step('every roadmap row says what it is for on hover',async()=>{
+  const miss=await p.evaluate(()=>RM_ROWS.filter(([k])=>!RM_WHAT[k]).map(([k])=>k));
+  if(miss.length)throw new Error('no hover text for: '+miss.join(', '));
+});
+
+/* 🐛 THE FOCUS DROP AND THE FOCUS USE ASK THE SAME QUESTION. focusFor()
+   requires e.cal; the drop did not, so a planning-board item named "Focus: …"
+   was taken off both views and then headed no month. */
+await step('a board item named like a focus is still drawn',async()=>{
+  const r=await p.evaluate(()=>{
+    const was=S.view;
+    EVENTS.push({id:'pm:focusy',type:'event',campus:'LA',title:'Focus: Q1 Culture',
+      date:'2027-02-03',dateEnd:'2027-02-03'});
+    S.view='roadmap'; S.range=qRange(2027,1); S.rmRow=''; S.rmHideRows=null; S.state='all'; render();
+    const bars=[...document.querySelectorAll('.rm-ev')].map(x=>x.getAttribute('aria-label')||'');
+    const feb=focusFor(2027,1);
+    EVENTS=EVENTS.filter(e=>e.id!=='pm:focusy'); S.view=was; render();
+    return {drawn:bars.some(t=>/Q1 Culture/.test(t)),feb};});
+  if(r.feb)throw new Error('a board item set the month\'s focus: "'+r.feb+'" — the focus comes off the shared calendar');
+  if(!r.drawn)throw new Error('the board item was dropped from the roadmap and used as nothing');
 });
 
 console.log('\nJS errors: '+(errs.length?'\n  '+errs.join('\n  '):'none'));

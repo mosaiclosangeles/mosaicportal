@@ -1397,7 +1397,13 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
 /* THE OVERVIEW. Months across the top, categories down the page — the shape
    that fits a sheet of paper. The month band sticks, because the whole point
    of reading down a category is knowing which month you are under. */
-.ov-wrap{border:1px solid var(--hairline);border-radius:var(--r-card);background:var(--surface);padding:12px;overflow-x:auto}
+/* 🐛 AND IT ONLY STICKS IF THIS BOX SCROLLS. overflow-x:auto makes overflow-y
+   compute to auto, so .ov-wrap IS the scrollport the band sticks inside — and
+   with no height it never scrolled, so the band scrolled off with the page
+   exactly as a static header would. The same clipping-chain trap this file
+   records for .rm-ev>span. The print rules already override max-height, so a
+   printed Overview is still its full length. */
+.ov-wrap{border:1px solid var(--hairline);border-radius:var(--r-card);background:var(--surface);padding:12px;overflow:auto;max-height:calc(100vh - 210px)}
 .ov-months,.ov-row{display:grid;grid-template-columns:repeat(var(--n),minmax(170px,1fr));gap:8px}
 .ov-months{position:sticky;top:0;z-index:3;background:var(--surface);padding-bottom:9px;margin-bottom:2px}
 .ov-m{background:#202020;color:#fff;border-radius:5px;padding:9px 12px;line-height:1.25;min-width:0}
@@ -1491,7 +1497,13 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
   .rm-grid{width:auto!important;min-width:0!important}
   .ov-months{position:static!important}
   .rm-row.rm-head,.rm-rowname,.rm-mcell>span{position:static!important}
-  .rm-ev,.ov-ev,.ov-m,.rm-rowname,.rm-tag{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  /* 🐛 ON EVERYTHING, which means on body. Named elements only, and the key's
+     swatches and the Overview's section bar descend from none of them — so a
+     printed roadmap kept its coloured bars and lost the legend that decodes
+     them, under a bullet in CLAUDE.md claiming every coloured thing was
+     covered. The colour IS the category, so a legend that prints blank is
+     worse than one that does not print. */
+  body,.rm-ev,.ov-ev,.ov-m,.rm-rowname,.rm-tag{print-color-adjust:exact;-webkit-print-color-adjust:exact}
   .ov-sec{break-inside:avoid}
   .ov-ev{font-size:9px;padding:4px 5px}
   .ov-ev small{font-size:8px}
@@ -4189,9 +4201,10 @@ function filterPanel(){
        in the roadmap tab, can the filter be focused on like the categories...
        All of them should be defaulted selected, but then if I want to unselect
        some, I should have the option to do that"). It only appears on the
-       Roadmap, because the nine categories mean nothing in Month or List, and
-       everything is on until somebody switches it off. */
-    (S.view==='roadmap'?row('rmrow','Roadmap rows',
+       Roadmap and the Overview, because the categories mean nothing in Month
+       or List, and everything is on until somebody switches it off. The
+       Overview obeys the same two filters, so it needs the same way out. */
+    ((S.view==='roadmap'||S.view==='overview')?row('rmrow','Roadmap rows',
       (S.rmHideRows&&S.rmHideRows.size)
         ?RM_ROWS.filter(([k])=>!S.rmHideRows.has(k)).map(([,l])=>esc(l)).join(', ')||'None'
         :'<span class="fall">All</span>',
@@ -4297,6 +4310,7 @@ const RM_WHAT={
   msc:'MSC: releases, shows and tours.',
   campuses:'Every campus other than LA and New York — Chicago, London, Mexico, Ecuador.',
   arena:'The Arena calls and anything else under the Arena.',
+  meetings:'The standing meeting rhythms \u2014 Executive, Campus Leads, Creative Leads, Team Leads and the huddle.',
   erm:'Erwin\u2019s own travel and the trips around it.',
   other:'What the city is doing — marathons, parades, road closures — plus anything that fits nowhere else.'
 };
@@ -4455,7 +4469,19 @@ const RM_PERSONAL=[
   /^(?=[\s\S]*\b(erwin|erm|kim|mariah|aaron)\b)(?=[\s\S]*\b(b['\u2019-]?day|birthday)\b)/i
 ];
 const rmIsPersonal=e=>{const t=rawT(e);return RM_PERSONAL.some(rx=>rx.test(t));};
-const rmIsStaff=e=>!RM_HOLIDAY.test(rawT(e))&&!RM_CITY.test(rawT(e))&&!rmIsPersonal(e)&&(RM_STAFF.test(rawT(e))||(laneOf(e)==='staff'&&!RM_NAMED.has(rmRow(e))));
+/* 🐛 A NAMED ROW IS EXEMPT FROM THE LANE TEST — AND `meetings` HAD TO BE
+   EXEMPT FROM THE TITLE TEST TOO. RM_STAFF matches "huddle" and "staff
+   meeting" BY TITLE, and that half fires first, so the Team Huddle (thirteen
+   entries a quarter) and the Staff Meeting — the two rhythms RM_MEET was
+   written to rescue from Mosaic LA — were dropped as noise by both
+   roadmapBody and overviewBody. Five of eight fixture entries drew nothing on
+   either view while this file's own new section described them as drawn.
+   The row is the test: RM_MEET is checked before every campus rule, so
+   landing in `meetings` means somebody named this as a standing rhythm. The
+   exemption is deliberately that row ALONE and not RM_NAMED at large —
+   widening it would un-hide "Erwin PTO", which rmRow files under erm, and
+   that is the staff noise a trip may not gather. */
+const rmIsStaff=e=>!RM_HOLIDAY.test(rawT(e))&&!RM_CITY.test(rawT(e))&&!rmIsPersonal(e)&&rmRow(e)!=='meetings'&&(RM_STAFF.test(rawT(e))||(laneOf(e)==='staff'&&!RM_NAMED.has(rmRow(e))));
 /* MERGE FIRST, THEN FILTER — the same order the calendar learned the hard way,
    and for the same reason. An event invited onto Erwin's calendar from the
    shared one is TWO rows in EVENTS carrying one iCalUId; deduping on the exact
@@ -4471,7 +4497,12 @@ const rmIsStaff=e=>!RM_HOLIDAY.test(rawT(e))&&!RM_CITY.test(rawT(e))&&!rmIsPerso
 function rmCards(){
   // A "Focus: Culture" entry is the month's HEADER, never a bar — see
   // RM_FOCUS. Dropped here so it cannot also draw a one-day chip.
-  const base=mergeCards(EVENTS.filter(e=>e.date&&laneOf(e)&&!rmFocusOf(e)),{loose:true})
+  // 🐛 AND IT ASKS WHAT focusFor() ASKS. focusFor() requires e.cal — the
+  // month's focus comes off the shared calendar — while this dropped ANY
+  // event whose title read "Focus: …", a planning-board item included. Such an
+  // item was removed from both views and then headed no month: taken off the
+  // page and used for nothing.
+  const base=mergeCards(EVENTS.filter(e=>e.date&&laneOf(e)&&!(e.cal&&rmFocusOf(e))),{loose:true})
          .filter(c=>(c.parts||[c]).some(shown));
   // Hidden entries are NOT dropped here: roadmapBody filters them, so it can
   // count them first. Dropping them here made the printed count always zero —
@@ -5526,6 +5557,19 @@ function rmRangeGrid(from,to,cards,opts){
    sheet of paper, where the day grid is the shape that answers "when".
    Nothing here is a second source: it calls rmCards() and rmRow() like
    everything else, so a date approved on the Calendar moves here too. */
+/* THE COLOUR KEY, FOR BOTH ROADMAP VIEWS. `off` is a category switched off in
+   the Filter panel (struck through), `sel` is the one being looked at right
+   now. Without `sel` the key stayed uniform while the grid behind it was
+   narrowed to one row, which is how a filtered page reads as a broken one.
+   🐛 It was built inside roadmapBody, so the Overview — which obeys S.rmRow
+   and S.rmHideRows exactly as the Roadmap does, and is where clicking a row on
+   the Roadmap leaves you — drew ONE section, a footer counting only what
+   survived, and NOTHING saying the page was filtered or any control that could
+   undo it. "A row that quietly disappears reads as 'this is everything'" is
+   this file's own rule, and the Overview was breaking it on both filters. */
+function rmKeyHtml(){
+  return RM_ROWS.map(([k,label,hue])=>'<span class="rm-kitem'+((S.rmHideRows&&S.rmHideRows.has(k))?' off':'')+(S.rmRow===k?' sel':'')+(S.rmRow&&S.rmRow!==k?' dim':'')+'" data-rmrow="'+k+'" title="'+esc(RM_WHAT[k]||'')+'"><i style="background:'+hue+'"></i>'+esc(label)+'</span>').join('');
+}
 function overviewBody(){
   const r=curRange(), from=D(r.from), to=D(r.to);
   // Every month the period touches, in order.
@@ -5546,12 +5590,24 @@ function overviewBody(){
      is the Sunday Gathering problem by another name. Collapsed to the first in
      each month with its cadence underneath — which is how Carlos's roadmap
      reads it, and what makes it a RHYTHM rather than a list. */
+  /* 🐛 OVER THE WHOLE PERIOD, NOT INSIDE ONE MONTH. It was handed one month's
+     dates, which got it wrong in both directions: a MONTHLY rhythm has one
+     entry a month, so ds.length<2 returned '' and three Campus Leads drew as
+     three unexplained one-offs; and two meetings on the 2nd and the 28th of
+     one February are a 26-day gap, so two meetings in a month were labelled
+     "Monthly". The cadence is a fact about the rhythm, so it is read off every
+     occurrence in the period and then looked up per month. */
   const cadence=ds=>{
     if(ds.length<2)return '';
     const gaps=ds.slice(1).map((d,i)=>Math.round((D(d)-D(ds[i]))/864e5));
     const g=gaps.sort((a,b)=>a-b)[Math.floor(gaps.length/2)];
     return g<=1?'Daily':g<=8?'Weekly':g<=16?'Every other week':g<=24?'Twice a month':'Monthly';
   };
+  const CAD={};
+  (()=>{const by={};
+    cards.filter(c=>rmRow(c)==='meetings').forEach(c=>{
+      const k=spkKey(rmT(c))||rmT(c);(by[k]=by[k]||[]).push(c.date);});
+    Object.keys(by).forEach(k=>{CAD[k]=cadence(by[k].slice().sort());});})();
   const cellOf=(rowKey,mon)=>{
     let mine=cards.filter(c=>rmRow(c)===rowKey&&(()=>{
       const a=D(c.date), b=D(c.dateEnd||c.date);
@@ -5563,27 +5619,47 @@ function overviewBody(){
     if(rowKey==='meetings'){
       const by={};
       mine.forEach(c=>{const k=spkKey(rmT(c))||rmT(c);(by[k]=by[k]||[]).push(c);});
+      /* AND THE COLLAPSE SAYS HOW MANY IT COLLAPSED. One chip stands for
+         every occurrence in the month, so a cadence alone can read as a
+         single meeting — and worse, two meetings 26 days apart inside one
+         February read as "Monthly", a label its own month contradicts. The
+         count was computed as ovCount and never printed; it is the thing that
+         stops the collapse telling a story the dates do not support. */
       mine=Object.keys(by).map(k=>{
-        const g=by[k]; const lead=g[0];
-        return Object.assign({},lead,{ovNote:cadence(g.map(x=>x.date)),ovCount:g.length});
+        const g=by[k]; const lead=g[0]; const cad=CAD[k]||'';
+        return Object.assign({},lead,{
+          ovNote:cad+(g.length>1?(cad?' · ':'')+g.length+' this month':'')});
       }).sort((a,b)=>D(a.date)-D(b.date));
     }
     return mine;
   };
-  const day=c=>{
+  /* 🐛 THE DAY IS READ AGAINST THE COLUMN IT IS DRAWN IN. cellOf deliberately
+     repeats a run in every month it touches, and this read the card's own
+     start date and knew nothing about the month — so Jesus 2027 (3 Jan – 31
+     Mar) printed "03 →" in February and in March, which reads as starting on
+     the 3rd of each, and Winter Camp (26 Feb – 4 Mar) printed "26 →" in MARCH,
+     a start three weeks after it ended. An arrow says "continues": it points
+     back when the run began before this month and forward when it goes past
+     its end. */
+  const day=(c,mon)=>{
     const a=D(c.date), b=D(c.dateEnd||c.date);
-    const inMon=d=>d.getMonth();
     const n=x=>String(x.getDate()).padStart(2,'0');
-    return same(a,b)?n(a):(a.getMonth()===b.getMonth()?n(a)+'–'+n(b):n(a)+' →');
+    if(!mon)return same(a,b)?n(a):(a.getMonth()===b.getMonth()&&a.getFullYear()===b.getFullYear()?n(a)+'–'+n(b):n(a)+' →');
+    const first=new Date(mon.y,mon.m,1), last=new Date(mon.y,mon.m+1,0);
+    const startsHere=a>=first, endsHere=b<=last;
+    if(startsHere&&endsHere)return same(a,b)?n(a):n(a)+'–'+n(b);
+    if(startsHere)return n(a)+' \u2192';
+    if(endsHere)return '\u2190 '+n(b);
+    return '\u2190 \u2192';
   };
-  const chip=(c,rowKey)=>{
+  const chip=(c,rowKey,mon)=>{
     const hue=(RM_ROWS.find(x=>x[0]===rowKey)||[])[2]||'#888';
     const f=rowFill(hue);
     const note=c.ovNote?'<small>'+esc(c.ovNote)+'</small>':'';
     return '<button class="ov-ev" data-ev="'+esc(c.evId||c.id)+'" '+
       'style="--c:'+hue+';background:'+f.bg+';color:'+f.ink+'" '+
       'aria-label="'+esc(rmT(c)+(c.ovNote?' — '+c.ovNote:''))+'">'+
-      '<span class="ov-d">'+esc(day(c))+'</span>'+esc(rmT(c))+note+'</button>';
+      '<span class="ov-d">'+esc(day(c,mon))+'</span>'+esc(rmT(c))+note+'</button>';
   };
   const head='<div class="ov-months" style="--n:'+months.length+'">'+
     months.map(mo=>{const f=focusFor(mo.y,mo.m);
@@ -5595,11 +5671,16 @@ function overviewBody(){
       if(!cells.some(c=>c.length))return '';
       return '<section class="ov-sec"><h2 style="--c:'+hue+'">'+esc(label)+'</h2>'+
         '<div class="ov-row" style="--n:'+months.length+'">'+
-        cells.map(list=>'<div class="ov-cell">'+list.map(c=>chip(c,k)).join('')+'</div>').join('')+
+        cells.map((list,i)=>'<div class="ov-cell">'+list.map(c=>chip(c,k,months[i])).join('')+'</div>').join('')+
         '</div></section>';
     }).join('');
   const total=cards.length;
-  return '<div class="ov-wrap">'+head+(rows||'<div class="empty">Nothing on the roadmap in this period.</div>')+'</div>'+
+  return '<div class="rm-bar"><div class="sub">'+esc(periodLabel())+' · '+total+
+      (S.state==='pending'?' still pending':S.state==='approved'?' approved':' on the roadmap')+'</div>'+
+      (S.rmRow?'<div class="rm-tools"><button class="btn-ghost" data-rmrow="">All rows</button></div>':'')+
+    '</div>'+
+    '<div class="ov-wrap">'+head+(rows||'<div class="empty">Nothing on the roadmap in this period.</div>')+'</div>'+
+    '<div class="rm-key">'+rmKeyHtml()+'</div>'+
     '<div class="ov-foot">'+total+' on the roadmap · '+esc(fmtRange(r.from,r.to))+
     '. A focus is set by naming an entry "Focus: Culture" on the shared calendar.</div>';
 }
@@ -5614,9 +5695,13 @@ function roadmapBody(){
      I already told you we don't need that... If I want to see staff, that's
      something that I can take off and on on the month view or the list view of
      the whole calendar. But for the roadmap, it's not necessary").
-     So no toggle and no count. Birthdays, PTO, office closures and the weekly
-     huddle are simply not roadmap work, and the Calendar's own Month and List
-     still show every one of them. The earlier "print what is hidden" rule was
+     So no toggle and no count. Birthdays, PTO and office closures are simply
+     not roadmap work, and the Calendar's own Month and List still show every
+     one of them.
+     THE HUDDLE IS NO LONGER ONE OF THEM. It was, and this comment went on
+     saying so for a day after Meeting Rhythms arrived on 2 Dec naming it — a
+     row written to rescue the huddle sitting above a comment calling it
+     noise, which is how rmIsStaff came to drop it on both views. The earlier "print what is hidden" rule was
      written for a toggle that no longer exists. */
   const shownNow=span.filter(c=>!rmIsStaff(c)&&!rmIsHidden(c)&&inRow(c));
   const evs=shownNow.filter(inState);
@@ -5649,7 +5734,7 @@ function roadmapBody(){
      one being looked at right now. Without `sel` the key stayed uniform while
      the grid behind it was narrowed to one row, which is how a filtered page
      reads as a broken one. */
-  const key=RM_ROWS.map(([k,label,hue])=>'<span class="rm-kitem'+((S.rmHideRows&&S.rmHideRows.has(k))?' off':'')+(S.rmRow===k?' sel':'')+(S.rmRow&&S.rmRow!==k?' dim':'')+'" data-rmrow="'+k+'" title="'+esc(RM_WHAT[k]||'')+'"><i style="background:'+hue+'"></i>'+esc(label)+'</span>').join('');
+  const key=rmKeyHtml();
   return '<div class="rm-bar">'+
       '<div class="sub">'+esc(periodLabel())+' · '+evs.length+
       (S.state==='pending'?' still pending':S.state==='approved'?' approved':' on the roadmap')+
@@ -8164,11 +8249,16 @@ function pendingBox(card){
    as anybody reading can tell. Each part keeps its own dates and opens its own
    card, so nothing about the grouping is one-way. */
 function tripBox(e){
-  /* ON THE ROADMAP ONLY. The grouping is a Roadmap idea, and RM_TRIP_OF is
-     filled where the Roadmap's bars are built — so on Month or List it would
-     be answering from whatever the Roadmap last drew, which is stale the
-     moment anything changes. The Calendar shows each entry as itself. */
-  if(S.view!=='roadmap')return '';
+  /* ON A ROADMAP VIEW ONLY — the Roadmap or the Overview. RM_TRIP_OF is
+     filled by rmCards(), which BOTH of them call, so both group a trip into
+     one entry; on Month or List it would be answering from whatever was last
+     drawn, which is stale the moment anything changes, and the Calendar shows
+     each entry as itself anyway.
+     🐛 It said `roadmap` by name, so a trip opened from the Overview grouped
+     its nights and then offered no way back to them — three real entries off
+     the chip and off the card, which is this function's own comment two lines
+     up describing what it must never do. */
+  if(!rmViewOn())return '';
   const parts=e&&tripFor(e.id);
   if(!parts||parts.length<2)return '';
   const row=p=>{
@@ -8917,7 +9007,16 @@ async function calInvoke(body){
    from HOME would have been merged by the Roadmap's loose rule — which is
    exactly the "Leadership Advance" / "Leadership Advance Prep Call" pair that
    rule must never join anywhere else. Codex, 2 Dec. */
-function cardMerge(list){ return mergeCards(list,(onCalPage()&&S.view==='roadmap')?{loose:true}:undefined); }
+/* 🐛 THE OVERVIEW IS THE SAME READ, so it is the same merge. The gate asked
+   for S.view==='roadmap' by name, and the Overview draws from rmCards() —
+   which merges loosely — so its chips were joined and the card opened from one
+   was rebuilt STRICTLY. "Team Night?" on the shared calendar and "Mosaic Team
+   Night" on Erwin's drew one chip and then a card saying it lives on one
+   calendar, with a + offering to add it to the other, where it already is.
+   action:"copy" writes a new event, so taking that offer makes a third copy —
+   verbatim the 2 Dec regression, one view along. */
+const rmViewOn=()=>onCalPage()&&(S.view==='roadmap'||S.view==='overview');
+function cardMerge(list){ return mergeCards(list,rmViewOn()?{loose:true}:undefined); }
 /* The merged card an entry belongs to, with every part — the shared calendar's
    copy, Erwin's, the board's. Approving and adding to Erwin's calendar act on
    the card, not on whichever copy happened to be clicked. */

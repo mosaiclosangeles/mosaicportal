@@ -1079,7 +1079,73 @@ none of them is a second source.
   landscape, every control hidden, the scrollers told to be as tall as their
   contents, and **`print-color-adjust:exact` on every coloured thing**: a
   roadmap printed in greyscale says nothing, because the colour IS the
-  category.
+  category. 🐛 That bullet was not true as written — the property was on five
+  named elements, and the colour key's swatches and the Overview's section bar
+  descend from none of them, so a printout kept its coloured bars and lost the
+  legend that decodes them. It is on `body`, which is what "every" means.
+
+### What the self-review of that commit found (3 Dec)
+
+Codex was out of review credits, so the pass was ours — see CLAUDE.md in
+mosaic-mcp-connectors for the method. Nine findings, every one reproduced on
+the real page, and the pattern in them is worth more than the list: **the
+Overview is a second VIEW of the same cards, so every rule written for the
+Roadmap had to be asked about it too.** Six of the nine were a gate reading
+`S.view==='roadmap'` by name where it meant "a roadmap view".
+
+- 🐛 **A NAMED ROW IS EXEMPT FROM THE LANE TEST — `meetings` HAD TO BE EXEMPT
+  FROM THE TITLE TEST TOO.** `RM_STAFF` matches `huddle` and `staff meeting`
+  by TITLE, and that half of `rmIsStaff` fires before the `RM_NAMED` lane
+  exemption — so the Team Huddle (thirteen entries a quarter) and the Staff
+  Meeting, the two rhythms `RM_MEET` was written to rescue, were dropped as
+  noise on both views while the section above described them as drawn. The
+  exemption is that ONE row, not `RM_NAMED` at large: widening it would
+  un-hide "Erwin PTO", which `rmRow` files under `erm`, and that is the staff
+  noise a trip may not gather. The test was green through it because it asked
+  about "Campus Leads Meeting" — the one `RM_MEET` title that does not also
+  match `RM_STAFF`. Right property, wrong input.
+- 🐛 **A card opened from the Overview must merge the way the Overview
+  merged** — the 2 Dec rule, one view along. `rmViewOn()` is the one question
+  `cardMerge()` and `tripBox()` both ask now. Without it the Overview drew one
+  chip for "Team Night?" and "Mosaic Team Night" and then a card saying it
+  lives on one calendar, with a `+` offering to add it to the other, where it
+  already was — a third copy of the thing the merge exists to consolidate.
+- 🐛 **A trip opened from the Overview lost everything it swallowed.** Same
+  gate, and `tripBox`'s own comment states the rule it was breaking: a detail
+  that is neither on the bar nor on the card has been deleted as far as
+  anybody reading can tell.
+- 🐛 **A run reads its day against the COLUMN it is drawn in.** `cellOf`
+  repeats a run in every month it touches and `day()` read the card's own
+  start date, so Jesus 2027 printed "03 →" in February and March, and Winter
+  Camp (26 Feb – 4 Mar) printed "26 →" in MARCH — a start three weeks after it
+  ended. An arrow now points back when the run began earlier and forward when
+  it runs past the month's end.
+- 🐛 **A filtered Overview says so, and can be undone.** It obeys `S.rmRow`
+  and `S.rmHideRows` — clicking a row on the Roadmap sets the first — and drew
+  no colour key, no All rows, no chip, and a footer counting only what
+  survived. Every control lived in `.rm-bar`, which the Overview does not
+  render. `rmKeyHtml()` is the one key both views draw, and the Filter panel's
+  Roadmap rows row is open to both. "A row that quietly disappears reads as
+  'this is everything'" is this file's own rule and the Overview was breaking
+  it on both filters at once.
+- 🐛 **A cadence is a fact about the RHYTHM, so it is read over the whole
+  period.** Computed inside one month it was wrong in both directions: a
+  MONTHLY rhythm has one entry a month, so it printed nothing and three Campus
+  Leads read as three unexplained one-offs; and two meetings on the 2nd and
+  28th of one February are a 26-day gap, so two meetings in a month were
+  labelled "Monthly". **And the collapse now says how many it collapsed** —
+  one chip stands for the month, so the count is what stops the label telling
+  a story the dates do not support. (`ovCount` was computed and never printed.)
+- 🐛 **The sticky month band only sticks if its box scrolls.** `overflow-x:auto`
+  makes `overflow-y` compute to `auto`, so `.ov-wrap` IS the scrollport — and
+  with no height it never scrolled, so the band scrolled off with the page
+  exactly as a static header would. The same clipping-chain trap this file
+  records for `.rm-ev>span`. The print rules already override `max-height`.
+- 🐛 **The focus DROP and the focus USE must ask the same question.**
+  `focusFor()` requires `e.cal`; `rmCards()`'s drop did not, so a planning-board
+  item named "Focus: …" was taken off both views and then headed no month.
+- `RM_WHAT` had no `meetings` entry, so the one new and least
+  self-explanatory row was the only one of the ten with no hover text.
 
 What was deliberately NOT copied from Carlos's page: it is a static file with
 every event typed into a JavaScript array, and it stops at April. Ours stays
