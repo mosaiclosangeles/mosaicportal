@@ -34,6 +34,10 @@ const open=async({w=1400,h=950,rights={see_erwin:true,can_edit:true},mobile=fals
           erwin:body.erwinId?{ok:true,subject:'Team Night (test)'}:null},error:null};}
       if(body.action==='copy'||body.action==='copy_to_erwin'){const sh=fix.find(e=>e.graphId===body.id);
         return {data:{ok:true,event:Object.assign({},sh,{id:'erwin:copy',graphId:'copy',cal:'erwin',uid:'UID-COPY'})},error:null};}
+      if(body.action==='update'){const sh=fix.find(e=>e.graphId===body.id)||fix[0];
+        return {data:{ok:true,event:Object.assign({},sh,
+          {title:(body.title!==undefined?body.title+' (Renamed by Outlook)':sh.title),
+           notes:(body.notes!==undefined?body.notes:sh.notes)})},error:null};}
       if(body.action==='create')return {data:{ok:true,event:{id:'cal:new',graphId:'new',cal:'mosaic',title:body.title+(body.pending?'?':''),
         date:body.date,end:body.end,allDay:true,pending:!!body.pending,categories:[body.pending?'Pending':'Approved'],kind:'cal'}},error:null};
       const evs=fix.filter(e=>e.cal!=='erwin'||(body.include||[]).includes('erwin'));
@@ -88,9 +92,12 @@ await step('the Pending filter (in the Filter panel) shows only proposed dates, 
   await p.click('.calchips [data-fx="status"]');
   if(await p.evaluate(()=>S.state)!=='all')throw new Error('the chip × did not clear it');
 });
-await step('opens on Q1 2027 in the time range, beside Month / List only',async()=>{
+await step('opens on Q1 2027 in the time range, beside Roadmap / Overview / Month / List',async()=>{
+  // An admin has the Roadmap by default (Hannita, 1 Dec), so there are three
+  // views here; it still opens on Month.
   const views=await p.$$eval('.seg button[data-view]',n=>n.map(x=>x.textContent.trim()));
-  if(views.join('|')!=='Month|List')throw new Error('views: '+views.join('|'));
+  if(views.join('|')!=='Roadmap|Overview|Month|List')throw new Error('views: '+views.join('|'));
+  if(await p.evaluate(()=>S.view)!=='month')throw new Error('opened on '+await p.evaluate(()=>S.view));
   const sel=await p.$eval('[data-timeframe] option[value=""]',o=>o.textContent);
   if(sel!=='Q1 '+Y)throw new Error('time range reads '+sel);
   const months=await p.$$eval('.mv-month b',n=>n.map(x=>x.textContent));
@@ -257,6 +264,104 @@ await step('New has no Outlook form',async()=>{
   await p.click('[data-new]');
   if(await p.$('#nfTitle'))throw new Error('form shown');
 });
+/* EDIT IN PLACE (Hannita, 2 Dec: "Can we have an edit option here? It should
+   be available only for admin users", then "I want to be able to double click
+   something and edit or click the pencil next to the title"). */
+await step('an admin edits the title from the card, and Outlook decides what it says',async()=>{
+  await p.evaluate(()=>{ME.role='admin';ME.preview=null;CAL_RIGHTS.can_edit=true;openCard('cal:a1');});
+  await p.waitForSelector('#cardWrap h1 .cedit',{timeout:8000});
+  await p.click('#cardWrap h1 .cedit');
+  await p.waitForSelector('#ceditIn',{timeout:8000});
+  await p.fill('#ceditIn','Test Vision Sunday — Renamed');
+  const n=calls.length;
+  await p.click('[data-ceditsave]');
+  await p.waitForFunction(()=>!document.getElementById('ceditIn'),{timeout:8000}).catch(()=>{});
+  const sent=calls.slice(n).find(c=>c.action==='update');
+  if(!sent)throw new Error('no update was sent: '+JSON.stringify(calls.slice(n)));
+  if(sent.title!=='Test Vision Sunday — Renamed')throw new Error('sent '+sent.title);
+  if(sent.cal!=='mosaic')throw new Error('wrote to '+sent.cal);
+  const shown=await p.textContent('#cardWrap h1');
+  // the stub answers with Outlook's own version, which is what must be drawn
+  if(!/Renamed by Outlook/.test(shown))
+    throw new Error('the card shows what was typed, not what Outlook stored: '+shown);
+});
+await step('double-clicking the description opens the same editor',async()=>{
+  await p.dblclick('#cardWrap .desc');
+  await p.waitForSelector('#ceditIn',{timeout:8000});
+  await p.click('[data-ceditcancel]');
+  if(await p.$('#ceditIn'))throw new Error('Cancel left the editor open');
+});
+/* 🐛 EDIT THE SOURCE THE CARD IS SHOWING. A card can merge the planning
+   board's item with Outlook's copy, and the fields on screen are the CLICKED
+   part's — but cardEditPart preferred the Outlook part whatever was shown, so
+   the pencil beside the board's title saved to Outlook: the field on screen
+   did not change and a different source quietly did. Codex, 2 Dec. */
+await step('on a merged card the pencil edits the part being shown',async()=>{
+  const r=await p.evaluate(()=>{
+    ME.role='admin'; ME.preview=null; CAL_RIGHTS.can_edit=true;
+    // the SAME day and title as the Outlook fixture cal:a1, so the two merge
+    // into one card — which is the case this guards
+    // the Outlook fixture's CURRENT day and title — an earlier step in this
+    // file renames it, so hard-coding the title merges nothing
+    const ol=EVENTS.find(x=>x.id==='cal:a1');
+    const day=ol.date;
+    EVENTS.push({id:'pm:merged-item:'+day,type:'event',title:ol.title,
+      boardId:'merged-item',campus:'LA',date:day,dateEnd:day,desc:'from the board'});
+    const card=cardOf('pm:merged-item:'+day)||EVENTS.find(x=>x.id==='pm:merged-item:'+day);
+    const parts=(card.parts||[card]).map(x=>x.id);
+    const onBoard=cardEditPart(card,EVENTS.find(x=>x.id==='pm:merged-item:'+day));
+    const outlookPart=EVENTS.find(x=>x.id==='cal:a1');
+    const onOutlook=cardEditPart(cardOf('cal:a1')||outlookPart,outlookPart);
+    EVENTS=EVENTS.filter(e=>e.id!=='pm:merged-item:'+day); render();
+    return {parts,
+      board:onBoard?(onBoard.board||onBoard.id):null,
+      outlook:onOutlook?(onOutlook.graphId||onOutlook.id):null};});
+  if(r.parts.length<2)
+    throw new Error('the fixture did not merge, so this proves nothing: '+JSON.stringify(r.parts));
+  if(r.board!=='merged-item')
+    throw new Error('the pencil on a board item does not edit the board: '+r.board+' (parts '+r.parts+')');
+  if(!r.outlook)throw new Error('an Outlook entry lost its pencil: '+r.outlook);
+});
+await step('nobody but an admin is offered a pencil',async()=>{
+  const r=await p.evaluate(()=>{
+    const out={};
+    ME.role='staff'; openCard('cal:a1'); out.staff=!!document.querySelector('#cardWrap .cedit');
+    ME.role='admin'; ME.preview='staff'; openCard('cal:a1'); out.preview=!!document.querySelector('#cardWrap .cedit');
+    ME.preview=null; CAL_RIGHTS.can_edit=false; openCard('cal:a1'); out.noWrite=!!document.querySelector('#cardWrap .cedit');
+    CAL_RIGHTS.can_edit=true; openCard('cal:a1'); out.admin=!!document.querySelector('#cardWrap .cedit');
+    closeCard(); return out;});
+  if(r.staff)throw new Error('a staff account is offered the pencil');
+  if(r.preview)throw new Error('previewing a role still shows the pencil');
+  if(r.noWrite)throw new Error('somebody who may not write the calendar is offered the pencil');
+  if(!r.admin)throw new Error('an admin is NOT offered the pencil');
+});
+await p.close();
+
+/* 🐛 THE PERIOD PICKER REACHES FURTHER BACK THAN THE READ DOES (Hannita,
+   2 Dec: "i still do not see 2026"). The list offers last year, and the read
+   starts 120 days ago — so picking last year drew eleven empty months under a
+   subtitle saying hundreds of things were on it. An empty grid under a count
+   reads as a broken page, not as dates nobody fetched. */
+console.log('--- a period outside the loaded window is fetched ---');
+p=await open();
+await step('picking last year asks Outlook for last year',async()=>{
+  await p.waitForFunction(()=>CAL_WINDOW&&CAL_WINDOW.from,{timeout:12000});
+  const first=await p.evaluate(()=>CAL_WINDOW.from);
+  const last=String(new Date().getFullYear()-1);
+  if(first<=last+'-01-01')throw new Error('the default window already reaches '+first+', so this proves nothing');
+  const n=calls.length;
+  await p.evaluate(y=>{S.tf='year:'+y;S.range={from:y+'-01-01',to:y+'-12-31'};render();},last);
+  await p.waitForFunction(w=>CAL_WINDOW.from<w,{timeout:12000},first).catch(()=>{});
+  const after=await p.evaluate(()=>CAL_WINDOW.from);
+  const asked=calls.slice(n).map(c=>c.start).filter(Boolean);
+  if(after>=first)throw new Error('the window never widened: still '+after);
+  if(!asked.some(st=>st<=last+'-01-01'))
+    throw new Error('no request was made for last year: '+JSON.stringify(asked));
+  // and it asks ONCE, not on every render
+  const n2=calls.length;
+  await p.evaluate(()=>{render();render();});
+  if(calls.length>n2)throw new Error('re-rendering asked again — '+(calls.length-n2)+' more requests');
+});
 await p.close();
 
 console.log('--- the last load is drawn at once ---');
@@ -321,8 +426,13 @@ for(const w of [390,375,320]){
     if(r.w>r.iw)throw new Error('page is '+r.w+'px wide');
   });
   await step(w+'px: + and Filter do not touch, and Filter opens under the header',async()=>{
+    // The separation between the two boxes on whichever side they are apart.
+    // It used to measure only "+ is right of Filter" and "Filter is below +",
+    // so once Filter moved to the right-hand end of its row — with + still
+    // floating hundreds of pixels BELOW it — the one real gap, the vertical
+    // one, was the term that was never measured and the pair read as touching.
     const r=await p.evaluate(()=>{const a=document.querySelector('.calnew').getBoundingClientRect(),b=document.querySelector('.fbtn').getBoundingClientRect();
-      return {gap:Math.max(a.left-b.right,b.top-a.bottom)};});
+      return {gap:Math.max(a.left-b.right,b.left-a.right,a.top-b.bottom,b.top-a.bottom)};});
     if(r.gap<6)throw new Error('gap '+r.gap+'px');
     await p.tap('[data-fpanel]');
     const q=await p.evaluate(()=>({pop:document.getElementById('fPop').getBoundingClientRect().top,head:document.querySelector('.calhead').getBoundingClientRect().bottom}));

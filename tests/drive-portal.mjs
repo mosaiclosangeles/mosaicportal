@@ -355,6 +355,63 @@ await step('only a Sunday gathering claims a Sunday attendance',async()=>{
   if(!r.gathering)throw new Error('the Sunday gathering lost its numbers');
   if(r.nested)throw new Error('an item nested under the Sunday still claims its attendance');
 });
+/* THE NUMBERS PANEL (Hannita, 2 Dec): "these are missing commas, so it's a
+   little bit funny"; "it'll be cool if I can hover over the boxes of that
+   little graph"; and the headline "we can just remove... that should just be
+   used for the pending attendance. And once we have it, it will be filled."
+   The six-week average was printed in the SAME box, at the same size, where a
+   counted Sunday prints its own attendance — one number standing in for
+   another with only a caption to tell them apart. */
+await step('a Sunday with no attendance yet says so, and every bar carries its figure',async()=>{
+  const r=await p.evaluate(()=>{
+    const keep=JSON.stringify(METRICS_BY_CAMPUS), keepC=JSON.stringify(CAMPUSES), keepE=EVENTS.slice();
+    CAMPUSES=[{id:'c-la',name:'Los Angeles'}];
+    const by={};
+    // five counted Sundays, all over a thousand so the commas matter
+    [['2026-10-25',1180],['2026-11-01',1240],['2026-11-08',1310],
+     ['2026-11-15',1222],['2026-11-22',1408]].forEach(([k,a])=>{by[k]={a:a,k:120,n:0};});
+    METRICS_BY_CAMPUS={'c-la':by}; METRICS_LOADED=true;
+    const future='2027-01-17', past='2026-11-22';
+    const mk=(id,date)=>({id:'pm:'+id+':'+date,type:'event',title:'Sunday Gathering',
+      boardId:id,campus:'LA',date:date,dateEnd:date,isGathering:true,desc:''});
+    EVENTS=keepE.concat([mk('sun-future',future),mk('sun-past',past)]);
+    const grab=id=>{S.eventId=id;const d=document.createElement('div');d.innerHTML=pageEvent();
+      return {text:d.textContent,
+        bars:[...d.querySelectorAll('.bar-v')].map(b=>b.getAttribute('title')||'')};};
+    const out={future:grab('pm:sun-future:'+future), past:grab('pm:sun-past:'+past)};
+    EVENTS=keepE; METRICS_BY_CAMPUS=JSON.parse(keep); CAMPUSES=JSON.parse(keepC);
+    return out;});
+  if(!/attendance pending/.test(r.future.text))
+    throw new Error('a Sunday that has not happened does not say its attendance is pending');
+  if(/recent Sunday avg/.test(r.future.text))
+    throw new Error('the six-week average is still printed where an attendance goes');
+  if(!r.future.bars.length)throw new Error('no bars were drawn');
+  if(!r.future.bars.every(t=>t))
+    throw new Error('a bar carries no figure on hover: '+JSON.stringify(r.future.bars));
+  if(!r.future.bars.some(t=>/1,408/.test(t)))
+    throw new Error('a four-figure attendance has no comma: '+JSON.stringify(r.future.bars));
+  if(!r.future.bars.some(t=>/not counted yet/.test(t)))
+    throw new Error("the Sunday being read has no bar saying it is not counted yet");
+  if(!/1,408/.test(r.past.text))
+    throw new Error('a counted Sunday prints its attendance without a comma: '+r.past.text.slice(0,200));
+});
+/* Every four-figure number on a card got a comma except the most-read one:
+   Home's own attendance card, which still printed "1239". */
+await step("Home's attendance card has its comma too",async()=>{
+  const r=await p.evaluate(()=>{
+    const keep=JSON.stringify(METRICS_BY_CAMPUS), keepC=JSON.stringify(CAMPUSES), keepS=S.section;
+    CAMPUSES=[{id:'c-la',name:'Los Angeles',active:true}];
+    const k=key(TODAY);
+    METRICS_BY_CAMPUS={'c-la':{[k]:{a:1239,k:0,n:0}}};
+    METRICS=METRICS_BY_CAMPUS['c-la'];
+    S.section='home'; render();
+    const t=document.getElementById('main').textContent||'';
+    METRICS_BY_CAMPUS=JSON.parse(keep); CAMPUSES=JSON.parse(keepC); S.section=keepS; render();
+    return {comma:/1,239/.test(t), raw:/[^,\d]1239/.test(t)};
+  });
+  if(r.raw&&!r.comma)throw new Error('Home printed the attendance as 1239, with no comma');
+  if(!r.comma)throw new Error('Home never drew the attendance at all — this step is checking nothing');
+});
 await step('attendance is one campus, never every campus added up',async()=>{
   const r=await p.evaluate(()=>{
     const keep=JSON.stringify(METRICS_BY_CAMPUS), keepC=JSON.stringify(CAMPUSES);
@@ -715,14 +772,18 @@ await step('an entry opens a card floating over the calendar it came from',async
    dates is the time range beside them (Paola, 1 Dec). Both read the same
    evOn(), so a day that shows two entries in the grid shows the same two in
    the list. */
-await step('the calendar opens on Month and offers Month and List',async()=>{
+/* The signed-in person here is an admin, and an admin has the Roadmap by
+   default (Hannita, 1 Dec), so the segment reads Roadmap | Month | List. It
+   still OPENS on Month: the Roadmap is a view somebody chooses, or is sent to
+   by their own "Opens on" preference, never one they land in by role. */
+await step('the calendar opens on Month and offers Roadmap, Month and List',async()=>{
   const r=await p.evaluate(()=>({
     views:Array.from(document.querySelectorAll('.seg button[data-view]')).map(b=>b.textContent.trim()),
     on:(document.querySelector('.seg button[data-view].on')||{}).textContent,
     h1:(document.querySelector('#main h1')||{}).textContent
   }));
   console.log('       '+JSON.stringify(r));
-  if(r.views.join('|')!=='Month|List')throw new Error('views are '+r.views.join('|'));
+  if(r.views.join('|')!=='Roadmap|Overview|Month|List')throw new Error('views are '+r.views.join('|'));
   if(r.on!=='Month')throw new Error('it did not open on Month, got '+r.on);
   if(r.h1!=='Calendar')throw new Error('the heading reads '+r.h1);
 });

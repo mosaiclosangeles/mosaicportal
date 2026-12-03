@@ -115,6 +115,10 @@ function builder(table){
            : table==='staff_ministries' ? MINISTRIES.slice()
            : table==='pending_invites' ? PENDING.slice()
            : table==='campus_locations' ? LOCATIONS.slice()
+           // Mosaic Metrics' own service rows, for the speaking history on a
+           // card. One row per SERVICE, which is the whole point of the test:
+           // a Sunday with three services is one Sunday.
+           : table==='services' ? (window.__services||[]).slice()
            // what has been taken off the roadmap; a test seeds it directly
            : table==='portal_roadmap_hidden' ? (window.__rmHidden||[]).slice()
            : [];
@@ -176,8 +180,21 @@ window.fetch=function(u,o){
   const url=typeof u==='string'?u:(u&&u.url)||'';
   // PM_URL is the Metrics project since 26 Nov 2026; the app's own Metrics reads
   // go through the stubbed client above, so any plain REST fetch is a board read.
-  if(url.includes('iknjgrltglwupxjtegfh.supabase.co/rest/v1/'))
+  if(url.includes('iknjgrltglwupxjtegfh.supabase.co/rest/v1/')){
+    // A board RPC is a WRITE, and a test's claim that the board was changed is
+    // a claim about this list — same as window.__writes for the client above.
+    if(url.includes('/rest/v1/rpc/')){
+      const fn=url.split('/rest/v1/rpc/')[1].split('?')[0];
+      let body=null; try{body=JSON.parse((o&&o.body)||'null');}catch(_){}
+      window.__writes.push({table:'rpc:'+fn,op:'rpc',patch:body});
+      if(window.__rpcFail&&window.__rpcFail[fn])
+        return Promise.resolve(new Response(JSON.stringify({code:'PGRST202',
+          message:'Could not find the function public.'+fn}),{status:404,
+          headers:{'Content-Type':'application/json'}}));
+      return Promise.resolve(new Response(JSON.stringify({ok:true}),{status:200,headers:{'Content-Type':'application/json'}}));
+    }
     return Promise.resolve(new Response('[]',{status:200,headers:{'Content-Type':'application/json'}}));
+  }
   return realFetch(u,o);
 };
 })();

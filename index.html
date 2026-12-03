@@ -265,6 +265,34 @@ html.dark .pu-danger{background:transparent;border-color:#5c2a2a;color:#e88b8b}
 .pu-appname{font-size:14.5px;font-weight:600;display:flex;align-items:center;gap:6px;flex:1;min-width:0}
 .pu-access{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--text2);flex:none}
 .pu-yesno{font-size:12.5px;padding:3px 8px;flex:none}
+/* The Calendar card's own rows: the Roadmap permission and the two defaults.
+   A label and its control on one line, so the three read as a short list
+   rather than three unrelated form fields. */
+/* The pencil is quiet until the row is hovered: an edit control on every
+   heading, at full strength, turns a card people mostly READ into a form. */
+.cedit{border:none;background:none;padding:2px 4px;margin-left:6px;cursor:pointer;
+  color:var(--text3);opacity:.35;vertical-align:middle;line-height:0;border-radius:5px}
+.cedit svg{width:15px;height:15px}
+h1:hover>.cedit,.eyebrow:hover>.cedit,.cedit:hover,.cedit:focus-visible{opacity:1;color:var(--text2)}
+.cedit:hover{background:var(--fill)}
+.ceditbox{margin:4px 0 10px}
+.ceditbox input,.ceditbox textarea{width:100%;box-sizing:border-box;padding:9px 11px;
+  border:1px solid var(--hairline);border-radius:8px;font-family:inherit;font-size:15px;
+  letter-spacing:inherit;background:var(--surface);color:var(--text)}
+.ceditbox input{font-size:22px;font-weight:600}
+.ceditbox textarea{font-size:14.5px;line-height:1.5;resize:vertical}
+.cedit-act{display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap}
+[data-cedit2]{cursor:text}
+.pu-calrow{display:flex;align-items:center;gap:10px;margin:6px 0}
+.pu-calk{flex:0 0 132px;font-size:12.5px;color:var(--text2)}
+/* 🐛 .pa-in carries width:100%, and `flex:0 0 auto` takes its basis from that
+   width — so each select tried to be the full width of the row and ran out
+   past the card, over its own border (Hannita, 2 Dec: "the view is off for
+   the road map options"). A fixed basis AND an explicit width, because either
+   one alone leaves the other to win. */
+.pu-calrow select{flex:0 0 200px;width:200px;min-width:0;max-width:100%}
+@media (max-width:520px){.pu-calrow{flex-wrap:wrap}.pu-calk{flex-basis:100%}
+  .pu-calrow select{flex:1 1 100%;width:100%}}
 .pu-appbody{margin-top:14px;padding-top:14px;border-top:1px solid var(--separator)}
 .pu-appbody[hidden]{display:none}
 .pu-sublbl{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text2);margin-bottom:8px}
@@ -692,6 +720,7 @@ html.dark .btn-approve{background:#fff;color:#111}
 @media(max-width:640px){.note-add{flex-direction:column;align-items:stretch}.note-add textarea{font-size:16px}}
 .chip-wait{color:var(--text2);font-weight:400}
 .stale{color:var(--text3)}
+.synced{color:var(--text3);font-size:12px}
 .linkbtn{color:var(--gathering);font-weight:500;text-decoration:underline;padding:0}
 /* ON A PHONE THE CALENDAR STARTS AT THE TOP. Hannita, 30 Nov: Erwin, Aaron
    and Alisah are "on the go and on their phones, so the phone experience
@@ -1175,6 +1204,15 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
 .nm2{border-radius:9px;padding:10px 12px;flex:1;min-width:0}
 .nm2 .v{font-size:19px;font-weight:600;letter-spacing:-.02em;line-height:1.05}
 .nm2 .k{font-size:11px;color:var(--text2);margin-top:3px}
+/* AN EMPTY BOX, NOT A FULL ONE HOLDING SOMEBODY ELSE'S NUMBER. A Sunday that
+   has not happened has no attendance, and the panel says so with the same
+   dashed outline the chart's own pending bar uses, so the two read as one
+   thing waiting rather than two different states. */
+.nm2.nm-wait{background:transparent;border:1.5px dashed var(--hairline)}
+.nm2.nm-wait .v{color:var(--text3)}
+/* Every bar carries its own figure on hover, so a cursor over the chart is
+   worth something. */
+.bar-v[title]{cursor:help}
 .pg{height:5px;border-radius:3px;background:var(--fill);position:relative;margin:7px 0 4px}
 .pg i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--gathering)}
 .bar-v.q{background:repeating-linear-gradient(45deg,#efefec,#efefec 3px,#fbfbf9 3px,#fbfbf9 6px);
@@ -1248,16 +1286,41 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
      calendar. So everything above the content collapses to a single row, the
      counts become one line rather than two cards, the colour key moves below
      the fold, and New becomes a floating button instead of a header item. */
-  .calhead{gap:8px;margin-bottom:10px}
+  /* ONE ROW, LAID OUT BY THIS BLOCK, NOT BY THE GRID ABOVE IT. The earlier
+     640px block makes .calhead a four-column grid with named areas; this
+     block then makes .calctl a flex row, which is NOT one of those areas, so
+     it was auto-placed into cells and ran 9px past the page's right gutter.
+     With two view buttons nothing visibly fell off the edge and the overflow
+     test passed; adding Roadmap pushed List off screen for every admin.
+     So the grid is restated here as ONE full-width column — the row the
+     block below actually draws — and the controls shrink inside it. */
+  .calhead{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"v" "t";
+    gap:8px;margin-bottom:10px}
+  .calhead .calttl{grid-area:t}
+  .calctl{grid-area:v}
   /* The top bar already says Calendar; saying it again costs 40px. */
   .calhead .calttl h1{display:none}
   .calhead .calttl{flex:1 1 100%;order:2;min-width:0}
-  .calctl{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;width:100%;order:1}
+  /* IT WRAPS, because three views do not fit beside the range and Filter.
+     min-width:0 for the same reason as the select below: a grid item's
+     automatic minimum is its min-content, so without it the row widened the
+     PAGE rather than giving way inside its column. */
+  .calctl{display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%;min-width:0;order:1}
   /* The range is the title on a phone, the way "December ▾" is Google's. */
   .calctl .calnav{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:2px}
   .calctl .calnav .tf{flex:1 1 auto;min-width:0}
-  .calctl .calnav .tf select{font-size:16px;font-weight:700;padding-right:18px;width:100%}
+  /* min-width:0 because a <select>'s automatic minimum is its WIDEST OPTION
+     ("Last year (2026)"), so the range refused to shrink and pushed the row
+     past the screen however much the things beside it gave way. */
+  .calctl .calnav .tf select{font-size:16px;font-weight:700;padding-right:18px;width:100%;min-width:0}
+  /* Three views (Roadmap | Month | List) and not two, wherever somebody has
+     the Roadmap: 189px of buttons, where 320px of screen leaves about 140
+     beside the range and Filter. Shrinking the segment to fit only pushed
+     List off the edge — a button that is half there is worse than a button
+     on the next line — so the segment keeps its size and WRAPS. With two
+     views it still fits on the one row the block above was written for. */
   .calctl .seg{order:3;flex:0 0 auto}
+  .calctl .seg button{white-space:nowrap}
   /* Still a thumb target: the suite holds these to 34px and shrinking them to
      fit the row is how a button becomes decoration. */
   .calctl .seg button{padding:9px 12px;font-size:13px}
@@ -1319,6 +1382,11 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
 .rm-bar{display:flex;align-items:center;justify-content:space-between;gap:14px;
   flex-wrap:wrap;margin:0 0 10px}
 .rm-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+/* The percentage is a READOUT, not a button: it used to be the middle of the
+   segment, which made "Fit" look like a label for the number rather than a
+   thing you press. */
+.rm-zpc{font-size:12px;color:var(--text2);min-width:40px;text-align:left;
+  font-variant-numeric:tabular-nums;align-self:center;line-height:1}
 .rm-tag.hol{background:#202020}
 /* IT HAS TO SCROLL (Hannita, 1 Dec: "also i need to be able to scroll"). The
    grid is its own scrolling area in both directions — the days stay on screen
@@ -1326,6 +1394,35 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
    month is read by moving around it rather than by the page growing past the
    bottom of the screen. */
 .rm-wrap{max-height:calc(100vh - 250px);overflow:auto;overscroll-behavior:contain}
+/* THE OVERVIEW. Months across the top, categories down the page — the shape
+   that fits a sheet of paper. The month band sticks, because the whole point
+   of reading down a category is knowing which month you are under. */
+/* 🐛 AND IT ONLY STICKS IF THIS BOX SCROLLS. overflow-x:auto makes overflow-y
+   compute to auto, so .ov-wrap IS the scrollport the band sticks inside — and
+   with no height it never scrolled, so the band scrolled off with the page
+   exactly as a static header would. The same clipping-chain trap this file
+   records for .rm-ev>span. The print rules already override max-height, so a
+   printed Overview is still its full length. */
+.ov-wrap{border:1px solid var(--hairline);border-radius:var(--r-card);background:var(--surface);padding:12px;overflow:auto;max-height:calc(100vh - 210px)}
+.ov-months,.ov-row{display:grid;grid-template-columns:repeat(var(--n),minmax(170px,1fr));gap:8px}
+.ov-months{position:sticky;top:0;z-index:3;background:var(--surface);padding-bottom:9px;margin-bottom:2px}
+.ov-m{background:#202020;color:#fff;border-radius:5px;padding:9px 12px;line-height:1.25;min-width:0}
+.ov-m small{display:block;font-size:11px;letter-spacing:.07em;color:#d4d4d4}
+.ov-m strong{display:block;margin-top:3px;font-size:16px;letter-spacing:-.02em;overflow-wrap:anywhere}
+.ov-sec{padding:14px 0;border-bottom:1px solid var(--hairline)}
+.ov-sec:last-child{border-bottom:0}
+.ov-sec h2{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--text2);
+  margin:0 0 9px;display:flex;align-items:center;gap:7px}
+.ov-sec h2:before{content:'';width:5px;height:15px;border-radius:2px;background:var(--c)}
+.ov-cell{display:flex;flex-direction:column;gap:5px;min-width:0}
+.ov-ev{text-align:left;font:inherit;font-size:13px;line-height:1.3;font-weight:500;border:0;
+  border-radius:5px;padding:8px 9px;cursor:pointer;overflow-wrap:anywhere;width:100%}
+.ov-ev:hover{filter:brightness(1.07)}
+.ov-ev .ov-d{display:inline-block;min-width:30px;opacity:.8;font-variant-numeric:tabular-nums}
+.ov-ev small{display:block;font-size:11px;margin-top:3px;opacity:.85}
+.ov-foot{font-size:12px;color:var(--text2);margin-top:10px;line-height:1.5}
+@media (max-width:700px){.ov-months,.ov-row{grid-template-columns:repeat(var(--n),minmax(150px,1fr))}
+  .ov-ev{font-size:12px;padding:6px 7px}}
 /* 🐛 THE DAY HEADERS WERE PAINTING OVER THE FROZEN CORNER. These two lines
    were written for the ORIGINAL layout, where .rm-days and .rm-corner each
    stuck to the top on their own. The flex-row restructure moved that job to
@@ -1385,6 +1482,35 @@ select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--hairl
    written out four times and drifting. */
 .rm-wrap{--frz:190px}
 @media (max-width:860px){.rm-wrap{--frz:120px}}
+/* PRINT (Hannita, 2 Dec: "having the option to download and print this as
+   well"). Landscape, every control gone, colours forced on — a roadmap
+   printed in greyscale says nothing, because the colour IS the category. The
+   scrollers have to be told to stop scrolling and simply be as big as their
+   contents, or a printed page is one screenful and a cut-off edge. */
+@media print{
+  @page{size:landscape;margin:9mm}
+  html,body{background:#fff!important}
+  .rail,.topbar,.calctl,.rm-bar,.foot-links,.cardWrap,.cardScrim,.fpanel,
+  .ov-foot,.rm-hint,#rmHint,.subnav,.legend{display:none!important}
+  .main,.page{padding:0!important;margin:0!important;max-width:none!important}
+  .rm-wrap,.ov-wrap{max-height:none!important;overflow:visible!important;border:0!important;padding:0!important}
+  .rm-grid{width:auto!important;min-width:0!important}
+  .ov-months{position:static!important}
+  .rm-row.rm-head,.rm-rowname,.rm-mcell>span{position:static!important}
+  /* 🐛 ON EVERYTHING, which means on body. Named elements only, and the key's
+     swatches and the Overview's section bar descend from none of them — so a
+     printed roadmap kept its coloured bars and lost the legend that decodes
+     them, under a bullet in CLAUDE.md claiming every coloured thing was
+     covered. The colour IS the category, so a legend that prints blank is
+     worse than one that does not print. */
+  body,.rm-ev,.ov-ev,.ov-m,.rm-rowname,.rm-tag{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .ov-sec{break-inside:avoid}
+  .ov-ev{font-size:9px;padding:4px 5px}
+  .ov-ev small{font-size:8px}
+  .ov-m strong{font-size:12px}
+  .ov-m small{font-size:9px}
+  .rm-ev{font-size:9px}
+}
 .rm-frz{position:sticky;left:0;z-index:5;flex:0 0 var(--frz);width:var(--frz);
   box-sizing:border-box;background:var(--surface)}
 /* Above .rm-frz (5) and above anything in the date panes beside it: the
@@ -1495,8 +1621,26 @@ body.rm-full main,body.rm-full #main{padding:10px 14px}
    words spilling onto a white page is how the first version read as clipped.
    Near the right edge the name goes to the left instead, because there is no
    page left to spill onto. */
-.rm-ev>span{position:absolute;left:8px;top:5px;pointer-events:none;
-  max-width:calc(100% - 16px);overflow:hidden;text-overflow:ellipsis}
+/* A LONG BAR KEEPS ITS NAME WHILE ANY OF IT IS ON SCREEN (Hannita, 2 Dec:
+   "as I'm scrolling to the left... I want it to be visible as long as that
+   block is still visible"). Jesus 2027 runs the whole quarter, so its name
+   sat at 3 January and was gone by the second week — leaving a green band
+   hundreds of pixels long saying nothing at all, which is the one thing a
+   roadmap bar must not do.
+   position:sticky, offset by the FROZEN COLUMN's own width, so the name
+   slides along with the scroll and parks just right of the black category
+   cell rather than under it. --frz lives on .rm-wrap, so the label and the
+   column cannot drift apart.
+   It can only work because nothing between here and .rm-wrap clips: .rm-ev
+   is overflow:visible, .rm-lane and .rm-rowbody set no overflow, and
+   .rm-grid is width:max-content. An overflow:hidden anywhere in that chain
+   would become the scroll container and the name would stop sticking —
+   silently, which is why this is written down. inline-block, not block: a
+   block-level sticky box is as wide as the bar, so it has nothing to slide
+   within. */
+.rm-ev>span{position:sticky;left:calc(var(--frz,190px) + 6px);display:inline-block;
+  vertical-align:top;pointer-events:none;
+  max-width:100%;overflow:hidden;text-overflow:ellipsis}
 /* A short entry is a chip of its real dates; its name sits in the free space
    beside it and is clipped by that space, never painted over the next one. */
 .rm-ev.chip{min-width:0}
@@ -1504,11 +1648,25 @@ body.rm-full main,body.rm-full #main{padding:10px 14px}
    neither hovered nor clicked — the one element whose text is cut off was the
    one element the pointer could not reach. It is a button now: no fill, no
    border, left-aligned, and it opens the same card the chip does. */
-.rm-lab{display:block;align-self:center;min-width:0;padding:0 8px 0 7px;
+/* 🐛 THE WASH HUGS THE TEXT, NOT THE CELL. A label's grid cell spans every
+   free column before the next entry in its lane — which is often the rest of
+   the row — so a hover background on the label itself painted a pale strip
+   across the whole roadmap (Hannita, 2 Dec: "why does the purple go all the
+   way"). max-content is the name's own width; max-width keeps the ellipsis. */
+.rm-lab{display:block;align-self:center;min-width:0;width:max-content;max-width:100%;padding:0 8px 0 7px;
   font-family:var(--sans);font-size:12.5px;font-weight:600;color:var(--text);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   background:none;border:0;text-align:left;cursor:pointer}
-.rm-lab:hover{text-decoration:underline;text-underline-offset:3px}
+/* HOVER SHADES IT, IT DOES NOT BLANK IT (Hannita, 2 Dec: "can the box not go
+   fully blank and maybe just have like a lighter color... to identify which
+   one I'm hovering over, but I shouldn't just have it go blank"). A label is
+   a transparent button, so hovering one and reading the dark hover card ON
+   TOP of it looked exactly like the text being replaced by the card. It gets
+   a light wash of its own row's colour now, and the card is placed beside the
+   thing it describes rather than over it (rmTipShow). */
+.rm-lab:hover{text-decoration:underline;text-underline-offset:3px;
+  background:color-mix(in srgb, var(--c) 14%, transparent);border-radius:5px}
+.rm-ev:hover{filter:brightness(1.1);box-shadow:0 0 0 2px color-mix(in srgb, var(--c) 45%, #fff)}
 /* 🐛 NOT overflow:hidden. The day headers and the lanes are both nested grids
    that overflow their cell — 90 columns at 30px+ is wider than the container —
    but only the rows were clipped, so from the end of the first screenful
@@ -1517,7 +1675,6 @@ body.rm-full main,body.rm-full #main{padding:10px 14px}
    and nothing has to escape it. */
 .rm-rowbody{min-width:0}
 .rm-corner-top{height:28px;box-sizing:border-box}
-.rm-ev:hover{filter:brightness(1.08)}
 /* touch-action:none only once a drag has actually started — leaving it on
    every bar stopped a pinch-zoom from working anywhere near one. */
 .rm-ev.can-drag{cursor:grab}
@@ -1578,7 +1735,7 @@ body.rm-full main,body.rm-full #main{padding:10px 14px}
 #rmTip .t{font-size:12.5px;font-weight:600}
 /* A bar with no gap beside it keeps its name inside, clipped — see the
    "nowhere to put its name" note in the bar render. */
-.rm-ev.squeeze>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.rm-ev.squeeze>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block}
 #rmTip .h{font-size:11px;font-weight:400;color:#9a9a9a;margin-top:2px}
 .rm-kitem{display:inline-flex;align-items:center;gap:6px;cursor:pointer;
   padding:3px 6px;border-radius:5px}
@@ -1705,7 +1862,8 @@ const P = {
   heart:'M12 20l-7.1-7.1a4 4 0 015.7-5.6l1.4 1.4 1.4-1.4a4 4 0 015.7 5.6z',
   lock:'M6 11a2 2 0 012-2h8a2 2 0 012 2v6a2 2 0 01-2 2H8a2 2 0 01-2-2zM9 9V7a3 3 0 016 0v2',
   door:'M4 21h16M6 21V5a2 2 0 012-2h8a2 2 0 012 2v16M14 12h.01',
-  plus:'M12 5v14M5 12h14'
+  plus:'M12 5v14M5 12h14',
+  pencil:'M4 20h4L19 9a2 2 0 00-3-3L5 17zM15 6l3 3'
 };
 function ic(n,s){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'+(s?' style="'+s+'"':'')+'><path d="'+P[n]+'"/></svg>';}
 document.getElementById('drawerClose').innerHTML = ic('x');
@@ -1970,6 +2128,30 @@ let METRICS_BY_CAMPUS={};
    empty set because the fetch failed would accuse every owner on the board of
    missing a week they filed on time. */
 let METRICS_DATES=new Set(), METRICS_LOADED=false;
+/* WHO HAS SPOKEN, AND WHEN (Hannita, 2 Dec: "last time Carlos spoke was on
+   XYZ ... in the last 4 months, he has spoken X amount of times").
+   Mosaic keeps its speakers in Metrics' `services.speaker`, one row per
+   SERVICE — so Erwin reads 213 rows across 59 days in eighteen months.
+   Counting rows would say he has spoken 213 times, which is four times the
+   honest answer: a Sunday he preached three services is ONE Sunday. Every
+   count here is of DISTINCT DATES, and the panel says so, because "times" on
+   its own is exactly the ambiguity that produces the wrong number.
+   RLS decides what is read — `services_read` is admin OR my_campuses() — so
+   the panel NAMES the scope it actually saw rather than claiming Mosaic. */
+let SPEAKERS={}, SPK_CAMPUSES=new Set(), SPK_LOADED=false;
+const SPK_RECENT_DAYS=122;   // "the last four months"
+const SPK_WINDOW_DAYS=548;   // how far back the read goes: eighteen months
+/* Accents and case are not identity: the board writes "Andres Gonzalez" and
+   Metrics writes "Andrés González". */
+function spkKey(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'')
+  .replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();}
+/* A field can hold several people — "Erwin McManus & Aaron McManus",
+   "Andrés & Ana González" — so each is counted for the day. TWO WORDS at
+   least: "Álvaro" out of "Álvaro & Mariana Martínez" is half a name and
+   would match nobody, and "varios" ("various", on two Ecuador rows) is not a
+   person at all. A one-word part is dropped rather than guessed at. */
+function spkParts(s){return String(s||'').split(/\s*(?:&|\/|,|\band\b|\by\b)\s*/i)
+  .map(spkKey).filter(k=>k.indexOf(' ')>0);}
 /* The board owner names that are this person, from board_owners.email.
    First names alone are not an identity here: "Aaron" and "Aaron Weits" are
    both Aaron Weits while "ACM" is Aaron McManus, so matching on the first name
@@ -2180,8 +2362,133 @@ async function loadLive(){
         });
         METRICS=METRICS_BY_CAMPUS[homeCampusId()]||{};
       }
+      /* NOT AWAITED. loadLive() is awaited before the first render, and the
+         comment on loadCalendar six lines further down says why that matters:
+         "one slow Microsoft call left staff staring at an empty screen". A
+         2.5s services read pushed the first drawn page from 86ms to 2557ms.
+         Nothing on screen needs it — speakerHistory() answers null until
+         SPK_LOADED, and the panel is only reachable by opening a card. */
+      /* 🐛 AND IT HAS TO REPAINT WHEN IT LANDS. Un-awaited, SPK_LOADED flips
+         a couple of seconds after first paint and nothing redraws the card
+         body — so a card opened inside that window never gained the panel,
+         and an absent panel reads as "Metrics has no row for this person",
+         which the comment on the panel itself calls out as the wrong answer.
+         render() deliberately does not rebuild an open card, so the card is
+         repainted by name. */
+      /* 🐛 AND ONLY AN EVENT CARD. S.cardOpen is set by openList() as well as
+         by openCard() — they share one dialog — and openList() leaves
+         S.eventId null, so pageEvent() returned "Not found" and WIPED an open
+         Home list. Anyone who clicked a Home card inside the two and a half
+         seconds this read takes lost it. It also has to put back the `back`
+         button openCard() prepends, or a card reached from a list loses its
+         way home; and there is nothing to repaint when the read failed. */
+      loadSpeakers().then(speakersRepaint);
     }
   }catch(e){/* metrics card stays empty */}
+}
+/* `services` is read directly rather than through v_service_totals, which
+   carries the attendance and not the speaker. The signed-in person's own
+   session, so RLS answers with their campuses and nothing else. */
+async function loadSpeakers(){
+  try{
+    // key(), not an ISO conversion: a date is a DAY, and toISOString()
+    // on local midnight is the day before in any zone ahead of UTC.
+    const since=key(addDays(TODAY,-SPK_WINDOW_DAYS));
+    const {data,error}=await sb.from('services')
+      .select('date,speaker,campus_id')
+      .is('deleted_at',null).gte('date',since)
+      /* ORDERED, because the limit can be reached. One row per SERVICE across
+         every campus RLS allows: Erwin alone is 213 rows in eighteen months.
+         Unordered, which rows come back is the server's choice, so a read
+         that hit the cap could drop the RECENT ones and the card would print
+         "last spoke October 2025" as fact. Newest first means a truncated
+         read loses the far end of the window — the eighteen-month total may
+         undercount, which the panel's own wording allows for, while "last
+         spoke" and the four-month count stay right. */
+      .order('date',{ascending:false})
+      .not('speaker','is',null).limit(3000);
+    if(error||!data)return;
+    const by={}, camps=new Set();
+    data.forEach(r=>{
+      const parts=spkParts(r.speaker);
+      if(!parts.length||!r.date)return;
+      if(r.campus_id)camps.add(r.campus_id);
+      parts.forEach(k=>{(by[k]=by[k]||new Set()).add(r.date);});
+    });
+    SPEAKERS=by; SPK_CAMPUSES=camps; SPK_LOADED=true;
+  }catch(_){/* the panel simply does not draw */}
+}
+/* The repaint when the speakers land, as its own function so a test can call
+   the thing that actually runs rather than a copy of it.
+   S.eventId is the test, NOT S.cardOpen: openList() sets cardOpen and leaves
+   eventId null — they share one dialog — so pageEvent() returned "Not found"
+   and wiped an open Home list out from under whoever had just clicked it. A
+   card opened FROM a list has both, and still wants its back button. There is
+   nothing to repaint when the read failed, which is why SPK_LOADED is asked. */
+function speakersRepaint(){
+  if(!BOOTED||!SPK_LOADED)return;
+  if(!S.cardOpen||!S.eventId)return;
+  /* 🐛 AND IT OBEYS THE HELD-CARD RULE (Codex, 2 Dec). A background refresh
+     already refuses to redraw over an open title or description editor or a
+     note half typed; this repaint hits the SAME card body and had no such
+     check, so somebody who opened a card and started typing inside the two
+     and a half seconds the services read takes lost what they had written.
+     The panel can wait for the next time the card opens — what somebody
+     typed cannot be got back. */
+  if(S.cardEdit)return;
+  const note=document.getElementById('noteNew');
+  if(note&&note.value.trim())return;
+  const body=document.getElementById('cardBody');
+  if(!body)return;
+  body.innerHTML=cardBack()+pageEvent(); loadNotes();
+}
+/* What this person has spoken, as of today. Three rules worth keeping:
+   — NEVER the card's own date. A Sunday card saying "last spoke 6 Dec" about
+     ITSELF reads as a fact about the past and is the card in front of you.
+   — NEVER a future date. A service row can be entered with its speaker weeks
+     ahead, and "last spoke" about something that has not happened is wrong.
+   — Distinct DATES throughout; see the note on SPEAKERS. */
+function speakerHistory(name,ownDate){
+  if(!SPK_LOADED)return null;
+  const k=spkKey(name);
+  if(!k||k.indexOf(' ')<0)return null;          // one word is not a name here
+  const rec=SPEAKERS[k];
+  if(!rec)return null;
+  const today=key(TODAY);
+  const dates=[...rec].filter(d=>d<=today&&d!==ownDate).sort();
+  if(!dates.length)return null;
+  const from=key(addDays(TODAY,-SPK_RECENT_DAYS));
+  return {last:dates[dates.length-1],
+          recent:dates.filter(d=>d>=from).length,
+          total:dates.length};
+}
+/* The scope the panel may claim: what RLS actually returned, never "Mosaic"
+   by assumption. One campus is named; several is the church. */
+function speakerScope(){
+  /* 🐛 "ACROSS MOSAIC" IS A CLAIM, AND IT WAS BEING MADE FROM NOTHING.
+     The test was `size!==1`, which catches ZERO campuses and TWO of eight
+     alike. Zero is reachable — campus_id is nullable, which loadSpeakers
+     already guards for — and two is the likely one, because RLS here is
+     admin-or-my_campuses(): somebody scoped to two campuses was being told
+     the figures covered all eight.
+     So it is answered from what was actually read, against the active campus
+     list: every campus is Mosaic, some of them are named, and none of them
+     says Mosaic. */
+  const ids=[...SPK_CAMPUSES];
+  if(!ids.length)return 'from the services this page can read';
+  const names=ids.map(id=>{const c=CAMPUSES.find(x=>x.id===id);return c&&c.name;}).filter(Boolean);
+  /* 🐛 A COUNT IS NOT A SET. `ids.length>=active` was two counts compared,
+     and CAMPUSES is loaded with no active filter — so a read covering Los
+     Angeles, New York and two campuses that CLOSED in 2025 (which an
+     eighteen-month window reaches) counted four against four active and
+     claimed Mosaic. Every active campus has to actually be among them. */
+  const act=CAMPUSES.filter(c=>c.active!==false).map(c=>c.id);
+  if(act.length&&act.every(id=>SPK_CAMPUSES.has(id)))return 'across Mosaic';
+  if(!names.length)return ids.length===1?'for the one campus this page can read'
+                                       :'across the '+ids.length+' campuses this page can read';
+  if(names.length===1)return 'in '+names[0];
+  if(names.length<=3)return 'in '+names.slice(0,-1).join(', ')+' and '+names[names.length-1];
+  return 'across '+names.length+' campuses';
 }
 /* The shared Mosaic Calendar (calendar@mosaic.org), read through an edge
    function because Graph needs an app credential the browser must never hold.
@@ -2198,6 +2505,115 @@ function setupErwinSource(){
   }
 }
 let CAL_STALE=false;
+/* OUTLOOK → THE CALENDAR AND THE ROADMAP, WITHOUT A RELOAD (Hannita, 2 Dec:
+   "lets have outlook to road map mapped and synced"). The Roadmap was already
+   ONE source with the Calendar — both are drawn from the same read of
+   calendar@mosaic.org, so approving or dragging in one has always shown in
+   the other. What did not happen was the other direction: a change made in
+   OUTLOOK sat unseen until somebody reloaded the page.
+
+   Graph cannot push to an open browser tab, so this is a pull. Coming back to
+   the tab already refetched (see the visibilitychange handler at boot); what
+   is new is that a tab somebody is SITTING ON refetches too, that the refetch
+   keeps the period they widened to, and that the page says when Outlook was
+   last read.
+
+   Two minutes, not ten seconds: one refresh is a paged read of fourteen
+   months of calendarView, and Erwin's alone was eleven seconds at the server.
+   A tab nobody is looking at does not poll at all. */
+const CAL_POLL_MS=120000;   // the timer, while the Calendar is open and visible
+let CAL_LAST=0, CAL_BUSY=false, CAL_TIMER=null;
+/* NEVER PULL THE PAGE OUT FROM UNDER SOMEBODY. An open title or description
+   editor, a drag whose write is still in flight, or a note half typed all
+   mean this person is HOLDING a card — a redraw there loses what they typed,
+   which is a worse failure than being a hundred seconds out of date. */
+function calHeld(){
+  if(CAL_BUSY||CAL_WIDENING)return true;
+  if(S.cardEdit)return true;
+  /* A drag whose write is in flight (RM_SAVING) AND a drag still under the
+     finger (RMDRAG.on). Only the first was listed, and the second is the one
+     that matters on a page whose main interaction is dragging bars: a poll
+     firing mid-gesture replaces every EVENTS object, the drag's own
+     references are orphaned, and the move reaches Outlook while the bar is
+     drawn back on the old date under a toast saying it saved. */
+  if(RMDRAG&&RMDRAG.on)return true;
+  if(RM_SAVING.size)return true;
+  const n=document.getElementById('noteNew');
+  if(n&&n.value.trim())return true;
+  return false;
+}
+/* What the page is showing, as one string. A refresh that changed nothing
+   must not redraw: every two minutes the roadmap would blink and anything
+   mid-hover would close. */
+function calSig(){
+  /* 🐛 EVERY FIELD THE PAGE DRAWS, OR THE REFRESH IS WORSE THAN NONE.
+     The first version held id, date, dateEnd, title, pending, detail and
+     desc — and NOT the time. So the single most common Outlook edit there
+     is, moving a meeting from 9am to 10am, was fetched, compared equal and
+     never drawn: the data right, the screen wrong, and staying wrong for as
+     long as the tab was open, because every later poll compared equal too.
+     A page that is confidently out of date is worse than one that is
+     visibly stale, and this feature exists to end exactly that. */
+  /* SORTED, because this describes the SET and not the array. EVENTS is
+     rebuilt and re-sorted by every read, and two entries on one date can
+     come back in either order — so an unsorted signature differed from
+     itself on a refresh that changed nothing, and the page redrew every
+     time, which is the thing calSig() exists to stop. */
+  /* `detail` is where calEvent() puts Outlook's room — `location` is a
+     BOARD field and no row with a `cal` ever carries one, so listing it was
+     a green assertion over a property the loader never writes. `type` is
+     here because laneOf() reads it: flipping an entry to Out of Office in
+     Outlook moves it to the staff lane, which is a change in what draws. */
+  return EVENTS.filter(e=>e.cal).map(e=>[e.id,e.date,e.dateEnd||'',e.title,
+    e.pending?1:0,e.timeOfDay||'',e.detail||'',e.desc||'',e.type||'',
+    e.link||'',(e.categories||[]).join('+'),e.recurring?1:0,e.private?1:0].join('|'))
+    .sort().join(',');
+}
+/* A REFRESH MUST NOT MOVE THE PAGE. render() rebuilds the grid, and a rebuilt
+   scroller starts at zero — so somebody reading mid-February would be thrown
+   back to 1 January every two minutes. */
+function calRender(){
+  const w=document.querySelector('.rm-wrap');
+  const keep=w?{l:w.scrollLeft,t:w.scrollTop}:null;
+  render();
+  if(keep){const w2=document.querySelector('.rm-wrap');
+    if(w2){w2.scrollLeft=keep.l;w2.scrollTop=keep.t;}}
+}
+/* THE PERIOD SOMEBODY WIDENED TO IS THE PERIOD THAT GETS REFETCHED.
+   loadCalendar() with no argument reads the DEFAULT window and sets
+   CAL_WINDOW to it — so a refresh taken that way would quietly empty 2026
+   under somebody who had just gone to look at it. */
+async function calRefresh(){
+  if(!sb||!BOOTED)return;
+  if(document.visibilityState==='hidden')return;
+  if(calHeld())return;
+  CAL_BUSY=true;
+  const before=calSig();
+  try{ await loadCalendar(CAL_WINDOW||undefined); }
+  catch(_){/* the next tick tries again; nothing on screen changes */}
+  finally{ CAL_BUSY=false; }
+  if(calSig()!==before&&BOOTED)calRender();
+  else calStamp();
+}
+/* 🐛 "SYNCED 2:41 PM" FROZE ON EXACTLY THE PAGE IT WAS ADDED FOR. It is
+   printed by render(), and a refresh that changed nothing deliberately does
+   not render — so on a quiet Calendar left open it kept the time of the last
+   CHANGE, not the last READ. Forty-seven minutes of successful polling, and
+   the page said it had last synced forty-seven minutes ago: the label was
+   saying the opposite of what it exists to say. It is one text node, so it is
+   written straight rather than by rebuilding the page. */
+function calStamp(){
+  const el=document.querySelector('.calttl .synced');
+  if(el&&CAL_LAST)el.textContent='Synced '+
+    new Date(CAL_LAST).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+}
+/* The TIMER is only for a Calendar somebody is sitting on. Coming back to the
+   tab refreshes from anywhere, because Home draws these events too — it is
+   the two-minute poll that is scoped, not the refetch. */
+function calWatch(){
+  if(CAL_TIMER)return;
+  CAL_TIMER=setInterval(()=>{if(onCalPage())calRefresh();},CAL_POLL_MS);
+}
 const CAL_CACHE_DAYS=7;
 function calCacheKey(){return ME.id?'cal-cache-v1:'+ME.id:null;}
 function calCacheRead(){
@@ -2215,12 +2631,60 @@ function calCacheWrite(part){
 function calCacheClear(){
   try{Object.keys(localStorage).filter(k=>k.startsWith('cal-cache')).forEach(k=>localStorage.removeItem(k));}catch(_){}
 }
-async function loadCalendar(){
+/* 🐛 THE PERIOD PICKER REACHES FURTHER BACK THAN THE READ DOES (Hannita,
+   2 Dec: "i still do not see 2026"). The list offers last year so somebody can
+   compare, and the read starts 120 days ago — so on 2 December, picking 2026
+   drew eleven empty months and a subtitle saying 456 things were on it, all of
+   them off the right-hand edge in December. An empty grid under a count is the
+   worst version of this: it reads as the roadmap being broken rather than as
+   dates nobody has fetched.
+   The default window is unchanged, because widening it for everybody means
+   every page load waits on two years of Erwin's calendar. Instead the window
+   it actually holds is remembered, and asking for a period outside it fetches
+   that period — once, marked "Updating…" like any other refresh. */
+let CAL_WINDOW=null, CAL_WIDENING='', CAL_LOAD=0;
+// Periods a widen asked for and did not get. See ensureCalWindow().
+const CAL_FAILED=new Set();
+function ensureCalWindow(){
+  if(!sb||!CAL_WINDOW)return;
+  const r=curRange(); if(!r||!r.from||!r.to)return;
+  const from=r.from<CAL_WINDOW.from?r.from:CAL_WINDOW.from;
+  const to=r.to>CAL_WINDOW.to?r.to:CAL_WINDOW.to;
+  if(from===CAL_WINDOW.from&&to===CAL_WINDOW.to)return;
+  const want=from+'..'+to;
+  if(CAL_WIDENING===want)return;              // already on its way
+  /* 🐛 A WIDEN THAT FAILED MUST NOT BE ASKED AGAIN ON EVERY RENDER (Codex,
+     2 Dec). loadCalendar() resolves without updating CAL_WINDOW when the read
+     fails, and the continuation cleared CAL_WIDENING and rendered —
+     pageCalendar() then called ensureCalWindow() for the same missing range,
+     which asked again, which rendered again. A fast or persistent failure is
+     an unbounded request loop against Microsoft Graph. A window that failed
+     is remembered and not retried until the period changes or the page
+     reloads; the Calendar's own two-minute refresh is the retry. */
+  if(CAL_FAILED.has(want))return;
+  CAL_WIDENING=want; CAL_STALE=true;
+  loadCalendar({from,to}).then(()=>{
+    CAL_WIDENING='';
+    // CAL_WINDOW is only replaced by a read that succeeded, so this is the
+    // one honest test of whether the period arrived.
+    const got=CAL_WINDOW&&CAL_WINDOW.from===from&&CAL_WINDOW.to===to;
+    if(!got)CAL_FAILED.add(want);
+    if(BOOTED&&onCalPage())calRender();
+  });
+}
+async function loadCalendar(win){
   if(!sb)return;
   const iso=d=>d.toISOString().slice(0,10);
   // Through the end of NEXT year, so the 2027 strategic calendar is all there
   // from now on — the window used to stop ten months out.
-  const from=addDays(TODAY,-120), to=new Date(TODAY.getFullYear()+1,11,31);
+  /* 🐛 A DATE IS NOT AN INSTANT. win.from/to are already calendar dates; D()
+     made local midnight and iso() converted it to UTC, so in any zone AHEAD
+     of UTC — London in summer — the request went out a day early and the last
+     day of the period was never asked for. Codex, 2 Dec. The strings pass
+     straight through; only the default window, which is built from Date
+     objects, goes through iso(). */
+  const from=win?win.from:addDays(TODAY,-120), to=win?win.to:new Date(TODAY.getFullYear()+1,11,31);
+  const isoFrom=typeof from==='string'?from:iso(from), isoTo=typeof to==='string'?to:iso(to);
   const hm0=t=>{if(!t)return '';const [h,m]=t.split(':').map(Number);
     return ((h%12)||12)+(m?':'+String(m).padStart(2,'0'):'')+(h<12?'am':'pm');};
   /* THE LAST LOAD FIRST (Hannita, 30 Nov: "remember the history of the last
@@ -2258,8 +2722,16 @@ async function loadCalendar(){
   const ask=(body,ms)=>Promise.race([
     sb.functions.invoke('calendar-events',{body}),
     new Promise(r=>setTimeout(()=>r({error:new Error('timeout')}),ms))]);
+  /* 🐛 A SLOW ANSWER FOR AN ABANDONED PERIOD MUST NOT LAND. Changing the
+     period twice starts a second read while the first is still out, and both
+     replaced EVENTS and CAL_WINDOW unconditionally — so the slower, older
+     answer could arrive last and take the events for the period on screen
+     away with it. Codex, 2 Dec. Each read carries a token; only the newest
+     one may write. */
+  const mine=++CAL_LOAD;
   try{
-    const {data,error}=await ask({start:iso(from),end:iso(to)},30000);
+    const {data,error}=await ask({start:isoFrom,end:isoTo},30000);
+    if(mine!==CAL_LOAD)return;              // a newer read started: this one is history
     if(error||!data||!data.ok)return;
     CAL_ON=!!data.configured;
     CAL_CAN_WRITE=data.can_write===undefined?null:!!data.can_write;
@@ -2267,25 +2739,62 @@ async function loadCalendar(){
     EVENTS=EVENTS.filter(e=>e.cal!=='mosaic');      // the saved copy steps aside
     (data.events||[]).forEach(e=>EVENTS.push(calEvent(e,hm)));
     CAL_STALE=false;
+    CAL_WINDOW={from:isoFrom,to:isoTo};
     calCacheWrite({shared:data.events||[]});
     EVENTS.sort((a,b)=>D(a.date)-D(b.date));
+    // Every load stamps it — the first, a widened window, a refresh — so
+    // "how long since Outlook was read" has one answer.
+    CAL_LAST=Date.now();
   }catch(_){/* the calendar is extra context; the board still stands on its own */}
   if(CAL_RIGHTS.see_erwin){
     // Not awaited: the shared calendar draws now, and Erwin's lands after.
-    loadErwin(iso(from),iso(to),ask,hm).then(()=>{if(BOOTED&&onCalPage())render();});
+    /* 🐛 AND THIS ONE HAS TO ASK TOO. It redrew unconditionally, so for
+       everybody in portal_calendar_access — the strategic group this view was
+       built for — every refresh rebuilt the grid whether anything had changed
+       or not, which is the opposite of what CLAUDE.md promises two paragraphs
+       along. It fires even for an abandoned read, because the token check
+       RESOLVES the promise rather than rejecting it. */
+    /* 🐛 AND THE GATE HAS TO SEE A FAILURE. loadErwin signals one through
+       ERWIN_STATE/ERWIN_ERR and NOT through EVENTS — it throws before the
+       filter — so a timed-out or refused read left calSig() identical, no
+       render happened, and the banner with its Try again button was never
+       painted. Somebody in the strategic group got a roadmap with no Erwin
+       bars, no explanation and no way to retry: an empty grid reading as a
+       broken page rather than as data nobody could fetch, which is the
+       failure this file warns about three times. */
+    const erwinSig=()=>calSig()+'|'+ERWIN_STATE+'|'+ERWIN_ERR;
+    const sig0=erwinSig();
+    loadErwin(isoFrom,isoTo,ask,hm,false,mine).then(()=>{
+      if(BOOTED&&onCalPage()&&erwinSig()!==sig0)calRender();});
   }
 }
 let ERWIN_STATE='', ERWIN_ERR='', ERWIN_RANGE=null;   // state: '' | loading | ok | failed
-async function loadErwin(from,to,ask,hm,retried){
+async function loadErwin(from,to,ask,hm,retried,token){
+  /* 🐛 THE ABANDONED-READ CHECK HAS TO COME BEFORE EVERY OTHER OUTCOME, AND
+     EVERY CALLER HAS TO CARRY A TOKEN.
+     It used to sit below the throws and be skippable by passing no token, so
+     two things still happened for a period nobody was on. A read that timed
+     out fell into the catch and painted "Erwin's calendar took too long to
+     arrive" over a page whose Erwin bars were present and correct — the worst
+     version of this, because the data is right and the page says it is not.
+     And the quiet network retry re-entered here and reset ERWIN_STATE and
+     ERWIN_RANGE to the ABANDONED period, which the Try again button then
+     replayed over the period on screen.
+     `token!==undefined` made the exemption structural rather than accidental:
+     the one caller that forgot was exempt by construction. It is required
+     now, so a caller that forgets is visibly broken instead of silently
+     exempt. */
+  if(token!==CAL_LOAD)return;
   ERWIN_STATE='loading'; ERWIN_ERR=''; ERWIN_RANGE={from,to,ask,hm};
   try{
     const {data,error}=await ask({start:from,end:to,only:'erwin',include:['erwin']},45000);
+    if(token!==CAL_LOAD)return;
     /* A phone sometimes never sends it at all ("Failed to send a request to
        the Edge Function"; 1 Dec the server saw no attempt while the shared
        calendar's arrived a second earlier). One quiet retry first. */
     if(error&&!retried&&/send a request|fetch|network/i.test(String(error.message||error))){
       await new Promise(r=>setTimeout(r,2000));
-      return loadErwin(from,to,ask,hm,true);
+      return loadErwin(from,to,ask,hm,true,token);
     }
     if(error||!data||!data.ok)throw error||new Error((data&&data.error)||'no answer');
     if(data.erwin&&data.erwin.ok===false)throw new Error(data.erwin.reason||'refused');
@@ -2296,6 +2805,8 @@ async function loadErwin(from,to,ask,hm,retried){
     calCacheWrite({erwin:mine});
     ERWIN_STATE='ok';
   }catch(err){
+    // and again here: a throw from an abandoned read is not this page's news
+    if(token!==CAL_LOAD)return;
     ERWIN_STATE='failed';
     const m=String((err&&err.message)||err);
     ERWIN_ERR=m==='timeout'?"Erwin's calendar took too long to arrive.":"Erwin's calendar didn't load — "+m.slice(0,160);
@@ -2482,7 +2993,12 @@ const SECTIONS = [
 const PALETTE = ['--neutral','--red','--milestone','--amber','--lime','--session','--gathering','--indigo','--comms','--magenta'];
 const ROLES = {
   comms:{name:'Comms / staff',sections:['home','calendar','comms','planning','facilities','numbers']},
-  leadership:{name:'Leadership',sections:['home','calendar','comms','planning','facilities','numbers','goals','budgets','giving','settings','admin']},
+  /* ROADMAP IS AN ADMIN DEFAULT (Hannita, 1 Dec: "anybody that's admin needs
+     to have it enabled as a default"). This AMENDS her 1 Dec morning rule that
+     "nobody's role grants it" — `restricted:true` still means no OTHER role
+     lists it, so for everyone else it remains a tick-by-person permission and
+     an admin can still take it away from an admin with an override. */
+  leadership:{name:'Leadership',sections:['home','calendar','roadmap','comms','planning','facilities','numbers','goals','budgets','giving','settings','admin']},
   ops:{name:'Ops / event management',sections:['home','calendar','planning','facilities']},
   volunteer:{name:'Volunteer lead',sections:['home','calendar','facilities']},
   campus_pastor:{name:'Campus Pastor',sections:['home','calendar','comms','planning','facilities','numbers']}
@@ -2769,7 +3285,44 @@ function rmTitleLink(list){
     if(RM_CITY.test(rawT(a))!==RM_CITY.test(rawT(b)))return;
     const [shortN,longN]=na.length<=nb.length?[na,nb]:[nb,na];
     if(shortN.length<3)return;
-    if(!new RegExp('^'+shortN.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(\\s|$)').test(longN))return;
+    /* 🐛 THE SHORTER NAME MAY SIT ANYWHERE IN THE LONGER ONE, not only at the
+       front. This was anchored with '^', so "Team Night" on the Mosaic
+       calendar and "Mosaic Team Night" on Erwin's drew two bars in two rows
+       for ONE evening — the prefix is "mosaic", and the name we share is at
+       the end. Whoever copies an event by hand puts their own word in front
+       of it as often as after, and the comment above has always said
+       "contains".
+       THE FLOOR IS HIGHER OFF THE FRONT, and that is the whole guard. A
+       prefix match keeps its old floor of 3, so nothing that merges today
+       stops merging. An interior match needs 8 characters — the number this
+       rule has always been documented as using — because loosening the
+       anchor without it is how "nyc" would reach "mosaic nyc launch" and
+       swallow a gathering into the wrong card. "team night" is 10. */
+    const esc1=shortN.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+    const atFront=new RegExp('^'+esc1+'(\\s|$)').test(longN);
+    const inside=shortN.length>=8&&new RegExp('(^|\\s)'+esc1+'(\\s|$)').test(longN);
+    /* ONE TRIP, TWO NAMES. Neither of these contains the other — "El Salvador
+       — Erwin and Kim" on the Mosaic calendar and "El Salvador with
+       Compassion" on Erwin's — so both tests above refuse, and the same five
+       days drew two bars in ERM Travel (Hannita, 1 Dec: "it should just be 1
+       El Salvador trip, because they're all saying the same thing").
+       What they share is the OPENING, and three things together make that
+       safe enough to act on:
+         - the same START and the same END, not merely the same day;
+         - BOTH multi-day. This is the guard that matters. Without it
+           "Arena Call Business Focus" and "Arena Call Ministry Focus" share
+           ten characters on one day and are two different calls;
+         - eight characters of shared opening, ending on a word boundary. */
+    const sameRun=(a.dateEnd||a.date)===(b.dateEnd||b.date)
+      && (a.dateEnd||a.date)!==a.date;
+    let opening=false;
+    if(sameRun&&!atFront&&!inside){
+      let i=0; while(i<na.length&&i<nb.length&&na[i]===nb[i])i++;
+      const head=na.slice(0,i).replace(/\s+\S*$/,'');   // back off to a whole word
+      opening=head.length>=8
+        && new RegExp('^'+head.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(\\s|$)').test(nb);
+    }
+    if(!atFront&&!inside&&!opening)return;
     pairs.push([a,b]);
   }));
   return pairs;
@@ -3322,7 +3875,9 @@ function pageHome(){
      card('To close out',close.length,
           close.length===0?'nothing passed its date':'you have '+(close.length===1?'a thing':'a couple of things')+' to close out','planning','--milestone','closeout')+
      card(homeCampusName()?"This week's attendance in "+esc(homeCampusName()):"This week's attendance",
-          m?m.a:'—',
+          // nfmt, like every other four-figure number on a card: LA passes a
+          // thousand most Sundays and this read "1239".
+          m?nfmt(m.a):'—',
           (m?((delta>=0?'+':'')+delta+'% vs recent avg'):'no data yet')+
           '<span class="card-more">see full overview'+ic('ext','width:11px;height:11px')+'</span>',
           'numbers','--gathering')+
@@ -3440,6 +3995,16 @@ function homeCampusId(){ return ME.home_campus_id||ME.campus_id||null; }
    allowedSections() still grants it, so taking a section away from somebody
    who had chosen it lands them on Home rather than on a page they may no
    longer see. Home is the fallback for everybody, as it was before. */
+/* Which Calendar view this person opens on. A PREFERENCE: it is checked
+   against the roadmap permission here rather than trusted, so choosing
+   Roadmap for somebody who may not see it lands them on Month and grants
+   nothing — the same shape as defaultSection() checking allowedSections(). */
+function calendarView(){
+  const want=ME.calendar_view;
+  if(want==='month'||want==='list')return want;
+  if(want==='roadmap')return allowedSections().includes('roadmap')?'roadmap':'';
+  return '';
+}
 function defaultSection(){
   const want=ME.default_section;
   return (want&&allowedSections().includes(want))?want:'home';
@@ -3523,13 +4088,22 @@ function periodSub(){return '';}
 function curQuarter(){const a=D(curRange().from);return {y:a.getFullYear(),q:Math.floor(a.getMonth()/3)+1};}
 function timeOptions(){
   const y=TODAY.getFullYear(), m=TODAY.getMonth(), q=Math.floor(m/3)+1;
-  const qs=[]; for(let i=0,yy=y,qq=q;i<6;i++){qs.push([yy,qq]);qq++;if(qq>4){qq=1;yy++;}}
+  /* THE LIST REACHES BACKWARDS AS WELL (Hannita, 1 Dec: "in case they want to
+     compare something in 2026, they can go back and scroll backwards... the
+     default needs to be Q1 2027. But if they wanted to go backwards into a
+     different custom range, I wanted to have everything from 2026"). It only
+     ever counted FORWARD from the current quarter, so last year could be
+     reached by the arrows or a custom range and never picked by name. The
+     default is untouched — defaultRange() still opens on Q1 2027. */
+  const qs=[]; {let yy=y-1,qq=q; for(let i=0;i<10;i++){qs.push([yy,qq]);qq++;if(qq>4){qq=1;yy++;}}}
   const o=(v,l)=>'<option value="'+v+'">'+esc(l)+'</option>';
   return '<option value="" selected hidden>'+esc(periodLabel())+'</option>'+
     '<optgroup label="Rolling">'+o('next30','Next 30 days')+o('next90','Next 90 days')+'</optgroup>'+
     '<optgroup label="Month">'+o('this-month','This month')+o('next-month','Next month')+o('pickmonth','Pick a month…')+'</optgroup>'+
-    '<optgroup label="Quarter">'+qs.map(([yy,qq],i)=>o('q:'+yy+':'+qq,'Q'+qq+' '+yy+(i===0?' (this quarter)':''))).join('')+'</optgroup>'+
-    '<optgroup label="Year">'+o('year:'+y,'This year ('+y+')')+o('year:'+(y+1),'Next year ('+(y+1)+')')+'</optgroup>'+
+    '<optgroup label="Quarter">'+qs.map(([yy,qq])=>o('q:'+yy+':'+qq,
+        'Q'+qq+' '+yy+(yy===y&&qq===q?' (this quarter)':''))).join('')+'</optgroup>'+
+    '<optgroup label="Year">'+o('year:'+(y-1),'Last year ('+(y-1)+')')+
+      o('year:'+y,'This year ('+y+')')+o('year:'+(y+1),'Next year ('+(y+1)+')')+'</optgroup>'+
     '<optgroup label="Specific">'+o('custom','Custom range…')+'</optgroup>';
 }
 function applyRange(v){
@@ -3627,9 +4201,10 @@ function filterPanel(){
        in the roadmap tab, can the filter be focused on like the categories...
        All of them should be defaulted selected, but then if I want to unselect
        some, I should have the option to do that"). It only appears on the
-       Roadmap, because the nine categories mean nothing in Month or List, and
-       everything is on until somebody switches it off. */
-    (S.view==='roadmap'?row('rmrow','Roadmap rows',
+       Roadmap and the Overview, because the categories mean nothing in Month
+       or List, and everything is on until somebody switches it off. The
+       Overview obeys the same two filters, so it needs the same way out. */
+    ((S.view==='roadmap'||S.view==='overview')?row('rmrow','Roadmap rows',
       (S.rmHideRows&&S.rmHideRows.size)
         ?RM_ROWS.filter(([k])=>!S.rmHideRows.has(k)).map(([,l])=>esc(l)).join(', ')||'None'
         :'<span class="fall">All</span>',
@@ -3710,6 +4285,12 @@ function toggleLegend(v){
 const RM_ROWS=[
   ['speakers', 'LA Speakers',  '#888888'],
   ['la',       'Mosaic LA',    '#20C76A'],
+  /* MEETING RHYTHMS (Hannita, 2 Dec, from Carlos's 2027 roadmap: "there's
+     things on here that we don't have in the other one"). The Executive
+     Meeting, Campus Leads, Creative Leads and the NYC Team Leads are the
+     church's standing cadence, and they were landing in Mosaic LA or being
+     dropped as staff noise. Carlos's own colour. */
+  ['meetings', 'Meeting Rhythms','#45454D'],
   ['nyc',      'Mosaic NYC',   '#2675F5'],
   ['global',   'Mosaic Global','#14B8A6'],
   ['msc',      'Mosaic MSC',   '#8B5CF6'],
@@ -3729,6 +4310,7 @@ const RM_WHAT={
   msc:'MSC: releases, shows and tours.',
   campuses:'Every campus other than LA and New York — Chicago, London, Mexico, Ecuador.',
   arena:'The Arena calls and anything else under the Arena.',
+  meetings:'The standing meeting rhythms \u2014 Executive, Campus Leads, Creative Leads, Team Leads and the huddle.',
   erm:'Erwin\u2019s own travel and the trips around it.',
   other:'What the city is doing — marathons, parades, road closures — plus anything that fits nowhere else.'
 };
@@ -3764,7 +4346,14 @@ const RM_HUE=Object.fromEntries(RM_ROWS.map(r=>[r[0],r[2]]));
    named row was exempt from the staff test — so a birthday in a named row was
    the one kind that still showed. The title decides first now, before the
    lane and the row. */
-const RM_STAFF=/\b(pto|ooo|out of office|office closed|offices closed|holiday|b'?day|birthday|anniversary|huddle|staff meeting|payroll|strike day|1:1)\b/i;
+/* 🐛 A HYPHEN IS A WAY OF WRITING BIRTHDAY TOO. `b'?day` matches "bday" and
+   "b'day" and NOT "b-day" — so "David Arcos' b-day" was not staff noise, and
+   a staff birthday sat in ERM Travel, the one row it has nothing to do with
+   (Hannita, 1 Dec: "anything that has to do with David Arc[os], like staff
+   birthdays, if we can remove that... from ERM travel"). A named row is
+   exempt from the lane test, so the TITLE is the only thing that can catch
+   this, and it was one character short of doing so. */
+const RM_STAFF=/\b(pto|ooo|out of office|office closed|offices closed|holiday|b['\u2019-]?day|birthday|anniversary|huddle|staff meeting|payroll|strike day|1:1)\b/i;
 /* OTHERS IS WHAT THE CITY IS DOING (Hannita, 1 Dec: "in the Others row we want
    to include things that are happening in the calendar like NYC marathons or
    LA marathons and events"). Not Mosaic's work — the weekend the roads shut,
@@ -3789,7 +4378,15 @@ const RM_HOLIDAY=/\b(mlk|martin luther king|president'?s? day|memorial day|junet
    which is worse than not showing it, because the row it lands in is a claim
    about whose event it is. The tournaments are added by name; `open` alone is
    far too broad ("Open House", "Doors Open") to be a rule. */
-const RM_CITY=/\b(marathon|parade|grammys?|oscars?|emmys?|super ?bowl|world series|olympics?|world cup|all[- ]star|us open|open championship|final four|march madness|rose bowl|fashion week|pride|election|inauguration|city ?wide|street closure|road closure|festival|convention|comic[- ]?con|coachella|new year'?s eve|nye)\b/i;
+/* 🐛 "FESTIVAL" IS NOT A CITY WORD. It was in this list, and RM_CITY is asked
+   FIRST — so Mosaic's own Easter Festival, which is on the planning board AND
+   on calendar@mosaic.org, was filed as something the city was doing and drawn
+   in Other (Hannita, 2 Dec). The row an entry lands in is a claim about whose
+   event it is, so this is the "US Open" mistake in reverse: there the city's
+   event read as Mosaic's, here Mosaic's read as the city's. A city festival
+   is named after itself — Coachella is in this list by name — and that is the
+   rule for anything else generic enough for us to run one of our own. */
+const RM_CITY=/\b(marathon|parade|grammys?|oscars?|emmys?|super ?bowl|world series|olympics?|world cup|all[- ]star|us open|open championship|final four|march madness|rose bowl|fashion week|pride|election|inauguration|city ?wide|street closure|road closure|film festival|music festival|convention|comic[- ]?con|coachella|new year'?s eve|nye)\b/i;
 function rmRow(e){
   if(e&&e.rmSpeaker)return 'speakers';
   // the entry a synthesised speaker was read from does not ALSO sit in the row
@@ -3798,6 +4395,10 @@ function rmRow(e){
   // FOCUS is the month's theme, written as "Focus: Culture" — not any title
   // with the word in it, which swallowed "Arena Call: Business Focus" whole.
   if(RM_HOLIDAY.test(t)||RM_CITY.test(t))return 'other';                       // the city wins over a campus name
+  /* The five kept personal dates are Other, never ERM Travel — "Erwin & Kim's
+     Anniversary" has his name in it and would otherwise be filed as a trip. */
+  if(rmIsPersonal(e))return 'other';
+  if(RM_MEET.test(t))return 'meetings';
   if(/\bmsc\b/i.test(t))return 'msc';
   if(laneOf(e)==='erwin'||/\b(erm|erwin)\b/i.test(t))return 'erm';
   if(/\barena\b/i.test(t))return 'arena';
@@ -3812,6 +4413,20 @@ function rmRow(e){
   return 'la';
 }
 const rawT=e=>String((e&&e.title)||'');
+/* THE MONTH'S FOCUS, as a header rather than a row (Hannita, 2 Dec, from
+   Carlos's roadmap: JANUARY · CULTURE, FEBRUARY · CONNECTION, MARCH · EASTER,
+   APRIL · GROWTH). We had a Focus ROW on 1 Dec and took it out the same
+   afternoon because nothing on calendar@mosaic.org filled it and it sat blank
+   above everything that mattered. As a word beside the month name it works,
+   and it needs no new table: an entry named "Focus: Culture" on the shared
+   calendar is the whole mechanism. A focus is NOT a bar — it is dropped from
+   the rows, or it would draw a one-day chip in Mosaic LA as well. */
+const RM_FOCUS=/^\s*focus\s*[:\u2013\u2014-]\s*(.+)$/i;
+const rmFocusOf=e=>{const m=RM_FOCUS.exec(rawT(e));return m?m[1].trim():'';};
+function focusFor(y,mo){
+  const hit=EVENTS.find(e=>e.cal&&rmFocusOf(e)&&D(e.date).getFullYear()===y&&D(e.date).getMonth()===mo);
+  return hit?rmFocusOf(hit):'';
+}
 /* THE ROADMAP DROPS THE "?" (Hannita, 1 Dec: "wherever there was a question
    mark, we don't need the question mark on this roadmap view... when I click
    on something, it should just have the pending tag in the box"). The "?" in
@@ -3827,9 +4442,46 @@ const rmT=e=>rawT(e).replace(/\s*\?\s*$/,'').replace(/\?(\s*[\u2014-]\s*)/,'$1')
    and the roadmap asks its own question: anything that lands in a named
    category row (Arena, ERM, MSC, New York, Speakers, Rhythms) is roadmap
    work whatever lane it came in on. Only Mosaic and Others can be noise. */
-const RM_NAMED=new Set(['arena','erm','msc','nyc','global','campuses','speakers']);
+const RM_NAMED=new Set(['arena','erm','msc','nyc','global','campuses','speakers','meetings']);
+/* The standing cadence. Checked BEFORE the campus and ERM rules on purpose:
+   "NYC Team Leads" has New York in it and "Executive Meeting · ERM · ACM"
+   has Erwin in it, and neither is New York's work or a trip. "Team Night" is
+   deliberately absent — that is a gathering, and Hannita filed the January
+   one under MSC. */
+const RM_MEET=/\b(executive meeting|campus leads|creative leads|team leads|leads meeting|team huddle|staff meeting|leadership meeting|unstoppable force)\b/i;
 const rmIsHoliday=e=>RM_HOLIDAY.test(rawT(e));
-const rmIsStaff=e=>!RM_HOLIDAY.test(rawT(e))&&!RM_CITY.test(rawT(e))&&(RM_STAFF.test(rawT(e))||(laneOf(e)==='staff'&&!RM_NAMED.has(rmRow(e))));
+/* FIVE PERSONAL DATES STAY ON THE ROADMAP, and only these five (Hannita,
+   1 Dec: "the only birthdays and like personal things that we need... is
+   Erwin's birthday, Kim's birthday, Mariah's birthday, Aaron's birthday, and
+   Erwin and Kim's anniversary, which is in January. So those are the only
+   like personal vibe birthday things that we do need to have visible in the
+   roadmap in the other category").
+   Erwin's calendar carries DOZENS of birthdays — Duffy, Chad, Chris Duran,
+   Tom Corley, Paulo Lima, Sean Kelly, Eric Roy, Sarah Naska, Jamar — and
+   every one of them stays hidden, which is why this is a NAMED list and not
+   "show birthdays again".
+   The second pattern needs BOTH a name and a birthday word, so "Mariah's
+   wedding anniversary - 2016" is not caught by it: she asked for Mariah's
+   BIRTHDAY. The anniversary that IS wanted is Erwin and Kim's, and it has
+   its own pattern. */
+const RM_PERSONAL=[
+  /\b(erwin|erm)\b[\s\S]*\bkim\b[\s\S]*\banniversar/i,
+  /^(?=[\s\S]*\b(erwin|erm|kim|mariah|aaron)\b)(?=[\s\S]*\b(b['\u2019-]?day|birthday)\b)/i
+];
+const rmIsPersonal=e=>{const t=rawT(e);return RM_PERSONAL.some(rx=>rx.test(t));};
+/* 🐛 A NAMED ROW IS EXEMPT FROM THE LANE TEST — AND `meetings` HAD TO BE
+   EXEMPT FROM THE TITLE TEST TOO. RM_STAFF matches "huddle" and "staff
+   meeting" BY TITLE, and that half fires first, so the Team Huddle (thirteen
+   entries a quarter) and the Staff Meeting — the two rhythms RM_MEET was
+   written to rescue from Mosaic LA — were dropped as noise by both
+   roadmapBody and overviewBody. Five of eight fixture entries drew nothing on
+   either view while this file's own new section described them as drawn.
+   The row is the test: RM_MEET is checked before every campus rule, so
+   landing in `meetings` means somebody named this as a standing rhythm. The
+   exemption is deliberately that row ALONE and not RM_NAMED at large —
+   widening it would un-hide "Erwin PTO", which rmRow files under erm, and
+   that is the staff noise a trip may not gather. */
+const rmIsStaff=e=>!RM_HOLIDAY.test(rawT(e))&&!RM_CITY.test(rawT(e))&&!rmIsPersonal(e)&&rmRow(e)!=='meetings'&&(RM_STAFF.test(rawT(e))||(laneOf(e)==='staff'&&!RM_NAMED.has(rmRow(e))));
 /* MERGE FIRST, THEN FILTER — the same order the calendar learned the hard way,
    and for the same reason. An event invited onto Erwin's calendar from the
    shared one is TWO rows in EVENTS carrying one iCalUId; deduping on the exact
@@ -3843,7 +4495,14 @@ const rmIsStaff=e=>!RM_HOLIDAY.test(rawT(e))&&!RM_CITY.test(rawT(e))&&(RM_STAFF.
    chips said they were filtered. Same `shown()` the Month and List views use,
    and merge FIRST so a card is judged on all of its parts. Codex, 1 Dec. */
 function rmCards(){
-  const base=mergeCards(EVENTS.filter(e=>e.date&&laneOf(e)),{loose:true})
+  // A "Focus: Culture" entry is the month's HEADER, never a bar — see
+  // RM_FOCUS. Dropped here so it cannot also draw a one-day chip.
+  // 🐛 AND IT ASKS WHAT focusFor() ASKS. focusFor() requires e.cal — the
+  // month's focus comes off the shared calendar — while this dropped ANY
+  // event whose title read "Focus: …", a planning-board item included. Such an
+  // item was removed from both views and then headed no month: taken off the
+  // page and used for nothing.
+  const base=mergeCards(EVENTS.filter(e=>e.date&&laneOf(e)&&!(e.cal&&rmFocusOf(e))),{loose:true})
          .filter(c=>(c.parts||[c]).some(shown));
   // Hidden entries are NOT dropped here: roadmapBody filters them, so it can
   // count them first. Dropping them here made the printed count always zero —
@@ -3896,7 +4555,12 @@ function rmTripCards(cards){
      about three times over. Leaving hidden entries out of the grouping
      entirely means hiding the trip hides exactly the trip, and its nights
      draw as themselves. */
-  const here=cards.filter(c=>RM_TRIP_ROWS.has(rmRow(c))&&!rmIsHidden(c));
+  /* AND NOT STAFF NOISE. Everything on Erwin's calendar lands in ERM Travel,
+     so a birthday or somebody's day off falling inside a trip's dates was
+     gathered into it and listed on the card as itinerary — "South Carolina ·
+     Canopy Hotel · Duffy's b'day · Sarah PTO". They are hidden from the chart
+     either way; what this stops is a trip claiming them. */
+  const here=cards.filter(c=>RM_TRIP_ROWS.has(rmRow(c))&&!rmIsHidden(c)&&!rmIsStaff(c));
   // longest first, so the trip wins the entries rather than a night inside it
   const anchors=here.filter(c=>rmDays(c)>=2).sort((a,b)=>rmDays(b)-rmDays(a));
   anchors.forEach(a=>{
@@ -3907,8 +4571,15 @@ function rmTripCards(cards){
        ate an event that was nothing to do with travel, which is the same
        disappearing-row failure as the speaker fold. Three more tests, each
        for a reason:
-       - ONE DAY ONLY. A hotel, a dinner, a flight is a day. Another
-         multi-day entry is its own thing, not a detail of this one.
+       - SHORTER THAN THE ANCHOR. 🐛 This said ONE DAY, and that was too
+         blunt: "Studio Church Greensville, SC" runs 16–17 Jan INSIDE the
+         South Carolina trip of 15–18, and a two-day speaking engagement in
+         the middle of a four-day trip is precisely what a trip is made of
+         (Hannita, 1 Dec: "we're still having here the Studio Church,
+         Greenville, South Carolina, and then South Carolina. That should be
+         merged into the South Carolina trip"). What must still hold is that
+         the part is STRICTLY shorter, so two overlapping runs of the same
+         length can never swallow each other.
        - THE SAME CALENDAR as the anchor. A trip's parts are kept where the
          trip is kept.
        - NOT A CARD THAT MERGED ACROSS CALENDARS. Two calendars carrying one
@@ -3917,7 +4588,7 @@ function rmTripCards(cards){
          gathering was, and it is the test that saves it. */
     const inside=here.filter(o=>o.id!==a.id&&!RM_TRIPPED.has(o.id)
       &&D(o.date)>=s&&D(o.dateEnd||o.date)<=e
-      &&rmDays(o)===1
+      &&rmDays(o)<rmDays(a)
       &&(o.cal||'')===(a.cal||'')
       &&(o.parts||[o]).length===1);
     if(!inside.length)return;                // nothing to gather: leave it be
@@ -3925,9 +4596,17 @@ function rmTripCards(cards){
     RM_TRIPPED.add(a.id);
     const trip=[a].concat(inside).sort((x,y)=>D(x.date)-D(y.date));
     RM_TRIP_OF.set(a.id,trip);
+    /* 🐛 A TRIP MUST CARRY ITS PARTS' PENDING STATE. isPendingE() reads
+       (e.parts||[e]).some(x=>x.pending), and a trip sets parts:null — so
+       without this a trip was always "approved", and switching the filter to
+       Still pending drew NOTHING and counted 0 while taking its nights down
+       with it, because rmCards() had already folded them in. On a 2027
+       calendar where every entry is proposed that is the whole ERM Travel
+       row vanishing with the subtitle saying there is nothing there. */
     out.push({id:'trip:'+a.id, evId:a.id, rmTrip:true,
       title:rmT(a), date:a.date, dateEnd:a.dateEnd||a.date,
       type:a.type, cal:a.cal, campus:a.campus,
+      pending:trip.some(x=>isPendingE(x)),
       trip, parts:null});
   });
   return out;
@@ -4088,7 +4767,7 @@ let _rmZoomRaf=0, _rmZoomKeep=null;
 function rmZoomNudge(f){
   const w=document.querySelector('.rm-wrap');
   if(w&&!_rmZoomKeep)_rmZoomKeep={l:w.scrollLeft,t:w.scrollTop,cw:w.clientWidth,was:S.rmZoom||1};
-  S.rmZoom=Math.min(4,Math.max(0.6,(S.rmZoom||1)*f));
+  S.rmZoom=Math.min(RM_ZMAX,Math.max(RM_ZMIN,(S.rmZoom||1)*f));
   if(_rmZoomRaf)return;
   _rmZoomRaf=requestAnimationFrame(()=>{
     _rmZoomRaf=0;
@@ -4135,9 +4814,16 @@ function rmTipShow(el,x,y){
     _rmTipEl.appendChild(sub);
   }
   const r=_rmTipEl.getBoundingClientRect();
-  // flip above / to the left near an edge, so it is never half off screen
-  let left=x+14, top=y+18;
-  if(left+r.width>innerWidth-8)left=Math.max(8,x-r.width-14);
+  /* BESIDE THE BAR, NOT ON IT (Hannita, 2 Dec: "I shouldn't just have it go
+     blank"). Anchored at the cursor it sat ON the thing it was describing —
+     and a label is a transparent button, so the dark card over it read as the
+     name being replaced by the card. It hangs under the element's own box
+     now, flipping above when there is no room below, and only then is it
+     nudged to stay on screen. */
+  const box=el&&el.getBoundingClientRect?el.getBoundingClientRect():null;
+  let left=x+14, top=box?box.bottom+8:y+18;
+  if(box&&top+r.height>innerHeight-8)top=Math.max(8,box.top-r.height-8);
+  if(left+r.width>innerWidth-8)left=Math.max(8,innerWidth-8-r.width);
   if(top+r.height>innerHeight-8)top=Math.max(8,y-r.height-14);
   _rmTipEl.style.left=left+'px'; _rmTipEl.style.top=top+'px';
 }
@@ -4155,12 +4841,42 @@ document.addEventListener('mousemove',e=>{
 document.addEventListener('scroll',rmTipHide,true);
 document.addEventListener('click',rmTipHide,true);
 document.addEventListener('pointerdown',rmTipHide,true);
+/* 🐛 "FIT THE PERIOD" HAS TO ACTUALLY FIT IT, and zooming out has to be able
+   to reach that (Hannita, 2 Dec: "the zoom in and zoom out is not working").
+   Both halves were the same mistake. The middle button's tooltip said Fit the
+   period and it set the zoom to 1 — 100% is not a fit, it is just 100%, and
+   at 100% Q1 2027 is 2,890px wide. And the floor was 0.6, where that quarter
+   is still 1,810px: on any normal screen you could press − until it stopped
+   moving and the quarter STILL ran off the edge, which is what "not working"
+   looks like from the outside. So the button computes the zoom that makes the
+   days fit the scroller, and the floor is low enough for a whole year to
+   reach it. */
+/* 🐛 THE FLOOR HAS TO BE LOW ENOUGH FOR WHAT FIT COMPUTES. A year needs
+   about 3px a day on a normal screen, which is a zoom of 0.1 — above the old
+   0.12 floor, so Fit was clamped UP and left a scrollbar on the one period
+   that most needs fitting. Codex, 2 Dec. 0.04 is 1.2px a day, which is the
+   floor rather than a setting anybody would choose. */
+const RM_ZMIN=0.04, RM_ZMAX=4;
+function rmFitZoom(){
+  const w=document.querySelector('.rm-wrap'), g=document.querySelector('.rm-grid');
+  if(!w||!g)return 1;
+  const cs=getComputedStyle(g), days=+cs.getPropertyValue('--days')||0;
+  const frz=parseFloat(getComputedStyle(w).getPropertyValue('--frz'))||190;
+  if(!days)return 1;
+  /* Work in COLUMNS, not in a ratio: the column is Math.round(30*z), so a
+     zoom computed straight from the width rounds every one of 90 days UP and
+     the grid lands tens of pixels wider than the scroller — a "fit" with a
+     scrollbar still on it. Pick the whole pixel that fits, then say what zoom
+     that is. 30px is the day column at 100%. */
+  const cw=Math.floor((w.clientWidth-frz-4)/days);
+  return Math.min(RM_ZMAX,Math.max(RM_ZMIN,cw/30));
+}
 function rmZoomBy(f){
   // zoom keeps the middle of the view, read off the one scroller
   const w=document.querySelector('.rm-wrap');
   const keep=w?{l:w.scrollLeft,t:w.scrollTop,cw:w.clientWidth}:null;
   const was=S.rmZoom||1;
-  S.rmZoom=f==null?1:Math.min(4,Math.max(0.6,was*f));
+  S.rmZoom=f==null?rmFitZoom():Math.min(RM_ZMAX,Math.max(RM_ZMIN,was*f));
   render();
   const w2=document.querySelector('.rm-wrap');
   if(w2&&keep){ // keep the middle of the view where it was
@@ -4195,6 +4911,39 @@ document.addEventListener('wheel',e=>{
      not. One notch may at most half or 1.6× the zoom. */
   rmZoomNudge(Math.min(1.6,Math.max(0.625,Math.exp(-e.deltaY*0.035))));
 },{passive:false});
+/* 🐛 SAFARI DOES NOT SEND A PINCH AS ctrl+wheel (Hannita, 2 Dec: "the zoom in
+   and zoom out is not working... like with my fingers", then "it is working
+   great with the button but not with my trackpad"). That is the whole shape
+   of the bug: the buttons go through the click handler and work, and the
+   gesture went through a wheel listener Safari never fires for a pinch. It
+   sends its own non-standard gesturestart / gesturechange / gestureend with a
+   cumulative `scale` instead — so the page zoomed and the roadmap sat still.
+   Chrome and Firefox never fire these, so this costs them nothing and the
+   ctrl+wheel path above is untouched. scale is cumulative from the start of
+   the gesture, so the factor is the step since the last event, clamped the
+   same way one wheel notch is. */
+let _rmGest=0;
+const RM_PINCH=3.2;          // how much further than the fingers the view moves
+document.addEventListener('gesturestart',e=>{
+  if(!(e.target&&e.target.closest&&e.target.closest('.rm-wrap')))return;
+  e.preventDefault(); _rmGest=e.scale||1;
+},{passive:false});
+document.addEventListener('gesturechange',e=>{
+  if(!_rmGest)return;
+  e.preventDefault();
+  /* AMPLIFIED, because a pinch is a small gesture and this is a wide grid
+     (Hannita, 2 Dec: "it only goes up like 1 percent at a time and i want to
+     have bigger jumps. can it move faster"). Safari's `scale` is the real
+     distance between the fingers, so following it 1:1 means a full spread —
+     about as far as a hand opens on a trackpad — barely doubles, and each
+     event moves a percent. The exponent is the same idea as the wheel path's
+     0.035: the gesture decides the direction and the size, and the view moves
+     further than the fingers. Still clamped per event, so one flick cannot
+     cross the whole range. */
+  const sc=e.scale||1, f=Math.pow(sc/_rmGest,RM_PINCH); _rmGest=sc;
+  if(f&&isFinite(f))rmZoomNudge(Math.min(1.6,Math.max(0.625,f)));
+},{passive:false});
+document.addEventListener('gestureend',e=>{ if(_rmGest){e.preventDefault();_rmGest=0;} },{passive:false});
 function rmColW(){
   const d=document.querySelector('.rm-d');
   return d?Math.max(12,d.getBoundingClientRect().width):44;
@@ -4460,7 +5209,17 @@ async function rmDragEnd(ev){
      Optimistic only on screen, and only until the server answers. */
   const parts=(d.parts||[d]).filter(x=>x.graphId&&!x.recurring&&!x.private);
   if(!parts.length){ calToast("Didn't move — that entry can't be changed from here.",true); return; }
-  const before=new Map(parts.map(x=>[x,{date:x.date,end:x.dateEnd}]));
+  /* 🐛 KEYED BY ID, NOT BY THE OBJECT. The catch below pushes the RESOLVED
+     part (live(x)), which is a different object whenever a read landed while
+     the writes were out — exactly the case live() exists for. Keyed by the
+     object, before.get() then answered undefined and the partial-failure
+     toast threw, so a drag where one copy moved and the other did not said
+     NOTHING at all and the final render never ran: one event quietly
+     becoming two, which is the thing that branch exists to prevent. */
+  const before=new Map(parts.map(x=>[x.id,{date:x.date,end:x.dateEnd}]));
+  const wasAt=x=>before.get(x.id)||{date:x.date,end:x.dateEnd};
+  // The object EVENTS holds for this part NOW — see the write below.
+  const live=x=>EVENTS.find(y=>y.id===x.id)||x;
   parts.forEach(x=>{x.date=want.date;x.dateEnd=want.end;RM_SAVING.add(x.id);});
   btn.classList.add('saving'); render();
   /* EACH RESULT STAYS WITH ITS OWN COPY. Every copy was moved on screen before
@@ -4472,10 +5231,17 @@ async function rmDragEnd(ev){
   await Promise.all(parts.map(x=>
     calInvoke({action:'move',id:x.graphId,cal:x.type==='erwin'?'erwin':'mosaic',
       date:want.date,end:want.end})
-      .then(r=>{ if(r.event){x.date=r.event.date;x.dateEnd=r.event.end||r.event.date;} })
+      /* BY ID WHEN THE ANSWER COMES BACK, not onto the object we started
+         with. A refresh landing while these writes are out replaces every
+         EVENTS object, so `x` can be an orphan nothing draws from by the
+         time Outlook answers — the move succeeds and the bar sits on the old
+         date. calHeld() now holds a refresh off for both halves of a drag,
+         and this is the belt to that braces: whatever is on screen is what
+         gets the answer. */
+      .then(r=>{ const y=live(x); if(r.event){y.date=r.event.date;y.dateEnd=r.event.end||r.event.date;} })
       .catch(err=>{
-        const b=before.get(x); x.date=b.date; x.dateEnd=b.end;
-        failed.push({part:x,why:err.message||'Outlook refused the change.'});
+        const y=live(x), b=wasAt(x); y.date=b.date; y.dateEnd=b.end;
+        failed.push({part:y,why:err.message||'Outlook refused the change.'});
       })));
   parts.forEach(x=>RM_SAVING.delete(x.id));   // every write has answered
   if(failed.length===parts.length){
@@ -4485,7 +5251,7 @@ async function rmDragEnd(ev){
     // Say exactly that rather than letting one event quietly become two.
     calToast('Moved to '+fmtRange(want.date,want.end)+', but '+
       (failed[0].part.type==='erwin'?"Erwin's copy":'one copy')+
-      ' is still on '+fmtRange(before.get(failed[0].part).date,before.get(failed[0].part).end||before.get(failed[0].part).date)+
+      ' is still on '+fmtRange(wasAt(failed[0].part).date,wasAt(failed[0].part).end||wasAt(failed[0].part).date)+
       ' — '+failed[0].why,true);
   }else{
     // A copy this cannot write stays where it is, and saying so is the whole
@@ -4568,12 +5334,25 @@ function rmRangeGrid(from,to,cards,opts){
   const colOf=(dt,dflt)=>{const v=idx.get(key(dt)); if(v)return v; return dt<first?1:(dt>last?n:dflt);};
   const LANE_H=26, LANE_GAP=4, ROW_PAD=10, ROW_MIN=64;
   const rows=RM_ROWS.filter(([k])=>!(S.rmHideRows&&S.rmHideRows.has(k))).map(([rkey,label,hue])=>{
-    const mine=evs.filter(e=>rmRow(e)===rkey);
+    /* LONGEST AT THE TOP (Hannita, 2 Dec: "sort the items from biggest to
+       smallest from top to bottom... Jesus 2027 should be at top bc it is the
+       biggest range"). The lanes are packed first-fit, so the order they are
+       FED in is the order they stack: unsorted, a one-day entry that happened
+       to come first took the top lane and the thing that runs the whole
+       quarter sat under it. Sorting by span before packing puts the long runs
+       — the campaigns and the rhythms, which are what the row is about — on
+       top, with the days filling in underneath. Ties go to whichever starts
+       first, so the order is stable rather than however the calendar
+       happened to answer. Packing still fills gaps, so a short entry may sit
+       beside a long one in the same lane; what changes is which bar owns the
+       top line. */
+    const mine=evs.filter(e=>rmRow(e)===rkey).map(e=>{
+      const a=colOf(D(e.date),1);
+      return {e,a,b:Math.max(a,colOf(D(e.dateEnd||e.date),n))};
+    }).sort((x,y)=>(y.b-y.a)-(x.b-x.a)||x.a-y.a);
     // Overlapping entries stack rather than cover each other.
     const lanes=[];
-    mine.forEach(e=>{
-      const a=colOf(D(e.date),1);
-      const b=Math.max(a,colOf(D(e.dateEnd||e.date),n));
+    mine.forEach(({e,a,b})=>{
       let li=lanes.findIndex(L=>L.every(x=>x.b<a||x.a>b));
       if(li<0){lanes.push([]);li=lanes.length-1;}
       lanes[li].push({e,a,b});
@@ -4596,7 +5375,15 @@ function rmRangeGrid(from,to,cards,opts){
            name against the bar it would sit in, at the zoom actually on
            screen. A holiday tag takes its own room first. */
         const hol0=rmIsHoliday(e), t0=rmT(e)||'(no title)';
-        const need=t0.length*6.8+14+(hol0?72:0);
+        /* THE BADGE IS NOT PART OF THE NAME (Hannita, 2 Dec: "you did not do
+           it for the holidays... just the black box next to it that says US
+           holiday, that can stay outside, but the actual title, like New
+           Year's Day, should be written inside of the box"). It used to
+           reserve 72px INSIDE the bar for the badge, so a one-day holiday
+           could never hold its own name and both went outside together. The
+           badge is a tag about the day, not what the day is called, so it
+           goes beside and the name gets the whole bar. */
+        const need=t0.length*6.8+14;
         const wide=(b-a+1)*cw>=need;
         const hol=rmIsHoliday(e);
         const t=rmT(e)||'(no title)';
@@ -4637,18 +5424,78 @@ function rmRangeGrid(from,to,cards,opts){
            no hover to recover it. So with no gap the name goes inside and is
            clipped with an ellipsis — less than ideal, and far better than a
            bar that says nothing at all. */
-        const inside=wide||gap<=0;
+        /* THE NAME STARTS INSIDE THE BAR WHENEVER THERE IS ROOM TO READ ANY
+           OF IT (Hannita, 2 Dec: "the Only Spirit text to the right of the
+           green box, it could have fit inside... the first Sunday one is
+           perfect because I can see the start of that inside of that box.
+           Can we adjust that"). This AMENDS her own 1 Dec rule that a name
+           may only use empty space: that was about labels overlapping each
+           other, and a name clipped inside its own bar cannot overlap
+           anything. `wide` asks whether the WHOLE name fits, which is a
+           higher bar than being able to read the start of it — so a bar with
+           room for "Only Spiri…" was printing its name outside in black while
+           the bar beside it, with a shorter name, read perfectly inside.
+           Printing beside is now only for a chip too small to show even a few
+           characters. */
+        const span=(b-a+1)*cw;
+        const READ_MIN=46;                   // a few characters and an ellipsis
+        const TAG_W=78;                      // what "US HOLIDAY" measures in full
+        const TAG_MIN=56;                    // and what still reads: "US HOLID…"
+        /* 🐛 AND THE GAP HAS A WIDTH. Only gap<=0 was asked about, so with
+           ONE free column the badge fell through to the beside-label — a
+           15px cell at Fit zoom holding a 75px badge, the same unreadable
+           sliver by the other branch. Worse, the NAME went into that cell
+           too, so the entry had no readable name anywhere on the page: the
+           1 Dec "a bar with no gap printed no name anywhere" failure, back
+           again at gap 1 instead of gap 0. Both sides are measured now. */
+        const gapW=Math.max(0,gap)*cw;
+        const roomBeside=gapW>=READ_MIN;              // enough to read a name
+        /* 🐛 THE BADGE GOES TO WHICHEVER SIDE CAN HOLD A READABLE ONE, and if
+           neither can it is not drawn — a decision, said out loud, rather
+           than a band nobody noticed. Requiring the FULL 78px beside and
+           78+46 inside left a hole: MLK Day with two free columns (60px) and
+           a 56px bar satisfied neither, so "US HOLIDAY" appeared NOWHERE,
+           and a closed office changes what can be planned around it. TAG_MIN
+           is where it still reads as itself, clipped to "US HOLID…". Where
+           it genuinely cannot be read anywhere, the hover card and the
+           accessible name still say US holiday. */
+        const tagBeside=hol&&gapW>=TAG_MIN;
+        const tagInside=hol&&!tagBeside&&span>=TAG_MIN+READ_MIN;
+        // ...and a name with nowhere readable to go outside stays inside,
+        // clipped, which is always better than a 15px cell nobody can read.
+        const inside=wide||span>=READ_MIN||!roomBeside;
+        /* 🐛 A BADGE NOBODY CAN READ IS NOT A BADGE. Putting it inside a bar
+           with no gap beside it fixed "the badge vanished", but on a one-day
+           holiday the span is 26px at 100% and 16px at the zoom Fit picks —
+           so of 24 characters about one was visible, and the test passed
+           because it asked whether the element existed, not whether it could
+           be read. Where there is room for the badge AND a few characters of
+           name it goes inside; where there is not, the name wins, because
+           that is what was asked for — and the day is still named a US
+           holiday in the hover card and in the accessible name. */
         const bar='<button class="rm-ev'+(wide?'':' chip')+(inside&&!wide?' squeeze':'')+grab+busy+'" data-ev="'+esc(e.evId||e.id)+'"'+
           (e.rmSpeaker?' data-spk="1"':'')+(e.rmTrip?' data-trip="1"':'')+tip+
-          ' style="--c:'+hue+';grid-column:'+a+' / '+(b+1)+'">'+(inside?'<span>'+tag+esc(t)+'</span>':'')+'</button>';
+          ' style="--c:'+hue+';grid-column:'+a+' / '+(b+1)+'">'+
+          (inside?'<span>'+(tagInside?tag:'')+esc(t)+'</span>':'')+'</button>';
         /* The name beside a chip is a BUTTON, not a span (Hannita, 1 Dec:
            "if I click it on the phone, I want to be able to see the view of
            the name"). It is the half of a short entry that carries the name,
            and when the gap is narrow the name is clipped — so on a phone,
            where there is no hover to fall back on, tapping it has to open the
            card the same way tapping the chip does. */
-        const lab=(!wide&&gap>0)
-          ? '<button class="rm-lab" data-ev="'+esc(e.evId||e.id)+'" style="grid-column:'+(b+1)+' / '+next+'"'+tip+'>'+tag+esc(t)+'</button>'
+        /* What is left to say beside the bar: the holiday badge always (it
+           is a tag about the day, never its name), and the name only when the
+           bar could not hold it. */
+        /* 🐛 THE BADGE IS NOT OPTIONAL. Moving the name inside left the badge
+           as the only thing in the beside-label, which is drawn only when
+           there is a free column after the bar — so a holiday followed
+           immediately by another entry, or one ending on the last day of the
+           period, lost "US HOLIDAY" altogether. Codex, 2 Dec. With no gap it
+           goes back INSIDE the bar, in front of the name, which is where it
+           was before this change. */
+        const besides=(tagBeside?tag:'')+(inside?'':esc(t));
+        const lab=(besides&&roomBeside)
+          ? '<button class="rm-lab" data-ev="'+esc(e.evId||e.id)+'" style="--c:'+hue+';grid-column:'+(b+1)+' / '+next+'"'+tip+'>'+besides+'</button>'
           : '';
         return bar+lab;
       }).join('')+'</div>';
@@ -4702,6 +5549,141 @@ function rmRangeGrid(from,to,cards,opts){
       rows.map(r=>'<div class="rm-row'+(S.rmRow&&r.key!==S.rmRow?' rm-dim':'')+'">'+r.name+r.body+'</div>').join('')+
     '</div>';
 }
+/* THE OVERVIEW: the period's months side by side, the categories down the
+   page (Hannita, 2 Dec, from the roadmap Carlos built — "I'm curious if we can
+   have this version available as well"). It is the SAME nine rows and the same
+   cards the Roadmap draws, read the other way up: no day columns, no drag, no
+   zoom. That is the point of it — it is the shape that fits a screen and a
+   sheet of paper, where the day grid is the shape that answers "when".
+   Nothing here is a second source: it calls rmCards() and rmRow() like
+   everything else, so a date approved on the Calendar moves here too. */
+/* THE COLOUR KEY, FOR BOTH ROADMAP VIEWS. `off` is a category switched off in
+   the Filter panel (struck through), `sel` is the one being looked at right
+   now. Without `sel` the key stayed uniform while the grid behind it was
+   narrowed to one row, which is how a filtered page reads as a broken one.
+   🐛 It was built inside roadmapBody, so the Overview — which obeys S.rmRow
+   and S.rmHideRows exactly as the Roadmap does, and is where clicking a row on
+   the Roadmap leaves you — drew ONE section, a footer counting only what
+   survived, and NOTHING saying the page was filtered or any control that could
+   undo it. "A row that quietly disappears reads as 'this is everything'" is
+   this file's own rule, and the Overview was breaking it on both filters. */
+function rmKeyHtml(){
+  return RM_ROWS.map(([k,label,hue])=>'<span class="rm-kitem'+((S.rmHideRows&&S.rmHideRows.has(k))?' off':'')+(S.rmRow===k?' sel':'')+(S.rmRow&&S.rmRow!==k?' dim':'')+'" data-rmrow="'+k+'" title="'+esc(RM_WHAT[k]||'')+'"><i style="background:'+hue+'"></i>'+esc(label)+'</span>').join('');
+}
+function overviewBody(){
+  const r=curRange(), from=D(r.from), to=D(r.to);
+  // Every month the period touches, in order.
+  const months=[];
+  for(let d=new Date(from.getFullYear(),from.getMonth(),1);d<=to;d=new Date(d.getFullYear(),d.getMonth()+1,1))
+    months.push({y:d.getFullYear(),m:d.getMonth()});
+  if(!months.length)return '<div class="empty">No months in this period.</div>';
+  const inState=c=>S.state==='all'||(S.state==='pending'?isPendingE(c):!isPendingE(c));
+  const cards=rmCards()
+    .filter(c=>D(c.dateEnd||c.date)>=from&&D(c.date)<=to)
+    .filter(c=>!rmIsStaff(c)&&!rmIsHidden(c))
+    .filter(inState)
+    .filter(c=>!S.rmRow||rmRow(c)===S.rmRow)
+    .filter(c=>!(S.rmHideRows&&S.rmHideRows.has(rmRow(c))));
+  /* A MEETING RHYTHM IS ONE ENTRY A MONTH, NOT ONE A WEEK. The Executive
+     Meeting is twelve Outlook entries a quarter and the Team Huddle is
+     thirteen; drawn one per occurrence they would bury every other row, which
+     is the Sunday Gathering problem by another name. Collapsed to the first in
+     each month with its cadence underneath — which is how Carlos's roadmap
+     reads it, and what makes it a RHYTHM rather than a list. */
+  /* 🐛 OVER THE WHOLE PERIOD, NOT INSIDE ONE MONTH. It was handed one month's
+     dates, which got it wrong in both directions: a MONTHLY rhythm has one
+     entry a month, so ds.length<2 returned '' and three Campus Leads drew as
+     three unexplained one-offs; and two meetings on the 2nd and the 28th of
+     one February are a 26-day gap, so two meetings in a month were labelled
+     "Monthly". The cadence is a fact about the rhythm, so it is read off every
+     occurrence in the period and then looked up per month. */
+  const cadence=ds=>{
+    if(ds.length<2)return '';
+    const gaps=ds.slice(1).map((d,i)=>Math.round((D(d)-D(ds[i]))/864e5));
+    const g=gaps.sort((a,b)=>a-b)[Math.floor(gaps.length/2)];
+    return g<=1?'Daily':g<=8?'Weekly':g<=16?'Every other week':g<=24?'Twice a month':'Monthly';
+  };
+  const CAD={};
+  (()=>{const by={};
+    cards.filter(c=>rmRow(c)==='meetings').forEach(c=>{
+      const k=spkKey(rmT(c))||rmT(c);(by[k]=by[k]||[]).push(c.date);});
+    Object.keys(by).forEach(k=>{CAD[k]=cadence(by[k].slice().sort());});})();
+  const cellOf=(rowKey,mon)=>{
+    let mine=cards.filter(c=>rmRow(c)===rowKey&&(()=>{
+      const a=D(c.date), b=D(c.dateEnd||c.date);
+      // a run that touches this month belongs to it
+      const first=new Date(mon.y,mon.m,1), last=new Date(mon.y,mon.m+1,0);
+      return b>=first&&a<=last;
+    })());
+    mine.sort((a,b)=>D(a.date)-D(b.date));
+    if(rowKey==='meetings'){
+      const by={};
+      mine.forEach(c=>{const k=spkKey(rmT(c))||rmT(c);(by[k]=by[k]||[]).push(c);});
+      /* AND THE COLLAPSE SAYS HOW MANY IT COLLAPSED. One chip stands for
+         every occurrence in the month, so a cadence alone can read as a
+         single meeting — and worse, two meetings 26 days apart inside one
+         February read as "Monthly", a label its own month contradicts. The
+         count was computed as ovCount and never printed; it is the thing that
+         stops the collapse telling a story the dates do not support. */
+      mine=Object.keys(by).map(k=>{
+        const g=by[k]; const lead=g[0]; const cad=CAD[k]||'';
+        return Object.assign({},lead,{
+          ovNote:cad+(g.length>1?(cad?' · ':'')+g.length+' this month':'')});
+      }).sort((a,b)=>D(a.date)-D(b.date));
+    }
+    return mine;
+  };
+  /* 🐛 THE DAY IS READ AGAINST THE COLUMN IT IS DRAWN IN. cellOf deliberately
+     repeats a run in every month it touches, and this read the card's own
+     start date and knew nothing about the month — so Jesus 2027 (3 Jan – 31
+     Mar) printed "03 →" in February and in March, which reads as starting on
+     the 3rd of each, and Winter Camp (26 Feb – 4 Mar) printed "26 →" in MARCH,
+     a start three weeks after it ended. An arrow says "continues": it points
+     back when the run began before this month and forward when it goes past
+     its end. */
+  const day=(c,mon)=>{
+    const a=D(c.date), b=D(c.dateEnd||c.date);
+    const n=x=>String(x.getDate()).padStart(2,'0');
+    if(!mon)return same(a,b)?n(a):(a.getMonth()===b.getMonth()&&a.getFullYear()===b.getFullYear()?n(a)+'–'+n(b):n(a)+' →');
+    const first=new Date(mon.y,mon.m,1), last=new Date(mon.y,mon.m+1,0);
+    const startsHere=a>=first, endsHere=b<=last;
+    if(startsHere&&endsHere)return same(a,b)?n(a):n(a)+'–'+n(b);
+    if(startsHere)return n(a)+' \u2192';
+    if(endsHere)return '\u2190 '+n(b);
+    return '\u2190 \u2192';
+  };
+  const chip=(c,rowKey,mon)=>{
+    const hue=(RM_ROWS.find(x=>x[0]===rowKey)||[])[2]||'#888';
+    const f=rowFill(hue);
+    const note=c.ovNote?'<small>'+esc(c.ovNote)+'</small>':'';
+    return '<button class="ov-ev" data-ev="'+esc(c.evId||c.id)+'" '+
+      'style="--c:'+hue+';background:'+f.bg+';color:'+f.ink+'" '+
+      'aria-label="'+esc(rmT(c)+(c.ovNote?' — '+c.ovNote:''))+'">'+
+      '<span class="ov-d">'+esc(day(c,mon))+'</span>'+esc(rmT(c))+note+'</button>';
+  };
+  const head='<div class="ov-months" style="--n:'+months.length+'">'+
+    months.map(mo=>{const f=focusFor(mo.y,mo.m);
+      return '<div class="ov-m"><small>'+esc(MON[mo.m].toUpperCase())+' '+mo.y+'</small>'+
+        '<strong>'+esc(f||'—')+'</strong></div>';}).join('')+'</div>';
+  const rows=RM_ROWS.filter(([k])=>!(S.rmHideRows&&S.rmHideRows.has(k))&&(!S.rmRow||S.rmRow===k))
+    .map(([k,label,hue])=>{
+      const cells=months.map(mo=>cellOf(k,mo));
+      if(!cells.some(c=>c.length))return '';
+      return '<section class="ov-sec"><h2 style="--c:'+hue+'">'+esc(label)+'</h2>'+
+        '<div class="ov-row" style="--n:'+months.length+'">'+
+        cells.map((list,i)=>'<div class="ov-cell">'+list.map(c=>chip(c,k,months[i])).join('')+'</div>').join('')+
+        '</div></section>';
+    }).join('');
+  const total=cards.length;
+  return '<div class="rm-bar"><div class="sub">'+esc(periodLabel())+' · '+total+
+      (S.state==='pending'?' still pending':S.state==='approved'?' approved':' on the roadmap')+'</div>'+
+      (S.rmRow?'<div class="rm-tools"><button class="btn-ghost" data-rmrow="">All rows</button></div>':'')+
+    '</div>'+
+    '<div class="ov-wrap">'+head+(rows||'<div class="empty">Nothing on the roadmap in this period.</div>')+'</div>'+
+    '<div class="rm-key">'+rmKeyHtml()+'</div>'+
+    '<div class="ov-foot">'+total+' on the roadmap · '+esc(fmtRange(r.from,r.to))+
+    '. A focus is set by naming an entry "Focus: Culture" on the shared calendar.</div>';
+}
 function roadmapBody(){
   const r=curRange(), from=D(r.from), to=D(r.to);
   const inRow=c=>(!S.rmRow||rmRow(c)===S.rmRow)&&!(S.rmHideRows&&S.rmHideRows.has(rmRow(c)));
@@ -4713,9 +5695,13 @@ function roadmapBody(){
      I already told you we don't need that... If I want to see staff, that's
      something that I can take off and on on the month view or the list view of
      the whole calendar. But for the roadmap, it's not necessary").
-     So no toggle and no count. Birthdays, PTO, office closures and the weekly
-     huddle are simply not roadmap work, and the Calendar's own Month and List
-     still show every one of them. The earlier "print what is hidden" rule was
+     So no toggle and no count. Birthdays, PTO and office closures are simply
+     not roadmap work, and the Calendar's own Month and List still show every
+     one of them.
+     THE HUDDLE IS NO LONGER ONE OF THEM. It was, and this comment went on
+     saying so for a day after Meeting Rhythms arrived on 2 Dec naming it — a
+     row written to rescue the huddle sitting above a comment calling it
+     noise, which is how rmIsStaff came to drop it on both views. The earlier "print what is hidden" rule was
      written for a toggle that no longer exists. */
   const shownNow=span.filter(c=>!rmIsStaff(c)&&!rmIsHidden(c)&&inRow(c));
   const evs=shownNow.filter(inState);
@@ -4748,15 +5734,21 @@ function roadmapBody(){
      one being looked at right now. Without `sel` the key stayed uniform while
      the grid behind it was narrowed to one row, which is how a filtered page
      reads as a broken one. */
-  const key=RM_ROWS.map(([k,label,hue])=>'<span class="rm-kitem'+((S.rmHideRows&&S.rmHideRows.has(k))?' off':'')+(S.rmRow===k?' sel':'')+(S.rmRow&&S.rmRow!==k?' dim':'')+'" data-rmrow="'+k+'" title="'+esc(RM_WHAT[k]||'')+'"><i style="background:'+hue+'"></i>'+esc(label)+'</span>').join('');
+  const key=rmKeyHtml();
   return '<div class="rm-bar">'+
       '<div class="sub">'+esc(periodLabel())+' · '+evs.length+
       (S.state==='pending'?' still pending':S.state==='approved'?' approved':' on the roadmap')+
 '</div>'+
       '<div class="rm-tools">'+
         '<span class="rm-seg"><button data-rmzoom="out" title="Zoom out">−</button>'+
-        '<button data-rmzoom="reset" title="Fit the period">'+Math.round(z*100)+'%</button>'+
+        '<button data-rmzoom="reset" title="Fit the whole period on screen">Fit</button>'+
         '<button data-rmzoom="in" title="Zoom in">+</button></span>'+
+        /* OUTSIDE the segment. Sitting between Fit and +, a plain span among
+           buttons took the baseline of a line of text rather than the height
+           of a control, so it floated up in the corner and read as a
+           rendering fault (Hannita, 2 Dec: "now the percentage looks off").
+           It is a readout, so it stands beside the buttons, not among them. */
+        '<span class="rm-zpc" aria-live="polite">'+Math.round(z*100)+'%</span>'+
         '<button class="btn-ghost" data-rmzoom="full">'+(S.rmFull?'Exit full screen':'Full screen')+'</button>'+
         (S.rmRow?'<button class="btn-ghost" data-rmrow="">All rows</button>':'')+
       '</div></div>'+
@@ -4768,6 +5760,7 @@ function roadmapBody(){
 }
 
 function pageCalendar(){
+  ensureCalWindow();            // the period may reach outside what was read
   const fc=filterCount();
   /* A PHONE OPENS ON THE AGENDA, a desktop on the month (Hannita, 1 Dec:
      "like look the google calendar app", "I can see the calendar from the
@@ -4775,18 +5768,40 @@ function pageCalendar(){
      phone says how many things are on a day and nothing about what they are;
      the agenda says what they are. Only until somebody picks a view
      themselves — S.viewPicked — after which their choice stands. */
-  if(!S.viewPicked)S.view=isPhone()?'list':'month';
+  /* THE OPENING VIEW IS A PREFERENCE, CHECKED EVERY TIME (Hannita, 1 Dec).
+     calendarView() is consulted only until somebody picks a view themselves —
+     after that S.viewPicked wins, exactly as the phone default already works.
+     'roadmap' is honoured only where the permission is, which is why this
+     cannot grant anything: the line below already bounces it to Month. */
+  if(!S.viewPicked)S.view=calendarView()||(isPhone()?'list':'month');
   const canRoad=allowedSections().includes('roadmap');
-  if(S.view==='roadmap'&&!canRoad)S.view='month';
-  if(S.view!=='list'&&S.view!=='roadmap')S.view='month';
+  if((S.view==='roadmap'||S.view==='overview')&&!canRoad)S.view='month';
+  if(S.view!=='list'&&S.view!=='roadmap'&&S.view!=='overview')S.view='month';
   const head='<div class="page-head calhead"><div class="calttl"><h1>Calendar</h1>'+
-    (CAL_STALE?'<div class="sub"><span class="stale">Updating…</span></div>':'')+'</div><div class="calctl">'+
+    /* SAY WHEN OUTLOOK WAS LAST READ. Without it there is no way to tell a
+       live page from a stale one, and "is it synced?" becomes a question
+       somebody has to ask a person. It is the read's own clock, not a
+       promise about Outlook. */
+    (CAL_STALE?'<div class="sub"><span class="stale">Updating…</span></div>'
+             :(CAL_LAST?'<div class="sub"><span class="synced">Synced '+
+                 esc(new Date(CAL_LAST).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}))+
+                 '</span></div>':''))+'</div><div class="calctl">'+
     /* How you see it: Month and List (Hannita, 10 Sep). Which dates: the time
        range below, its own control (Paola, 1 Dec). */
     '<span class="seg">'+
     (canRoad?'<button data-view="roadmap" class="'+(S.view==='roadmap'?'on':'')+'">Roadmap</button>':'')+
+    /* OVERVIEW: the months side by side, categories down the page (Hannita,
+       2 Dec, from Carlos's 2027 roadmap). It rides on the Roadmap's own
+       permission — it is the same nine rows and the same cards, read the
+       other way up — so it is offered exactly where the Roadmap is. */
+    (canRoad?'<button data-view="overview" class="'+(S.view==='overview'?'on':'')+'">Overview</button>':'')+
     '<button data-view="month" class="'+(S.view==='month'?'on':'')+'">Month</button>'+
     '<button data-view="list" class="'+(S.view==='list'?'on':'')+'">List</button></span>'+
+    /* PRINT / PDF beside the views, not inside the Roadmap's own toolbar: the
+       Overview is the view somebody actually prints, and the browser's own
+       dialog is where "Save as PDF" lives, so one button is both of the
+       things that were asked for (Hannita, 2 Dec). */
+    '<button class="btn-ghost calprint" data-rmprint="1" title="Print, or save as PDF — landscape">Print / PDF</button>'+
     '<span class="calnav"><button class="btn-ghost" data-nav="-1" aria-label="Earlier">'+ic('left','width:15px;height:15px')+'</button>'+
     '<label class="tf"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>'+
       '<select data-timeframe="1" aria-label="Time range">'+timeOptions()+'</select>'+
@@ -4807,6 +5822,9 @@ function pageCalendar(){
   if(S.view==='roadmap'){
     // the address is wantPath()'s job — see render()
     return head+(DATA_ERR?'<div class="banner">'+ic('info')+'<div>'+esc(DATA_ERR)+'</div></div>':'')+note+roadmapBody();
+  }
+  if(S.view==='overview'){
+    return head+(DATA_ERR?'<div class="banner">'+ic('info')+'<div>'+esc(DATA_ERR)+'</div></div>':'')+note+overviewBody();
   }
   const body=approvalTiles()+(S.view==='list'?listView():monthView());
   return head+(DATA_ERR?'<div class="banner">'+ic('info')+'<div>'+esc(DATA_ERR)+'</div></div>':'')+note+body+legend();
@@ -5157,7 +6175,7 @@ async function loadAdmin(){
      these so the table describes what the database actually says, rather than
      a list kept in step by hand. */
   const [r1,r2,r3,r4,r5,r6,r7,r8,r9,r10,r11]=await Promise.all([
-    sb.from('profiles').select('id,display_name,full_name,role,campus_id,avatar_url,app_access,campus_ids,archived_at'),
+    sb.from('profiles').select('id,display_name,full_name,role,campus_id,avatar_url,app_access,campus_ids,archived_at,calendar_view,calendar_campus'),
     sb.from('campuses').select('id,name,parent_campus_id,active,region_id,timezone,language'),
     sb.from('pending_invites').select('id,email,name,role,campus_id,created_at').order('created_at'),
     sb.from('apps').select('key,name').order('name'),
@@ -5233,7 +6251,60 @@ async function afterCampusEdit(){
 function campusName(id){const c=(ADMIN.campuses||[]).find(x=>x.id===id);return c?c.name:'—';}
 /* The sections a person can reach, and the campuses they can see, resolving
    role defaults plus any per-person override. */
-const PERM_SECTIONS=SECTIONS.filter(s=>s.id&&s.id!=='settings');
+/* THE ROADMAP IS A VIEW OF THE CALENDAR, so its permission lives INSIDE the
+   Calendar card rather than standing beside it as an app of its own (Hannita,
+   1 Dec: "now that the roadmap is a part of the calendar... in the permission
+   section, the roadmap is something we can enable inside of the calendar").
+   It is still `app_access.roadmap`, written by the same handler — only where
+   the control is drawn has changed. */
+const CAL_EXTRA='roadmap';
+/* What the Calendar card carries beyond campuses and permissions: the
+   Roadmap view's own permission, and the two things an admin can decide about
+   how this person's Calendar OPENS (Hannita, 1 Dec: "I want to be able to
+   select a default view for their calendar. Like is their defaulted view
+   going to be the roadmap section, the month, or the list? And then also what
+   campus?").
+
+   THE TWO DEFAULTS ARE PREFERENCES, NEVER PERMISSIONS, and they are stored
+   that way — their own columns, not app_access. `calendar_view` is checked
+   against the roadmap permission when the page opens, so choosing Roadmap for
+   somebody who may not see it lands them on Month rather than granting it;
+   `calendar_campus` is a FILTER over what they may already read and cannot
+   widen it. An admin sets them here on somebody's behalf; the person can
+   still change their own. */
+function calExtras(p,secs){
+  const roadOn=secs.includes(CAL_EXTRA);
+  const sec=SECTIONS.find(x=>x.id===CAL_EXTRA)||{label:'Roadmap'};
+  const view=p.calendar_view||'';
+  const camp=p.calendar_campus||'';
+  const vOpt=(v,l,dis)=>'<option value="'+v+'"'+(view===v?' selected':'')+(dis?' disabled':'')+'>'+esc(l)+'</option>';
+  return '<div class="pu-sublbl" style="margin-top:14px">Views</div>'+
+    '<label class="pu-calrow"><span class="pu-calk">'+esc(sec.label)+'</span>'+
+      '<select class="pu-yesno" data-app="'+esc(CAL_EXTRA)+'" aria-label="Roadmap access">'+
+        '<option value="yes"'+(roadOn?' selected':'')+'>Yes</option>'+
+        '<option value="no"'+(roadOn?'':' selected')+'>No</option>'+
+      '</select></label>'+
+    '<label class="pu-calrow"><span class="pu-calk">Opens on</span>'+
+      '<select class="pa-in" data-calview aria-label="Calendar view this person opens on">'+
+        vOpt('','Month (default)')+
+        vOpt('roadmap','Roadmap'+(roadOn?'':' — needs access above'),!roadOn)+
+        vOpt('month','Month')+
+        vOpt('list','List')+
+      '</select></label>'+
+    '<label class="pu-calrow"><span class="pu-calk">Opens filtered to</span>'+
+      '<select class="pa-in" data-calcampus aria-label="Campus the calendar opens filtered to">'+
+        /* THREE STATES, NOT TWO. Empty is "nobody has chosen", which has
+           always meant their own campus (Hannita, 8 Sep) — so labelling it
+           "All campuses" promised something it could not do: the fallback
+           below put their own campus straight back. All campuses is its own
+           stored value. Codex, 1 Dec. */
+        '<option value=""'+(camp?'':' selected')+'>Their own campus (default)</option>'+
+        '<option value="all"'+(camp==='all'?' selected':'')+'>All campuses</option>'+
+        (ADMIN.campuses||[]).map(c=>'<option value="'+esc(c.id)+'"'+(camp===c.id?' selected':'')+'>'+esc(c.name)+'</option>').join('')+
+      '</select></label>'+
+    '<p class="pu-note" style="margin:8px 0 0">Both are preferences, not access. Opening on the Roadmap only works if Roadmap is Yes above, and the campus filter can\'t show anyone a campus they couldn\'t already see — you set them here on someone\'s behalf, and they can change their own in Profile.</p>';
+}
+const PERM_SECTIONS=SECTIONS.filter(s=>s.id&&s.id!=='settings'&&s.id!==CAL_EXTRA);
 function sectionsFor(p){
   const preset=ROLE_PRESET[p.role]||'volunteer';
   const base=(ROLES[preset]||ROLES.volunteer).sections.filter(id=>id!=='settings'&&id!=='admin');
@@ -5980,6 +7051,7 @@ async function paSaveCampus(id,next){
    profile has loaded. */
 function pageAdminUser(){
   const id=S.adminUserId;
+  if(window.puCancel)puCancel();     // any save queued for the last editor
   if(!id)return '<div class="empty">No one selected.</div>';
   setTimeout(()=>paUserPage(id),0);
   return '<button class="back" data-back="1">'+ic('left')+'Back</button>'+
@@ -6018,6 +7090,15 @@ async function paUserPage(id){
   const roleOpts=ROLE_LIST.map(r=>'<option value="'+r+'"'+(r===p.role?' selected':'')+'>'+roleLabel(r)+'</option>').join('');
   const camOpts='<option value="">Select a campus</option>'+(ADMIN.campuses||[]).map(c=>'<option value="'+esc(c.id)+'"'+(c.id===p.campus_id?' selected':'')+'>'+esc(c.name)+'</option>').join('');
   const lastActive=u&&u.last_sign_in_at;
+  /* 🐛 WHOSE EDITOR IS OPEN, written where the save can read it. The auto-save
+     runs 600ms after a change, and the person may have pressed Back, picked
+     another user or left Admin in that time — at which point puWrite() swept a
+     document that no longer holds this card, found no controls, and wrote an
+     EMPTY app_access over the previous user while deleting their campus and
+     permission rows. A newly loaded editor was worse still: it would have
+     copied whoever is on screen now onto whoever was being edited then.
+     Codex, 2 Dec. */
+  host.dataset.uid=id;
   host.innerHTML=
     '<div class="pa-card au-card">'+
       '<div class="au-head">'+
@@ -6075,6 +7156,7 @@ async function paUserPage(id){
               '<div data-generalperm="'+esc(s.id)+'"'+(pcOn?' hidden':'')+'>'+perm+'</div>'+
               matrix+
             '</div>':'')+
+          (s.id==='calendar'?calExtras(p,secs):'')+
         '</div>'+
         (on?'':'<div class="pu-appoff">No access.</div>')+
       '</div>';
@@ -6183,6 +7265,18 @@ async function paUserPage(id){
     row.outerHTML=puCampusRow(key,appCampuses[key]||[],ADMIN.campuses||[],isAdminUser,!!(on&&on.value==='yes'),campusIds);
   };
   host.addEventListener('change',e=>{
+    /* Switching Roadmap off must not leave "Opens on: Roadmap" selected and
+       looking saved — it would store a choice that silently never applies. */
+    const rd=e.target.closest('select.pu-yesno[data-app="'+CAL_EXTRA+'"]');
+    if(rd){
+      const v=document.querySelector('#auBody [data-calview]');
+      if(v){
+        const opt=v.querySelector('option[value="roadmap"]');
+        const ok=rd.value==='yes';
+        if(opt){opt.disabled=!ok;opt.textContent=ok?'Roadmap':'Roadmap — needs access above';}
+        if(!ok&&v.value==='roadmap')v.value='';
+      }
+    }
     const cb=e.target.closest('select.pu-yesno[data-app]');
     if(cb){
       const on=cb.value==='yes';
@@ -6201,6 +7295,7 @@ async function paUserPage(id){
       const key=add.dataset.capp;
       appCampuses[key]=(appCampuses[key]||[]).concat(add.value);
       redrawCampusRow(key);
+      if(window.puTouch)window.puTouch();     // a campus added is a change to save
       return;
     }
   });
@@ -6210,6 +7305,7 @@ async function paUserPage(id){
       const key=rm.dataset.capp;
       appCampuses[key]=(appCampuses[key]||[]).filter(x=>x!==rm.dataset.cid);
       redrawCampusRow(key);
+      if(window.puTouch)window.puTouch();     // removing one is a click, not a change
       return;
     }
     /* Expand/collapse sub-perm panel via badge button */
@@ -6277,12 +7373,61 @@ async function paUserPage(id){
           const lock=depLbl.querySelector('.pu-lock-ico');
           if(lock)lock.remove();
           dlg.remove();
+          // the two boxes were ticked in code, so nothing fired a change event
+          if(window.puTouch)window.puTouch();
         }
       });
       return;
     }
   });
-  document.getElementById('puSave').addEventListener('click',async()=>{
+  /* AUTO-SAVE (Hannita, 2 Dec: "can we auto save?"). The same routine the
+     button runs, on a short debounce after any control in the card changes.
+     Three things it must not do, each of which is a rule this repo already
+     has somewhere:
+       - never say it saved before the database says so. The note reads
+         "Saving…" while the write is out and only then "Saved" or the error,
+         exactly as the Close-it-out button does.
+       - never overlap two writes. A save in flight sets a flag; a change
+         during it queues ONE more run at the end, so the last state on screen
+         is the state that lands.
+       - never redraw the card from under somebody's hands. The manual button
+         still re-renders the admin list behind; an auto-save does not, or
+         the next click lands on a control that has just been replaced. */
+  let puT=0, puBusy=false, puAgain=false;
+  // Opening another editor, or leaving Admin, cancels a save this one queued.
+  window.puCancel=()=>{clearTimeout(puT);puAgain=false;};
+  const puSaveNow=async(auto)=>{
+    if(puBusy){ puAgain=true; return; }
+    puBusy=true;
+    try{ await puWrite(auto); }
+    finally{
+      puBusy=false;
+      if(puAgain){ puAgain=false; puSaveNow(true); }
+    }
+  };
+  /* EVERY control that changes what is saved, not only the ones that happen
+     to fire `change` on a select. A campus is REMOVED by a click, ADDED by a
+     different select, per-campus is a checkbox and the dependency dialog grants
+     its permissions in code — none of those matched, so those edits sat
+     unsaved under a note that still said "Saved". Codex, 2 Dec. The handlers
+     for them call puTouch() themselves, after they have changed the state. */
+  const puTouch=()=>{
+    const n=document.getElementById('puNote'); if(n)n.textContent='Saving…';
+    clearTimeout(puT); puT=setTimeout(()=>puSaveNow(true),600);
+  };
+  window.puTouch=puTouch;
+  const auBody=document.getElementById('auBody');
+  if(auBody)auBody.addEventListener('change',e=>{
+    if(!e.target.closest('select.pu-yesno[data-app],[data-calview],[data-calcampus],[data-perm],[data-campusperm],input[data-pctoggle]'))return;
+    puTouch();
+  });
+  document.getElementById('puSave').addEventListener('click',()=>{clearTimeout(puT);puSaveNow(false);});
+  const puWrite=async(auto)=>{
+    /* The card this save was started from has to still be the card on screen.
+       Checked at the moment of writing rather than only when the timer is set,
+       because the write is async and the page can change under it. */
+    const host=document.getElementById('auBody');
+    if(!host||host.dataset.uid!==String(id)||!host.querySelector('select.pu-yesno[data-app]'))return;
     const n=document.getElementById('puNote');
     const app={};
     document.querySelectorAll('#auBody select.pu-yesno[data-app]').forEach(sel=>{app[sel.dataset.app]=(sel.value==='yes');});
@@ -6290,8 +7435,24 @@ async function paUserPage(id){
        per-app choices plus their main campus. It is derived, not edited
        separately, so there is only one place to change a campus. */
     const camIds=[...new Set([p.campus_id,...Object.keys(appCampuses).filter(k=>app[k]).flatMap(k=>appCampuses[k]||[])].filter(Boolean))];
-    const {error:e3}=await sb.from('profiles').update({app_access:app,campus_ids:camIds}).eq('id',id);
+    /* The two Calendar defaults ride along with the same Save. They are
+       PREFERENCES in their own columns — never app_access — so that setting
+       how somebody's calendar opens can never change what they may reach.
+       Empty means "no choice recorded", which is how both start. Choosing
+       Roadmap for somebody without the permission is stored but not honoured:
+       the page checks it against the permission every time it opens. */
+    const vSel=document.querySelector('#auBody [data-calview]');
+    const cSel=document.querySelector('#auBody [data-calcampus]');
+    const prefs={};
+    if(vSel)prefs.calendar_view=vSel.value||null;
+    if(cSel)prefs.calendar_campus=cSel.value||null;
+    const {error:e3}=await sb.from('profiles').update(Object.assign({app_access:app,campus_ids:camIds},prefs)).eq('id',id);
     if(e3){n.textContent="Couldn't save — "+(e3.message||'try again.');return;}
+    /* The row the editor was drawn from is the row it will be drawn from
+       again, so it has to carry what was just written — otherwise reopening
+       the card shows the old answer and saving it a second time puts the old
+       answer back. */
+    Object.assign(p,prefs);
     if(!isAdminUser){
       const rows=[];
       Object.keys(appCampuses).forEach(k=>{if(app[k])(appCampuses[k]||[]).forEach(cid=>rows.push({user_id:id,app_key:k,campus_id:cid}));});
@@ -6329,9 +7490,9 @@ async function paUserPage(id){
       }
     }
     p.app_access=app;p.campus_ids=camIds;
-    n.textContent='Permissions saved.';
-    if(S.section==='admin')render();
-  });
+    n.textContent=auto?'Saved.':'Permissions saved.';
+    if(!auto&&S.section==='admin')render();
+  };
   document.getElementById('puReset').addEventListener('click',async()=>{
     const n=document.getElementById('puNote');
     const {error:e4}=await sb.from('profiles').update({app_access:null,campus_ids:null}).eq('id',id);
@@ -6784,6 +7945,10 @@ function paCampusDrawer(campusId){
   });
 }
 function money(n){return '$'+n.toLocaleString('en-US');}
+/* THOUSANDS HAVE A COMMA (Hannita, 2 Dec: "these are missing commas, so it's
+   a little bit funny"). Attendance passes a thousand most Sundays, and 1239
+   reads as a part number. */
+function nfmt(n){const v=Number(n); return isFinite(v)?v.toLocaleString('en-US'):String(n==null?'':n);}
 function pageBudgets(){
   const el=Math.round((TODAY-new Date(2026,0,1))/86400000/365*100);
   const tb=BUDGETS.reduce((x,y)=>x+y.b,0), ta=BUDGETS.reduce((x,y)=>x+y.a,0);
@@ -6835,10 +8000,20 @@ function pageSettings(){
   return '<div class="page-head"><div><h1>Settings</h1><div class="sub">Prototype controls</div></div></div>'+
     '<div class="set-row"><div><div class="k">Role</div><div class="d">Changes which sections are visible. Try Volunteer lead.</div></div>'+
     '<select id="roleSel">'+Object.keys(ROLES).map(r=>'<option value="'+r+'"'+(S.role===r?' selected':'')+'>'+ROLES[r].name+'</option>').join('')+'</select></div>'+
-    '<div class="set-row"><div><div class="k">Numbers widget shows</div><div class="d">Variant picker — one stored value per person.</div></div>'+
-    '<select><option>Recent Sunday</option><option>Six-week trend</option><option>Kids + youth</option><option>Year to date</option><option>NYC vs LA</option></select></div>'+
-    '<div class="set-row"><div><div class="k">Default calendar view</div><div class="d">Phone always renders as a list.</div></div>'+
-    '<select><option>Week</option><option>Month</option></select></div>'+
+    /* 🐛 TWO CONTROLS THAT CHANGED NOTHING, ONE OF THEM OFFERING A VIEW THAT
+       NO LONGER EXISTS. "Numbers widget shows" and "Default calendar view"
+       were prototype selects wired to no state: picking one wrote nowhere and
+       the page reverted on the next render. "Default calendar view" still
+       offered WEEK, a view taken out on 30 Nov — so the one place somebody
+       went looking for this preference showed them a stale answer and then
+       ignored it (Hannita, 2 Dec: "in my personal settings, I don't see the
+       option to select a specific default calendar for myself"). The real
+       preferences are stored per person and live in Profile, which is where
+       Home campus and "Opens on" already are; a dead control beside them is
+       worse than no control. */
+    '<div class="set-row"><div><div class="k">Where the portal and the Calendar open</div>'+
+    '<div class="d">Your landing page, your home campus, and which view and campus the Calendar opens on — all in Profile.</div></div>'+
+    '<button class="btn ghost" data-profile="1" style="border:1px solid var(--hairline);background:var(--surface);color:var(--text);border-radius:7px;padding:7px 14px;font-size:12.5px;font-family:inherit;cursor:pointer">Open Profile</button></div>'+
     '<h2 style="margin-top:28px">Calendar colours</h2>'+
     '<div class="sub" style="margin-bottom:14px">Pick the colour for each of the three sources. Hue means type, fill means status — so changing a hue changes it everywhere that source appears.</div>'+
     Object.keys(SOURCES).map(k=>
@@ -6933,23 +8108,28 @@ function openList(kind){
 }
 function openCard(id){
   if(!EVENTS.some(x=>x.id===id))return;
-  S.eventId=id; S.cardOpen=true;
+  S.eventId=id; S.cardOpen=true; S.cardEdit=null;
   // Arriving from a list, there has to be a way back to it that is not
   // "close this and start again".
   // The section titles already read as phrases ("To close out"), so prefixing
   // "Back to " gave "Back to to close out". The label is enough on its own.
-  const back=S.cardList
-    ? '<button class="back" data-cardback="1">'+ic('left')+esc(cardListOf(S.cardList).title)+'</button>'
-    : '';
-  document.getElementById('cardBody').innerHTML=back+pageEvent();
+  document.getElementById('cardBody').innerHTML=cardBack()+pageEvent();
   loadNotes();
   document.getElementById('cardBody').scrollTop=0;
   document.getElementById('cardWrap').classList.add('open');
   document.getElementById('cardWrap').setAttribute('aria-hidden','false');
   document.getElementById('cardScrim').classList.add('open');
 }
+/* The way back to the list a card was opened from. One helper, because the
+   speakers read repaints the same body a moment later and a second copy of
+   this would quietly drop the button. */
+function cardBack(){
+  return S.cardList
+    ? '<button class="back" data-cardback="1">'+ic('left')+esc(cardListOf(S.cardList).title)+'</button>'
+    : '';
+}
 function closeCard(){
-  S.cardOpen=false; S.cardList=null;
+  S.cardOpen=false; S.cardList=null; S.cardEdit=null;
   document.getElementById('cardWrap').classList.remove('open');
   document.getElementById('cardWrap').setAttribute('aria-hidden','true');
   document.getElementById('cardScrim').classList.remove('open');
@@ -6961,6 +8141,90 @@ function closeCard(){
    Only the shared calendar's own entries can be approved — never Erwin's
    diary — and only by the people portal_calendar_rights() names. A series in
    Outlook is approved one date at a time, and the box says so. */
+/* EDIT IN PLACE (Hannita, 2 Dec: "Can we have an edit option here? It should
+   be available only for admin users", then "I want to be able to double click
+   something and edit or click the pencil next to the title or section and edit
+   that description or title").
+
+   WHAT CAN ACTUALLY BE EDITED FROM HERE IS AN OUTLOOK ENTRY, and only that.
+   The card can also be a planning-board item, and the board's fields are the
+   BOARD's: it saves by reading the row, replaying a small op and PATCHing
+   behind a version guard, and a second writer with its own copy of that
+   protocol is precisely what this file already refuses to build (see "Closing
+   out writes through the database"). That needs a function in the board's own
+   database, alongside board_set_status(), which is not this repo's to deploy.
+   So no pencil is offered on a board-only card rather than one that fails when
+   pressed — a control that looks live and is not is worse than none.
+
+   ADMIN ONLY, and that is the UI honouring a rule rather than the lock: the
+   edge function checks the caller's own portal_calendar_rights() before it
+   touches Outlook, so hiding the pencil is not what stops anybody. */
+/* DOUBLE-CLICK, as well as the pencil (Hannita, 2 Dec: "I want to be able to
+   double click something and edit OR click the pencil"). A dblclick is not a
+   click as far as the delegated handler is concerned, so it needs its own
+   listener — and it carries a SECOND attribute (data-cedit2) rather than
+   data-cedit, or a single click anywhere on the title would open the editor
+   when all somebody wanted was to read it. */
+document.addEventListener('dblclick',e=>{
+  const t=e.target.closest&&e.target.closest('[data-cedit2]');
+  if(!t||!S.cardOpen)return;
+  S.cardEdit={f:t.dataset.cedit2};
+  document.getElementById('cardBody').innerHTML=pageEvent(); loadNotes();
+  const b=document.getElementById('ceditIn'); if(b){b.focus();b.select&&b.select();}
+});
+function cardEditPart(card,shown){
+  if(!(ME.role==='admin'&&!ME.preview))return null;
+  const parts=card.parts||[card];
+  /* 🐛 EDIT THE SOURCE THE CARD IS SHOWING. A card can merge the planning
+     board's item with Outlook's copy, and the title and description on screen
+     are the CLICKED part's — but this preferred the Outlook part whatever was
+     being shown. So on a merged card the pencil beside the board's title
+     saved to Outlook: the field on screen did not change, and a different
+     source quietly did. Codex, 2 Dec. The part being displayed is the part
+     being edited, and if that one cannot be written there is no pencil. */
+  const here=shown&&parts.find(x=>x.id===shown.id);
+  if(here){
+    if(here.graphId&&(here.cal==='mosaic'||here.cal==='erwin')&&!here.private)
+      return CAL_RIGHTS.can_edit?here:null;
+    if(String(here.id||'').startsWith('pm:')&&pmId(here))
+      return Object.assign({},here,{board:pmId(here)});
+    return null;
+  }
+  const out=CAL_RIGHTS.can_edit
+    ? parts.find(x=>x.graphId&&(x.cal==='mosaic'||x.cal==='erwin')&&!x.private)
+    : null;
+  if(out)return out;
+  /* THE BOARD'S OWN ITEM, where there is no Outlook entry to edit (Hannita,
+     2 Dec, on Jesus 2027: "i still don't see the option to edit things" —
+     most of what people open IS a board item). It writes through
+     board_edit_field(), a function in the board's database that does exactly
+     what the board's own `edit` op does and MERGES, so a title saved here
+     leaves a status or owner already saved against that item alone. The same
+     shape as board_set_status(), which "Close it out" already uses, and for
+     the same reason: the board's save is read-replay-PATCH behind a version
+     guard, and a second copy of that protocol here is two things to keep in
+     step. */
+  const bp=parts.find(x=>String(x.id||'').startsWith('pm:')&&pmId(x));
+  return bp?Object.assign({},bp,{board:pmId(bp)}):null;
+}
+/* The title as Outlook HOLDS it, "?" and all, because that is what is being
+   edited. The card shows rmT()'s cleaned-up version on the Roadmap, and
+   putting that in the box would offer to save the "?" away — which is the one
+   thing a rename must not do. */
+const rawTitleOf=part=>String((part&&part.title)||'');
+const cardPencil=(f,what)=>'<button class="cedit" data-cedit="'+esc(f)+'" title="Edit '+esc(what)+'" aria-label="Edit '+esc(what)+'">'+ic('pencil')+'</button>';
+/* The editor is drawn by render(), not spliced into the DOM, so there is one
+   idea of what the card says. S.cardEdit names the field being edited and
+   carries the error from the last attempt — never "saved" before the server
+   says so, which is the same rule the Close-it-out button follows. */
+function cardEditBox(field,value,rows){
+  return '<div class="ceditbox">'+
+    (rows?'<textarea id="ceditIn" rows="'+rows+'">'+esc(value||'')+'</textarea>'
+         :'<input id="ceditIn" type="text" value="'+esc(value||'')+'">')+
+    '<div class="cedit-act"><button class="btn-primary" data-ceditsave="'+esc(field)+'">Save</button>'+
+      '<button class="linkbtn" data-ceditcancel="1">Cancel</button>'+
+      '<span class="nf-note" id="ceditNote">'+esc((S.cardEdit&&S.cardEdit.err)||'')+'</span></div></div>';
+}
 function pendingBox(card){
   const parts=card.parts||[card];
   const p=parts.find(x=>x.pending);
@@ -6985,11 +8249,16 @@ function pendingBox(card){
    as anybody reading can tell. Each part keeps its own dates and opens its own
    card, so nothing about the grouping is one-way. */
 function tripBox(e){
-  /* ON THE ROADMAP ONLY. The grouping is a Roadmap idea, and RM_TRIP_OF is
-     filled where the Roadmap's bars are built — so on Month or List it would
-     be answering from whatever the Roadmap last drew, which is stale the
-     moment anything changes. The Calendar shows each entry as itself. */
-  if(S.view!=='roadmap')return '';
+  /* ON A ROADMAP VIEW ONLY — the Roadmap or the Overview. RM_TRIP_OF is
+     filled by rmCards(), which BOTH of them call, so both group a trip into
+     one entry; on Month or List it would be answering from whatever was last
+     drawn, which is stale the moment anything changes, and the Calendar shows
+     each entry as itself anyway.
+     🐛 It said `roadmap` by name, so a trip opened from the Overview grouped
+     its nights and then offered no way back to them — three real entries off
+     the chip and off the card, which is this function's own comment two lines
+     up describing what it must never do. */
+  if(!rmViewOn())return '';
   const parts=e&&tripFor(e.id);
   if(!parts||parts.length<2)return '';
   const row=p=>{
@@ -7085,7 +8354,15 @@ function pageEvent(){
   // The event's own campus, not whichever one Home happens to be showing.
   const EM=metricsForCampus(e.campus);
   // The card speaks for every part that merged into it, not just the lead.
-  const card=mergeCards(EVENTS.filter(x=>x.date===e.date&&laneOf(x))).find(x=>x.id===e.id)||e;
+  /* BY MEMBERSHIP, not by the lead's id: an entry opened from a trip's "On
+     this trip" list is a PART of a merged card, so an exact-id lookup missed
+     it and fell back to the unmerged event — which then showed one calendar
+     and offered to copy it onto the other, where it already was. The same
+     lookup cardOf() uses. Codex, 2 Dec. */
+  const card=cardMerge(EVENTS.filter(x=>x.date===e.date&&laneOf(x)))
+      .find(x=>(x.parts||[x]).some(pt=>pt.id===e.id))||e;
+  // Which part of this card an admin may edit, if any — see cardEditPart().
+  const EDP=cardEditPart(card,e);
   const facts=partFacts(card);
   const m=isSunday?(EM[key(d)]||null):null;
   const days=Math.round((d-TODAY)/86400000);
@@ -7126,7 +8403,13 @@ function pageEvent(){
       (days>0?'<span style="font-size:12.5px;color:var(--text2);float:right;padding-top:4px">in '+days+(days===1?' day':' days')+'</span>'
              :(days===0?'<span style="font-size:12.5px;color:var(--gathering);float:right;padding-top:4px">today</span>':''))+
     '</div>'+
-    '<h1 style="font-size:26px">'+esc(e.title)+'</h1>'+
+    /* THE TITLE, and the pencil beside it for an admin. Double-clicking the
+       title does the same thing — both go through one data attribute, so
+       there is one path to the editor and not two. */
+    (EDP&&S.cardEdit&&S.cardEdit.f==='title'
+      ? cardEditBox('title',rawTitleOf(EDP),0)
+      : '<h1 style="font-size:26px"'+(EDP?' data-cedit2="title"':'')+'>'+esc(e.title)+
+          (EDP?cardPencil('title','the title'):'')+'</h1>')+
     '<div class="sub">'+(e.dateEnd&&e.dateEnd!==e.date?pretty(d)+' – '+pretty(D(e.dateEnd)):pretty(d))+
       (placeOf(e.detail)?' · '+esc(placeOf(e.detail)):'')+
       // The detail line often already names the campus — a booking's does —
@@ -7135,9 +8418,15 @@ function pageEvent(){
     pendingBox(card)+tripBox(e)+livesOnBox(card)+
     '<div class="ecard"><div>';
 
-  if(e.desc||e.type==='event')
-    h+='<div class="eyebrow">DESCRIPTION</div>'+
-       '<div class="desc">'+(e.desc?linkify(e.desc):'<span style="color:var(--text2)">No description yet. Descriptions come from the planning board.</span>')+'</div>';
+  if(e.desc||e.type==='event'||EDP)
+    h+='<div class="eyebrow">DESCRIPTION'+(EDP?cardPencil('desc','the description'):'')+'</div>'+
+       (EDP&&S.cardEdit&&S.cardEdit.f==='desc'
+         ? cardEditBox('desc',EDP.desc||'',5)
+         : '<div class="desc"'+(EDP?' data-cedit2="desc"':'')+'>'+
+             (e.desc?linkify(e.desc)
+                    :'<span style="color:var(--text2)">'+
+                       (EDP?'No description yet.':'No description yet. Descriptions come from the planning board.')+
+                     '</span>')+'</div>');
 
   const fac=facts.facility;
   const rows=[['Speaker',facts.speaker||e.speaker],['Clip source',e.clip],['Series',e.series],
@@ -7181,14 +8470,35 @@ function pageEvent(){
   const sameDay=EVENTS.filter(x=>x.type==='comms'&&x.date===e.date&&!commsForEvent.includes(x));
   if(sameDay.length)
     h+='<div class="eyebrow">OTHER COMMS THAT DAY · '+sameDay.length+'</div>'+sameDay.map(commsRow).join('');
-  // Notes, for the strategic calendar group: a log, newest first.
-  if(CAL_RIGHTS.see_erwin)
-    h+='<div class="eyebrow">NOTES</div>'+
-       '<div class="note-add"><textarea id="noteNew" rows="2" maxlength="4000" placeholder="Add a note…"></textarea>'+
-       '<button class="btn-ghost" data-addnote="1">Add note</button></div><div class="nf-note" id="noteMsg"></div>'+
-       '<div id="notesLog" data-key="'+esc(noteKey(card))+'"><div class="empty">Loading notes…</div></div>';
-
   h+='</div><div>';
+
+  /* HOW OFTEN THIS PERSON SPEAKS (Hannita, 2 Dec). Metrics already keeps a
+     speaker on every service, so the card can answer the question people were
+     opening Metrics for: when was the last time, and how often lately.
+     Three things it deliberately does NOT do. It does not count rows — see
+     SPEAKERS; it does not count this card's own date, which is the gathering
+     being read rather than a past appearance; and it does not say "Mosaic"
+     unless it read more than one campus, because RLS may have handed back
+     one. A speaker nobody has a record for adds nothing: an empty panel under
+     a name reads as "they have never spoken", and the honest answer is that
+     Metrics has no row saying so. */
+  const spkName=facts.speaker||e.speaker||(e.rmSpeaker?e.title:'');
+  const sh=speakerHistory(spkName,e.date);
+  if(sh){
+    const ymd=s=>{const x=D(s);return MON[x.getMonth()]+' '+x.getDate()+', '+x.getFullYear();};
+    const times=n=>n+(n===1?' time':' times');
+    const srow=(k,v)=>'<div class="kv"><span>'+esc(k)+'</span><span>'+esc(v)+'</span></div>';
+    h+='<div class="eyebrow">SPEAKING HISTORY</div>'+
+       srow('Last spoke',ymd(sh.last))+
+       srow('In the last '+Math.round(SPK_RECENT_DAYS/30.5)+' months',times(sh.recent))+
+       /* The wider number is the READ's window, never the earliest row in
+          it: "Since Jun 7, 2025" would read as the first time they ever
+          spoke, when it is only as far back as this page fetched. */
+       srow('In the last '+Math.round(SPK_WINDOW_DAYS/30.5)+' months',times(sh.total))+
+       '<div style="font-size:12px;color:var(--text3);margin:6px 0 2px">'+
+         esc('From Mosaic Metrics, '+speakerScope()+'. A day counts once, however many services ran on it.')+
+       '</div>';
+  }
 
   if(isSunday&&!ks.length){
     h+='<div class="eyebrow">NUMBERS</div><div class="empty">No attendance data available yet.</div>';
@@ -7197,19 +8507,38 @@ function pageEvent(){
     if(m){
       const dl=Math.round(((m.a-avg6)/avg6)*1000)/10;
       h+='<div style="display:flex;gap:8px">'+
-        '<div class="nm2" style="background:var(--gathering-t)"><div class="v" style="color:var(--gathering-d)">'+m.a+'</div><div class="k">attendance</div></div>'+
-        '<div class="nm2" style="background:var(--fill)"><div class="v">'+m.k+'</div><div class="k">online views</div></div>'+
-        '<div class="nm2" style="background:var(--fill)"><div class="v">'+m.n+'</div><div class="k">baptisms</div></div></div>'+
+        '<div class="nm2" style="background:var(--gathering-t)"><div class="v" style="color:var(--gathering-d)">'+nfmt(m.a)+'</div><div class="k">attendance</div></div>'+
+        '<div class="nm2" style="background:var(--fill)"><div class="v">'+nfmt(m.k)+'</div><div class="k">online views</div></div>'+
+        '<div class="nm2" style="background:var(--fill)"><div class="v">'+nfmt(m.n)+'</div><div class="k">baptisms</div></div></div>'+
         '<div style="font-size:12.5px;color:'+(dl>=0?'var(--session-d)':'var(--red-d)')+';margin-top:10px">'+
-        (dl>=0?'+':'')+dl+'% against the six-week average of '+avg6+'</div>';
+        (dl>=0?'+':'')+dl+'% against the six-week average of '+nfmt(avg6)+'</div>';
     } else {
+      /* THE BOX SAYS WHAT IS MISSING, NOT SOMEBODY ELSE'S NUMBER (Hannita,
+         2 Dec: "we can just remove... that should just be used for the
+         pending attendance. And once we have it, it will be filled"). It
+         printed the six-week average in the slot where every counted Sunday
+         prints its own attendance — the same box, the same size, a different
+         number's meaning, and a caption doing all the work of telling them
+         apart. The average has not gone: it is on every bar's hover, where it
+         can be compared rather than mistaken. */
       h+='<div style="display:flex;gap:8px">'+
-        '<div class="nm2" style="background:var(--fill)"><div class="v">'+avg6+'</div><div class="k">recent Sunday avg</div></div></div>';
+        '<div class="nm2 nm-wait"><div class="v">—</div><div class="k">attendance pending</div></div></div>';
     }
     h+='<div style="font-size:12px;color:var(--text2);margin:16px 0 7px">Attendance · last 5 Sundays'+(m?'':' and this one')+'</div>'+
       '<div class="bars-chart" style="height:76px">'+
-      ks.map(k=>'<div class="bar-v'+(k===key(d)?' hi':'')+'" style="height:'+Math.round(EM[k].a/mx*100)+'%"></div>').join('')+
-      (m?'':'<div class="bar-v q" style="height:100%"></div>')+'</div>'+
+      /* EVERY BAR SAYS ITS OWN NUMBER (Hannita, 2 Dec: "it'll be cool if I
+         can hover over the boxes of that little graph"). The chart was five
+         grey rectangles with dates underneath and no way to read any of
+         them, which is why the average had to be printed above it. title=
+         rather than a hover card, because this is one short fact and the
+         browser's own tooltip works on every one of them without a listener
+         per bar. */
+      ks.map(k=>{const x=D(k);
+        return '<div class="bar-v'+(k===key(d)?' hi':'')+'" style="height:'+Math.round(EM[k].a/mx*100)+'%"'+
+          ' title="'+esc(fmt(x)+' · '+nfmt(EM[k].a)+' in person'+
+            (EM[k].k?' · '+nfmt(EM[k].k)+' online':'')+
+            ' · six-week average '+nfmt(avg6))+'"></div>';}).join('')+
+      (m?'':'<div class="bar-v q" style="height:100%" title="'+esc(fmt(d)+' · not counted yet · six-week average '+nfmt(avg6))+'"></div>')+'</div>'+
       '<div class="bar-labels">'+ks.map(k=>{const x=D(k);return '<div>'+(x.getMonth()+1)+'/'+x.getDate()+'</div>';}).join('')+
       (m?'':'<div style="color:var(--gathering)">'+(d.getMonth()+1)+'/'+d.getDate()+'</div>')+'</div>'+
       (m?'':'<div style="font-size:12px;color:var(--text2);margin-top:10px">Actuals appear here once attendance is submitted after the service.</div>');
@@ -7228,6 +8557,19 @@ function pageEvent(){
           (overdue?(same(D(x.due),TODAY)?'due today':'overdue'):fmt(D(x.due)))+'</span></span></button>';
       }).join('');
   }
+
+  /* Notes, for the strategic calendar group: a log, newest first.
+     IN THE RIGHT COLUMN (Hannita, 2 Dec: "I don't want the cards to be so
+     long vertically ... the notes and the no notes, that could be on the
+     right column"). The left column carries the description, the details, the
+     milestones and the Rhythm's three affirmations, which is most of the
+     card's height; the right had the numbers and then a lot of white space.
+     Nothing about a note belongs on the left in particular. */
+  if(CAL_RIGHTS.see_erwin)
+    h+='<div class="eyebrow" style="margin-top:24px">NOTES</div>'+
+       '<div class="note-add"><textarea id="noteNew" rows="2" maxlength="4000" placeholder="Add a note…"></textarea>'+
+       '<button class="btn-ghost" data-addnote="1">Add note</button></div><div class="nf-note" id="noteMsg"></div>'+
+       '<div id="notesLog" data-key="'+esc(noteKey(card))+'"><div class="empty">Loading notes…</div></div>';
 
   /* Offered only where it is true: something on the board, its date passed,
      and not already Complete. The board's own words are used for the state,
@@ -7316,7 +8658,7 @@ function hoverCardHTML(e){
     // Hover the merged card, not the part underneath it, so the tooltip can
     // say what the booking decided as well as what the board owns.
     const raw=EVENTS.find(x=>x.id===btn.dataset.ev);
-    const e=raw?mergeCards(EVENTS.filter(x=>x.date===raw.date&&laneOf(x)))
+    const e=raw?cardMerge(EVENTS.filter(x=>x.date===raw.date&&laneOf(x)))
                   .find(x=>x.id===raw.id)||raw:null;
     if(!e||(el&&el.dataset.for===e.id))return;
     hide();
@@ -7649,13 +8991,39 @@ async function calInvoke(body){
   if(!data||data.ok===false)throw new Error((data&&data.error)||'Outlook did not confirm the change.');
   return data;
 }
+/* 🐛 THE CARD HAS TO MERGE THE WAY THE VIEW BEHIND IT MERGED. The loose title
+   rule is the roadmap's alone and must not reach Month or List — but the card
+   opened FROM the roadmap was rebuilt without it, so the two bars the roadmap
+   had just joined came apart again the moment one was clicked. "Team Night?"
+   on the shared calendar and "Mosaic Team Night" on Erwin's drew ONE bar and
+   then a card reading "Lives on: Mosaic Calendar", offering to add it to
+   Erwin's calendar — where it already was. Taking that offer would have
+   written a THIRD copy of an event we had just spent an afternoon
+   consolidating (Hannita, 2 Dec: "why is it not showing that it is already in
+   erwin's calendar?"). One helper, so the card, the hover and the Calendar
+   cannot each answer this differently. */
+/* ON THE ROADMAP PAGE, not merely while S.view still says roadmap. Leaving
+   the Calendar changes S.section and leaves S.view alone, so a card opened
+   from HOME would have been merged by the Roadmap's loose rule — which is
+   exactly the "Leadership Advance" / "Leadership Advance Prep Call" pair that
+   rule must never join anywhere else. Codex, 2 Dec. */
+/* 🐛 THE OVERVIEW IS THE SAME READ, so it is the same merge. The gate asked
+   for S.view==='roadmap' by name, and the Overview draws from rmCards() —
+   which merges loosely — so its chips were joined and the card opened from one
+   was rebuilt STRICTLY. "Team Night?" on the shared calendar and "Mosaic Team
+   Night" on Erwin's drew one chip and then a card saying it lives on one
+   calendar, with a + offering to add it to the other, where it already is.
+   action:"copy" writes a new event, so taking that offer makes a third copy —
+   verbatim the 2 Dec regression, one view along. */
+const rmViewOn=()=>onCalPage()&&(S.view==='roadmap'||S.view==='overview');
+function cardMerge(list){ return mergeCards(list,rmViewOn()?{loose:true}:undefined); }
 /* The merged card an entry belongs to, with every part — the shared calendar's
    copy, Erwin's, the board's. Approving and adding to Erwin's calendar act on
    the card, not on whichever copy happened to be clicked. */
 function cardOf(id){
   const e=EVENTS.find(x=>x.id===id);
   if(!e)return null;
-  return mergeCards(EVENTS.filter(x=>x.date===e.date&&laneOf(x))).find(c=>(c.parts||[c]).some(p=>p.id===id))||e;
+  return cardMerge(EVENTS.filter(x=>x.date===e.date&&laneOf(x))).find(c=>(c.parts||[c]).some(p=>p.id===id))||e;
 }
 /* APPROVE EVERY COPY (Hannita, 30 Nov: "if I approve it, it would adjust it on
    both of them"). The shared calendar's copy and Erwin's go in one request;
@@ -7709,6 +9077,62 @@ async function copyTo(partId,to,btn){
   }
 }
 const copyToErwin=(id,btn)=>copyTo(id,'erwin',btn);
+/* SAVING AN EDIT. It writes to Outlook and redraws the card from what Outlook
+   returned — never from what was typed, so a change that half landed cannot
+   read as saved. A refusal leaves the editor open with its text intact and the
+   reason beside it, because retyping a description somebody has just written
+   is the worst way to learn a write failed. */
+async function cardEditSave(field,btn){
+  const box=document.getElementById('ceditIn'); if(!box)return;
+  const card=cardOf(S.eventId)||EVENTS.find(x=>x.id===S.eventId);
+  const part=card&&cardEditPart(card,EVENTS.find(x=>x.id===S.eventId));
+  if(!part||(!part.graphId&&!part.board))return;
+  const val=box.value;
+  const note=document.getElementById('ceditNote');
+  btn.disabled=true; const was=btn.textContent; btn.textContent='Saving…';
+  if(note){note.textContent='';note.style.color='';}
+  try{
+    if(part.board){
+      /* THE BOARD'S FIELD NAMES, not the card's. The card calls it a
+         description; the board's own drawer writes `description`, and a key
+         the board does not read would be stored and silently ignored — which
+         looks exactly like a save. */
+      await pmRpc('board_edit_field',{p_item_id:part.board,
+        p_field:(field==='title'?'title':'description'),p_value:val});
+      const i2=EVENTS.findIndex(x=>x.id===part.id);
+      if(i2>=0)EVENTS[i2]=Object.assign({},EVENTS[i2],field==='title'?{title:val}:{desc:val});
+      S.cardEdit=null;
+      if(S.cardOpen){document.getElementById('cardBody').innerHTML=pageEvent();loadNotes();}
+      if(onCalPage())render();
+      return;
+    }
+    const body={action:'update',id:part.graphId,cal:part.cal};
+    if(field==='title')body.title=val; else body.notes=val;
+    const r=await calInvoke(body);
+    const hm=t=>{if(!t)return '';const [h,m]=t.split(':').map(Number);return ((h%12)||12)+(m?':'+String(m).padStart(2,'0'):'')+(h<12?'am':'pm');};
+    const fresh=calEvent(r.event,hm);
+    const i=EVENTS.findIndex(x=>x.id===part.id);
+    // keep the row's own id and date: a rename moves neither, and the roadmap
+    // groups by date, so taking Outlook's shape wholesale would move the bar
+    if(i>=0)EVENTS[i]=Object.assign({},EVENTS[i],{title:fresh.title,desc:fresh.desc,pending:fresh.pending});
+    S.cardEdit=null;
+    if(S.cardOpen){document.getElementById('cardBody').innerHTML=pageEvent();loadNotes();}
+    if(onCalPage())render();
+  }catch(err){
+    btn.disabled=false; btn.textContent=was;
+    const n2=document.getElementById('ceditNote');
+    /* SAY WHAT IS ACTUALLY WRONG. PostgREST answers a missing function with
+       PGRST202 and a paragraph of its own; printing that at somebody who
+       typed a title tells them nothing they can act on. The board's editing
+       function is applied by hand, once, so until it is this is the one
+       failure worth naming. */
+    const raw=String(err&&err.message||err);
+    const msg=/PGRST202|Could not find the function/i.test(raw)
+      ? "Editing the planning board isn't switched on yet — board_edit_field() has to be applied to the board's database once."
+      : "Couldn't save — "+raw.slice(0,300);
+    if(n2){n2.textContent=msg;n2.style.color='var(--red-d)';}
+  }
+}
 /* NOTES, KEPT AS A LOG (Hannita, 30 Nov). One key per event: Outlook's own id
    with the date (a series shares the id), else the board's id, else the card's.
    Read and written with the person's own session; the database decides who
@@ -8147,7 +9571,7 @@ document.addEventListener('click',e=>{
      [data-newmenu]/[data-newthing] the New menu, [data-new-event] opens the
      new-event drawer from Home. Every one of them has to be here or its buttons
      are simply dead. */
-  const t=e.target.closest('[data-go],[data-view],[data-nav],[data-filter],[data-ev],[data-day],[data-task],[data-new],[data-new-event],[data-pick],[data-everyone],[data-tl],[data-back],[data-logout],[data-preview],[data-previewexit],[data-previewgo],[data-pickertoggle],[data-pickerrole],[data-profile],[data-fb],[data-newuser],[data-gp],[data-fp],[data-mp],[data-user],[data-dir],[data-dirinvite],[data-pinv],[data-pinvsend],[data-pinvdel],[data-adtab],[data-theme],[data-newcampus],[data-editcampus],[data-addloc],[data-deactivateloc],[data-addtime],[data-rmtime],[data-toggleinactivecampus],[data-toggleusers],[data-newmenu],[data-newthing],[data-rmmonth],[data-rmzoom],[data-rmrow],[data-rmhide],[data-cardlist],[data-cardback],[data-closeout],[data-state],[data-colorby],[data-approve],[data-calsave],[data-pickday],[data-erwinretry],[data-toerwin],[data-addnote],[data-period],[data-fpanel],[data-frow],[data-fopt],[data-fx],[data-mtoggle],[data-legend],[data-addcal],[data-addcalopen]');
+  const t=e.target.closest('[data-go],[data-view],[data-nav],[data-filter],[data-ev],[data-day],[data-task],[data-new],[data-new-event],[data-pick],[data-everyone],[data-tl],[data-back],[data-logout],[data-preview],[data-previewexit],[data-previewgo],[data-pickertoggle],[data-pickerrole],[data-profile],[data-fb],[data-newuser],[data-gp],[data-fp],[data-mp],[data-user],[data-dir],[data-dirinvite],[data-pinv],[data-pinvsend],[data-pinvdel],[data-adtab],[data-theme],[data-newcampus],[data-editcampus],[data-addloc],[data-deactivateloc],[data-addtime],[data-rmtime],[data-toggleinactivecampus],[data-toggleusers],[data-newmenu],[data-newthing],[data-rmmonth],[data-rmzoom],[data-rmprint],[data-rmrow],[data-rmhide],[data-cardlist],[data-cardback],[data-closeout],[data-state],[data-colorby],[data-approve],[data-calsave],[data-pickday],[data-erwinretry],[data-toerwin],[data-addnote],[data-period],[data-fpanel],[data-frow],[data-fopt],[data-fx],[data-mtoggle],[data-legend],[data-addcal],[data-addcalopen],[data-cedit],[data-ceditsave],[data-ceditcancel]');
   if(!t) return;
   /* The New menu on Home. It has to come before data-new below, and be its own
      attribute: data-new is the Calendars drawer, and one of these buttons
@@ -8155,9 +9579,15 @@ document.addEventListener('click',e=>{
   if(t.dataset.rmmonth!==undefined){ S.rmMonth=+t.dataset.rmmonth; render(); return; }
   if(t.dataset.rmrow!==undefined){ S.rmRow=S.rmRow===t.dataset.rmrow?'':t.dataset.rmrow; render(); return; }
   if(t.dataset.rmhide){ rmHideClick(t); return; }
+  // Print / PDF — the browser's own dialog, which is also where "Save as PDF"
+  // lives, so one button is both of the things that were asked for.
+  if(t.dataset.rmprint){ window.print(); return; }
   if(t.dataset.rmzoom){
     const z=t.dataset.rmzoom;
-    if(z==='in'||z==='out'||z==='reset'){ rmZoomBy(z==='reset'?null:(z==='in'?1.25:0.8)); return; }
+    /* A FULL STEP PER PRESS. 1.25 was four presses to double; at a quarter's
+       width that is a lot of pressing for a view people scan rather than
+       study. Hannita, 2 Dec: "can it move faster". */
+    if(z==='in'||z==='out'||z==='reset'){ rmZoomBy(z==='reset'?null:(z==='in'?1.5:1/1.5)); return; }
     if(z==='full')rmFullScreen(!S.rmFull);
     else if(z==='today'){S.rmYear=TODAY.getFullYear();S.rmMonth=TODAY.getMonth();}
     else{ // a year is twelve months, so stepping past either end moves the year
@@ -8320,9 +9750,23 @@ document.addEventListener('click',e=>{
   if(t.dataset.addcalopen){ const m=t.parentNode.querySelector('.lo-menu'); if(m){m.hidden=!m.hidden; t.setAttribute('aria-expanded',String(!m.hidden));} return; }
   if(t.dataset.addcal){ const [id,to]=t.dataset.addcal.split('|'); copyTo(id,to,t); return; }
   if(t.dataset.addnote){ addNote(t); return; }
+  if(t.dataset.cedit||t.dataset.cedit2){
+    const f=t.dataset.cedit||t.dataset.cedit2;
+    S.cardEdit={f:f};
+    if(S.cardOpen){document.getElementById('cardBody').innerHTML=pageEvent();loadNotes();
+      const b=document.getElementById('ceditIn'); if(b){b.focus();b.select&&b.select();}}
+    return;
+  }
+  if(t.dataset.ceditsave){ cardEditSave(t.dataset.ceditsave,t); return; }
+  if(t.dataset.ceditcancel){ S.cardEdit=null;
+    if(S.cardOpen){document.getElementById('cardBody').innerHTML=pageEvent();loadNotes();}
+    return; }
   if(t.dataset.legend){ toggleLegend(t.dataset.legend); render(); return; }
   if(t.dataset.mtoggle){ const k=t.dataset.mtoggle; S.mOpen=S.mOpen||{}; S.mOpen[k]=!(t.getAttribute('aria-expanded')==='true'); const y=window.scrollY; render(); window.scrollTo(0,y); return; }
-  if(t.dataset.erwinretry&&ERWIN_RANGE){ const R=ERWIN_RANGE; loadErwin(R.from,R.to,R.ask,R.hm).then(()=>render()); render(); return; }
+  /* CAL_LOAD, not nothing: a retry is a new read of the period ON SCREEN, so
+     it is valid exactly as long as that period is. Change the period while it
+     is in flight and its answer is discarded like any other stale one. */
+  if(t.dataset.erwinretry&&ERWIN_RANGE){ const R=ERWIN_RANGE; loadErwin(R.from,R.to,R.ask,R.hm,false,CAL_LOAD).then(()=>render()); render(); return; }
   if(t.dataset.pickday){ S.pickDay=t.dataset.pickday; const y=window.scrollY; render(); window.scrollTo(0,y); return; }
   if(t.dataset.period){
     const v=t.dataset.period;
@@ -8742,6 +10186,36 @@ async function profilePage(){
           allowedSections().map(id=>SECTIONS.find(x=>x.id===id)).filter(Boolean)
             .map(sec=>'<option value="'+esc(sec.id)+'"'+(sec.id===defaultSection()?' selected':'')+'>'+esc(sec.label)+'</option>').join('')+
           '</select></span></div>'+
+        /* THE CALENDAR'S OWN TWO PREFERENCES, THEIRS TO SET (Hannita, 2 Dec:
+           "in my personal settings, I don't see the option to select a
+           specific default calendar for myself"). They existed as columns and
+           as an admin control, and nowhere a person could reach — which
+           CLAUDE.md had already flagged as a note that must not promise a
+           Settings control that is not there.
+           Neither can grant anything. The view is offered from
+           allowedSections() and checked again by calendarView() at boot, so
+           somebody who is not given the Roadmap cannot choose it here and
+           cannot reach it by having chosen it. The campus is a FILTER over
+           what they may already read, never scope. */
+        '<div class="kv" style="border-bottom:0"><span>Calendar opens on</span><span>'+
+          '<select id="pfCalView" class="pa-in" style="width:190px;padding:6px 9px;font-size:13px">'+
+          /* NOT "whatever I last used": nothing is remembered across loads —
+             S.viewPicked starts false every time — so an empty value means
+             Month (List on a phone). The Admin picker says the same words. */
+          [['','Month (default)'],['roadmap','Road Map'],['month','Month'],['list','List']]
+            .filter(o=>o[0]!=='roadmap'||allowedSections().includes('roadmap'))
+            .map(o=>'<option value="'+esc(o[0])+'"'+((ME.calendar_view||'')===o[0]?' selected':'')+'>'+esc(o[1])+'</option>').join('')+
+          '</select></span></div>'+
+        '<div class="kv" style="border-bottom:0"><span>Calendar opens filtered to</span><span>'+
+          '<select id="pfCalCampus" class="pa-in" style="width:190px;padding:6px 9px;font-size:13px">'+
+          /* THREE answers, not two, which is why the column is text: nothing
+             stored means nobody has chosen and opens on their own campus;
+             'all' is an explicit All campuses; anything else is a campus. */
+          ('<option value=""'+(!ME.calendar_campus?' selected':'')+'>— my own campus —</option>'+
+           '<option value="all"'+(ME.calendar_campus==='all'?' selected':'')+'>All campuses</option>'+
+           CAMPUSES.filter(c=>c.active||c.id===ME.calendar_campus)
+             .map(c=>'<option value="'+esc(c.id)+'"'+(ME.calendar_campus===c.id?' selected':'')+'>'+esc(c.name)+'</option>').join(''))+
+          '</select></span></div>'+
         '<button class="btn-primary" id="pfSaveName" style="margin-top:14px">Save changes</button>'+
         '<p style="font-size:12.5px;color:var(--text2);margin:14px 0 0;line-height:1.5">Role and campus are set by an administrator. Your home campus is yours — it fills in the campus when you submit attendance, add something to the board, or ask for a room.</p>'+
       '</div>'+
@@ -8807,14 +10281,22 @@ async function profilePage(){
     const home=homeSel?(homeSel.value||null):undefined;
     const landSel=document.getElementById('pfLands');
     const land=landSel?(landSel.value||null):undefined;
+    const cvSel=document.getElementById('pfCalView');
+    const cv=cvSel?(cvSel.value||null):undefined;
+    const ccSel=document.getElementById('pfCalCampus');
+    const cc=ccSel?(ccSel.value||null):undefined;
     const patch={display_name:v};
     if(home!==undefined)patch.home_campus_id=home;
     if(land!==undefined)patch.default_section=land;
+    if(cv!==undefined)patch.calendar_view=cv;
+    if(cc!==undefined)patch.calendar_campus=cc;
     const {error}=await sb.from('profiles').update(patch).eq('id',user.id);
     if(error){n.textContent="Couldn't save — "+(error.message||'try again.');return;}
     ME.name=v;
     if(home!==undefined)ME.home_campus_id=home;
     if(land!==undefined)ME.default_section=land;
+    if(cv!==undefined)ME.calendar_view=cv;
+    if(cc!==undefined)ME.calendar_campus=cc;
     /* The directory's primary campus IS this choice. The database trigger
        copies it too; writing it here as well means the card below is right
        the moment this returns, not after a reload. Only that one field. */
@@ -8896,8 +10378,8 @@ async function enterPortal(){
   if(!user)return;
   try{const {data:s}=await sb.auth.getSession();primeSharedSession(s&&s.session);}catch(e){}
   ME.email=user.email; ME.id=user.id;
-  const {data:prof}=await sb.from("profiles").select("role,display_name,full_name,campus_id,avatar_url,app_access,campus_ids,home_campus_id,default_section").eq("id",user.id).single();
-  if(prof){ME.role=prof.role;ME.name=prof.display_name||prof.full_name;ME.campus_id=prof.campus_id;ME.avatar_url=prof.avatar_url;ME.app_access=prof.app_access;ME.campus_ids=prof.campus_ids;ME.home_campus_id=prof.home_campus_id;ME.default_section=prof.default_section;}
+  const {data:prof}=await sb.from("profiles").select("role,display_name,full_name,campus_id,avatar_url,app_access,campus_ids,home_campus_id,default_section,calendar_view,calendar_campus").eq("id",user.id).single();
+  if(prof){ME.role=prof.role;ME.name=prof.display_name||prof.full_name;ME.campus_id=prof.campus_id;ME.avatar_url=prof.avatar_url;ME.app_access=prof.app_access;ME.campus_ids=prof.campus_ids;ME.home_campus_id=prof.home_campus_id;ME.default_section=prof.default_section;ME.calendar_view=prof.calendar_view;ME.calendar_campus=prof.calendar_campus;}
   /* The campus list, for everyone rather than only admins: the home campus is
      shown in the account menu and picked on the Profile page, and both of
      those are for every person, not just the ones who can open Admin. */
@@ -8911,10 +10393,48 @@ async function enterPortal(){
      look at — "the default campus would be based off of the campus that
      you're a part of" (Hannita, 8 Sep). Everything with no campus of its own
      still shows, and All campuses is one click away. */
-  if(prof&&prof.campus_id){
+  /* The campus the Calendar opens filtered to. calendar_campus is what an
+     admin chose for this person and wins; 'all' is an explicit All campuses,
+     and NOTHING stored still means their own campus_id, which is the fallback
+     it always was. Those are three different answers and the first version
+     had only two: an admin choosing All campuses stored null, which is what
+     "nobody has chosen" stores, so the line below handed their own campus
+     back and the choice could never take effect (Codex, 1 Dec). Either way
+     this is a FILTER over what they may already read — it cannot widen
+     anything — and no campus means All campuses, which is also where an
+     unknown or deleted campus lands. */
+  /* 🐛 AND IT HAS TO REACH THE FILTER THAT ACTUALLY FILTERS (Codex, 2 Dec).
+     This set S.campus, and `shown()` stopped consulting S.campus when campus
+     scoping moved to the Where row — so Month, List and Roadmap went on
+     showing every campus while the Filter button counted a campus filter as
+     active. A control that says it is filtering and is not is worse than no
+     control. The choice is translated into S.hideWhere, which is what
+     `shown()` reads: every other where-key off, the chosen one on. S.campus
+     is still set, because other places outside the calendar read it. */
+  const pick=prof&&prof.calendar_campus;
+  const startCampus=(pick==='all'?null:(pick||(prof&&prof.campus_id)))||null;
+  if(startCampus){
     try{
-      const {data:c}=await sb.from('campuses').select('name').eq('id',prof.campus_id).single();
-      if(c&&c.name)S.campus=CAMPUS_ALIAS[c.name.toLowerCase()]||c.name;
+      const {data:c}=await sb.from('campuses').select('name').eq('id',startCampus).single();
+      if(c&&c.name){
+        S.campus=CAMPUS_ALIAS[c.name.toLowerCase()]||c.name;
+        /* ONLY AN EXPLICIT CHOICE FILTERS. `pick` is what somebody actually
+           chose; falling back to their own campus_id is NOT a choice, and
+           making that hide things would put everyone whose campus is not LA
+           behind a filter they never set — the exact failure the note on
+           shown() records, from the day the second Campus row was removed.
+           So the fallback still fills S.campus for everything outside the
+           calendar that reads it, and changes nothing on screen. */
+        if(pick&&pick!=='all'){
+          const want=whereKey({type:'event',campus:S.campus});
+          /* Only the campus keys are switched off. Staff, Facilities and
+             Erwin's calendar are lanes, not campuses — hiding them because
+             somebody's calendar opens on New York would take their own diary
+             off the page. */
+          const CAMPUS_KEYS=['la','nyc','chicago','london','mexico','ecuador','online','other'];
+          if(CAMPUS_KEYS.includes(want))S.hideWhere=new Set(CAMPUS_KEYS.filter(k=>k!==want));
+        }
+      }
     }catch(_){/* no campus name, no default — All campuses is a fine start */}
   }
   loadTheme();
@@ -8931,7 +10451,7 @@ async function enterPortal(){
     // meant one slow Microsoft call left staff staring at an empty screen.
     // Same reasoning for both of the extras: load after the first paint, and
     // repaint when each one lands.
-    loadCalendar().then(()=>{if(BOOTED)render();});
+    loadCalendar().then(()=>{if(BOOTED)render();calWatch();});
     loadFacilities().then(()=>{if(BOOTED)render();});
     loadFacWork().then(()=>{if(BOOTED&&S.section==='home')render();});
     /* Come back to the tab and you get current data. There's no push from
@@ -8945,7 +10465,10 @@ async function enterPortal(){
       if(document.getElementById('drawer').classList.contains('open'))return;
       lastLoad=Date.now();await loadLive();render();
       PRIOS_FOR=null;loadPriorities().then(()=>{if(S.section==='home')render();});
-      loadCalendar().then(()=>render());
+      // Through calRefresh, so coming back to the tab obeys the same three
+      // rules a timed refresh does: keep the widened period, keep the scroll
+      // position, and never redraw over somebody mid-edit.
+      calRefresh();
       loadFacilities().then(()=>render());
       loadFacWork().then(()=>{if(S.section==='home')render();});
     });

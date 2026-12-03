@@ -677,6 +677,488 @@ it would let a person grant themselves a section by choosing where they land.
 falls back to Home, so a section taken away cannot still be opened by having
 been chosen. A deep link always wins: only a bare `/` honours it.
 
+**The Roadmap switch lives inside the Calendar card, and an admin has it by
+default** (Hannita, 1 Dec: "now that the roadmap is a part of the calendar,
+that in the permission section, the roadmap is something we can enable inside
+of the calendar... anybody that's admin needs to have it enabled as a
+default"). `roadmap` is still its own `SECTIONS` entry — that is what carries
+the per-person permission — but `CAL_EXTRA` keeps it out of `PERM_SECTIONS` so
+it draws no card of its own, and `calExtras()` renders it inside the Calendar
+card together with the two defaults below. It is listed in the `leadership`
+preset, which is what gives an admin the view without anybody ticking a box;
+every other role still needs the tick.
+
+**"Opens on" and "Opens filtered to" for the Calendar are two more
+preferences, in two more columns.** `profiles.calendar_view` and
+`profiles.calendar_campus`, for the reason `default_section` and
+`home_campus_id` have their own: a preference stored in `app_access` or
+`campus_id` would let somebody widen their own access by choosing how their
+calendar opens. `calendarView()` checks a stored `roadmap` against
+`allowedSections()` every time, so the choice cannot grant the view, and the
+Admin → Users picker greys the option out for anybody without it. An admin
+sets both on somebody's behalf, and the person may change their own.
+`render()` consults `calendarView()` only while `S.viewPicked` is false, so
+picking a view by hand wins from then on — the same way the phone's List
+default already worked. `tests/roadmap.mjs` asserts the render path asks, not
+just that the function answers: everything else called `calendarView()`
+directly, so that one line could have been deleted with the suite still green.
+
+**Editing in place, on an Outlook entry, for an admin** (Hannita, 2 Dec: "Can
+we have an edit option here? It should be available only for admin users",
+then "I want to be able to double click something and edit or click the pencil
+next to the title or section"). A pencil beside the title and the DESCRIPTION
+heading, and a double-click on either — one `data-cedit`, one `data-cedit2`,
+so a single click on a title still just reads. `calendar-events`'s `update`
+action changes the subject or the body and NOTHING else: dates are a drag's
+business, and the "?" of a proposed date is carried across, so retyping a
+title can never approve it. The card is redrawn from what Outlook RETURNED,
+never from what was typed; a refusal leaves the editor open with the text
+still in it.
+
+**A board item gets a pencil too, through the board's own database — not
+through a second copy of its save.** Hannita, 2 Dec: "can you please make sure
+that the board cards get the pencil, please, for admins?" The reason there was
+no pencil still stands and is the reason it works this way: the board saves by
+reading the row, replaying an op and PATCHing behind a version guard, and a
+second writer with its own copy of that protocol is what "Closing out writes
+through the database" refuses. So `board_edit_field()` sits beside
+`board_set_status()` — one statement, atomic by definition — and MERGES into
+that item's existing edits, so a status or owner already saved against it
+survives. `cardEditPart()` returns the board part with a `board` id and
+`cardEditSave()` routes it to that function. Until the function is deployed to
+the board's project the card says exactly that, rather than failing silently
+when pressed. (This replaces the earlier rule that a board-only card offers
+nothing; what it must never do is reimplement the PATCH.)
+
+🐛 **The pencil edits the part it is SHOWING.** On a merged card the title on
+screen is the clicked part's, and `cardEditPart()` preferred Outlook's part
+whatever was displayed — so the pencil beside the board's title saved to
+Outlook: the field on screen did not change and a different source quietly
+did. Where the displayed part cannot be written there is no pencil at all.
+
+**Outlook reaches the page without a reload, by PULLING** (Hannita, 2 Dec:
+"lets have outlook to road map mapped and synced please immediatly"). The
+Roadmap was always one source with the Calendar — both draw the same read of
+calendar@mosaic.org — but only in one direction: a change made in OUTLOOK sat
+unseen until somebody reloaded. Graph cannot push to an open tab, so coming
+back to the tab refetches (it already did), a Calendar somebody is sitting on
+refetches every two minutes, and the heading says "Synced 2:41 PM" so a live
+page can be told from a stale one. Two minutes, not ten seconds: one refresh
+is a paged read of fourteen months and Erwin's alone was eleven seconds at the
+server; a hidden tab does not poll at all. Three things `calRefresh()` will
+not do, each of which is the way this normally goes wrong — it will not redraw
+over somebody mid-change (`calHeld()`: an open editor, a drag whose write is
+in flight, a note half typed), it will not move the page (`calRender()` keeps
+`.rm-wrap`'s scroll, which a rebuilt grid otherwise resets to 1 January), and
+it will not redraw at all when nothing changed (`calSig()`).
+
+🐛 **`calSig()` must carry every field the page draws, and must be SORTED.**
+It began as id, date, dateEnd, title, pending, detail and desc — so the most
+common Outlook edit there is, a meeting moved from 9am to 10am, was fetched,
+compared equal and never drawn: the data right and the screen wrong, for as
+long as the tab stayed open. A page that is confidently out of date is worse
+than one that is visibly stale, which is the whole reason the refresh exists.
+It was also unsorted, and EVENTS is rebuilt and re-sorted by every read, so
+two entries on one date could come back in either order and the signature
+differed from itself — every refresh redrawing, which is what it exists to
+stop. It describes the SET.
+
+🐛 **A drag under the finger holds a refresh off, and a move resolves its
+parts again when the writes answer.** `calHeld()` knew about a drag whose
+WRITE was in flight (`RM_SAVING`) and not about one still being dragged
+(`RMDRAG.on`) — and on a page whose main interaction is dragging bars, a poll
+firing mid-gesture replaces every EVENTS object, orphans the drag's own
+references, and the move reaches Outlook while the bar is drawn back on the
+old date under a toast saying it saved. The guard is the fix; `live(x)` in
+`rmDragEnd`, which looks the part up by id when Outlook answers, is the belt
+to it.
+
+🐛 **Erwin's follow-up read has to ask whether anything changed too.** It
+redrew unconditionally, so for everybody in `portal_calendar_access` — the
+group this view was built for — every refresh rebuilt the grid whether
+anything had changed or not. It fires even for an abandoned read, because the
+token check RESOLVES the promise rather than rejecting it.
+
+🐛 **"Synced 2:41 PM" is a readout of the last READ, so it updates in place.**
+It is printed by `render()`, and a refresh that changed nothing deliberately
+does not render — so on a quiet Calendar left open it kept the time of the
+last CHANGE. Forty-seven minutes of successful polling and the page said it
+had last synced forty-seven minutes ago: the label saying the opposite of what
+it exists to say. `calStamp()` writes the one text node.
+
+**A long bar keeps its name while any of it is on screen** (Hannita, 2 Dec:
+"as I'm scrolling to the left... I want it to be visible as long as that block
+is still visible"). Jesus 2027 runs a whole quarter, so its name sat at
+3 January and was gone by the second week, leaving hundreds of pixels of green
+saying nothing. `.rm-ev>span` is `position:sticky`, offset by the frozen
+column's own `--frz` so it parks beside the black category cell rather than
+under it. It works only because nothing between the bar and `.rm-wrap` clips:
+an `overflow:hidden` anywhere in that chain becomes the scroll container and
+the name stops sticking, silently. `inline-block`, not `block` — a block-level
+sticky box is as wide as its bar and has nothing to slide within.
+
+**The Calendar's two preferences are the person's own, in Profile** (Hannita,
+2 Dec: "in my personal settings, I don't see the option to select a specific
+default calendar for myself"). `calendar_view` and `calendar_campus` existed
+as columns and as an admin control and nowhere a person could reach — which
+the note below already flagged. They sit in Profile beside Home campus and
+"Opens on", and neither can grant anything: the view is offered from
+`allowedSections()` and checked again by `calendarView()` at boot, and the
+campus is a filter over what they may already read.
+
+🐛 **Settings had two controls that changed nothing, one offering a view that
+no longer exists.** "Numbers widget shows" and "Default calendar view" were
+prototype selects wired to no state, and the second still offered WEEK, taken
+out on 30 Nov — so the one place somebody went looking for this preference
+showed them a stale answer and then ignored it. A dead control beside live
+ones is worse than no control; Settings points at Profile now.
+
+🐛 **A refresh must refetch the period ON SCREEN.** The refetch-on-return at
+boot called `loadCalendar()` with no window, which reads the DEFAULT window
+and sets `CAL_WINDOW` to it — so somebody who had widened to 2026 and switched
+tabs came back to an empty 2026 under a subtitle counting its events, the
+exact failure the period picker's own fix exists to prevent. Every refresh
+goes through `calRefresh()`, which passes `CAL_WINDOW`.
+
+🐛 **A stale read must be dropped BEFORE every other outcome, and the token
+cannot be optional.** `loadErwin`'s abandoned-read check sat below the throws
+and was skippable by passing no token, so for a period nobody was on: a
+timeout still painted "Erwin's calendar took too long to arrive" over a page
+whose Erwin bars were present and correct, and the quiet network retry still
+reset `ERWIN_STATE` and `ERWIN_RANGE` to the abandoned period — which the Try
+again button, the one caller that passed no token, then replayed. `undefined`
+exempting a caller is not a guard; the token is required, and Try again passes
+the current `CAL_LOAD`.
+
+🐛 **The period picker reaches further back than the READ does.** The list
+offers last year so somebody can compare (Hannita, 1 Dec), and
+`loadCalendar()` reads from 120 days ago — so on 2 December, picking 2026 drew
+eleven empty months under a subtitle saying 456 things were on it, all of them
+off the right-hand edge in December (Hannita, 2 Dec: "i still do not see
+2026"). An empty grid under a count is the worst version of this: it reads as
+the roadmap being broken rather than as dates nobody has fetched. The default
+window is unchanged, because widening it for everybody means every page load
+waits on two years of Erwin's calendar — instead `CAL_WINDOW` remembers what
+was actually read and `ensureCalWindow()` fetches a period outside it, once,
+marked "Updating…" like any other refresh.
+
+**The percentage is a readout, not a button.** Sitting between Fit and + it
+was a plain span among buttons, so it took the baseline of a line of text
+rather than the height of a control and floated up in the corner (Hannita,
+2 Dec: "now the percentage looks off"). It stands beside the segment.
+
+**A name starts INSIDE its bar whenever a few characters can be read, and the
+hover carries the rest** (Hannita, 2 Dec: "the Only Spirit text to the right
+of the green box, it could have fit inside... the first Sunday one is perfect
+because I can see the start of that inside of that box"; and "I would love to
+see the initial part of that, and then I can just hover"). This AMENDS the
+1 Dec rule that a label may only use empty space — that was about labels
+overlapping EACH OTHER, and a name clipped inside its own bar overlaps
+nothing.
+
+Why it looked arbitrary, which is what she actually asked: the old rule was
+"does the WHOLE name fit? then inside; otherwise beside" — with one exception,
+that a bar with no gap beside it kept its name inside and clipped. So whether
+a name sat inside or outside depended on whether something happened to sit
+next to it in the lane, not on the size of the bar. Two identical bars read
+two different ways, which is exactly how it looked. `READ_MIN` asks the
+smaller question — is there room to read the start of it — and printing
+beside is now only for a chip too small to show even a few characters.
+
+🐛 **The pencil edits the source the card is SHOWING.** A card can merge the
+planning board's item with Outlook's copy, and the title and description on
+screen are the clicked part's — but `cardEditPart()` preferred the Outlook
+part whatever was shown. So on a merged card the pencil beside the board's
+title saved to Outlook: the field on screen did not change and a different
+source quietly did. It takes the part being displayed, and where that part
+cannot be written there is no pencil (Codex, 2 Dec).
+
+🐛 **The holiday badge is not optional.** Moving the name inside the bar left
+the badge as the only thing in the beside-label, which is drawn only where
+there is a free column after the bar — so a holiday followed immediately by
+another entry, or one ending on the last day of the period, lost "US HOLIDAY"
+altogether. With no gap it goes back inside the bar, in front of the name.
+
+🐛 **A hover wash hugs the text, not the cell.** A label's grid cell spans
+every free column before the next entry in its lane, which is often the rest
+of the row, so a background on hover painted a pale strip across the whole
+roadmap (Hannita, 2 Dec: "why does the purple go all the way").
+
+🐛 **A widened window's dates are DATES.** `ensureCalWindow()` passes calendar
+dates; `D()` made local midnight and `iso()` converted that to UTC, so in any
+zone ahead of UTC the request went out a day early and the last day was never
+asked for. Only the default window, built from Date objects, goes through
+`iso()` now.
+
+🐛 **An answer for an abandoned period must not land.** Changing the period
+twice starts a second read while the first is still out, and both replaced
+`EVENTS` and `CAL_WINDOW` unconditionally — so the slower, older answer could
+arrive last and take the events for the period on screen away with it. Each
+read carries a token (`CAL_LOAD`) and only the newest may write; Erwin's
+follows the same rule.
+
+🐛 **The zoom floor has to be low enough for what Fit computes.** A year needs
+about 3px a day on a normal screen — a zoom of 0.1, under the old 0.12 floor —
+so Fit was clamped UP and left a scrollbar on the one period that most needs
+fitting.
+
+🐛 **Every question mark, not only a trailing one.** `isPending()` reads ANY
+"?" as a proposed date, so renaming an approved event to "FAQ: Who? What"
+would have turned it back into a proposal while the edit was explicitly meant
+to leave that alone.
+
+**The longest run in a row takes the top lane** (Hannita, 2 Dec: "sort the
+items from biggest to smallest from top to bottom... Jesus 2027 should be at
+top bc it is the biggest range"). The lanes are packed first-fit, so the order
+they are FED in is the order they stack — unsorted, a one-day entry that came
+first took the top line while the thing running the whole quarter sat beneath
+it. `mine` is sorted by span before packing, ties to whichever starts first so
+the order is stable. Packing still fills gaps, so a short entry may share a
+lane with a long one; what is guaranteed is which bar owns the top line.
+
+🐛 **Safari sends a trackpad pinch as `gesture*`, not as ctrl+wheel.** The
+zoom buttons worked and the fingers did nothing (Hannita, 2 Dec: "it is
+working great with the button but not with my trackpad") — the buttons go
+through the click handler, the pinch went through a `wheel` listener Safari
+never fires for one. It sends `gesturestart` / `gesturechange` / `gestureend`
+with a cumulative `scale`. Chrome and Firefox never fire these, so the
+ctrl+wheel path is untouched and costs nothing.
+
+🐛 **"Fit the period" has to fit it, and zoom out has to be able to reach
+that.** The middle button's tooltip said Fit and it set the zoom to 1 — 100%
+is not a fit, and at 100% Q1 2027 is 2,890px wide. The floor was 0.6, where
+that quarter is still 1,810px, so on a normal screen you could press − until
+it stopped moving and the quarter still ran off the right-hand edge. `Fit` is
+its own word on the button now with the percentage beside it as a readout,
+`rmFitZoom()` works in WHOLE PIXELS (the column is `Math.round(30*z)`, so a
+zoom computed from a ratio rounds 90 days up and lands wider than the
+scroller), and the floor is low enough for a year to reach it.
+
+**Admin → Users saves itself** (Hannita, 2 Dec: "can we auto save?"). The same
+routine the button runs, on a 600ms debounce after any control in the card
+changes. Three things it must not do: say it saved before the database says
+so (the note reads "Saving…" and only then "Saved" or the error); overlap two
+writes (a save in flight queues ONE more run at the end, so the last state on
+screen is the state that lands); or redraw the card from under somebody's
+hands — the manual button still re-renders the admin list behind it, an
+auto-save does not. The button stays, as a manual flush.
+
+🐛 **A card must merge the way the view behind it merged.** The loose title
+rule is the roadmap's alone and must not reach Month or List — but the card
+opened FROM the roadmap was rebuilt with the strict rule, so the two bars the
+roadmap had just joined came apart the moment one was clicked. "Team Night?"
+on the shared calendar and "Mosaic Team Night" on Erwin's drew one bar and
+then a card reading "Lives on: Mosaic Calendar", with a button offering to add
+it to Erwin's calendar — where it already was, and taking that offer would
+have written a THIRD copy of an event we had just spent an afternoon
+consolidating (Hannita, 2 Dec: "why is it not showing that it is already in
+erwin's calendar?"). `cardMerge()` is the one helper the card, the hover card
+and `cardOf()` all ask, so the three cannot answer it differently — and the
+Calendar's own card still gets the strict rule, which is the whole point.
+
+🐛 **A trip must carry its parts' pending state.** `isPendingE()` reads
+`(e.parts||[e]).some(x=>x.pending)` and a trip card sets `parts:null`, so a
+trip of proposed dates read as APPROVED: switching the filter to Still pending
+drew no bar, counted 0, and took the trip's nights down with it, because
+`rmCards()` had already folded them in. Every entry on the 2027 calendar is
+proposed, so that is the whole ERM Travel row disappearing under a subtitle
+saying there is nothing there — the failure this file warns about three times.
+
+🐛 **A trip may not gather staff noise.** Everything on Erwin's calendar lands
+in ERM Travel, so a birthday or somebody's day off falling inside a trip's
+dates was absorbed and listed on the card as itinerary — "South Carolina ·
+Canopy Hotel · Duffy's b'day · Sarah PTO". The grouping asks `rmIsStaff()` now.
+And 🐛 `RM_STAFF` matched `b'day` and `b-day` but not `b’day` with a CURLY
+apostrophe, which is what Outlook's autocorrect writes — `RM_PERSONAL`, two
+lines below it, had the right answer all along.
+
+🐛 **A FAILED Erwin read has to be able to speak.** `loadErwin` signals
+failure through `ERWIN_STATE`/`ERWIN_ERR` and never through `EVENTS` — it
+throws before the filter — so gating its redraw on `calSig()` alone meant a
+timeout painted nothing at all: no bars, no message, and no Try again button,
+for a read that is un-awaited with a 45-second timeout. An empty grid reading
+as a broken page is the failure this file warns about three times. The gate
+reads the Erwin state too.
+
+🐛 **`before` is keyed by ID, because the catch pushes the RESOLVED part.**
+`live(x)` hands back a different object whenever a read landed while the
+writes were out — which is the only case it exists for — so a Map keyed on the
+original answered undefined and the partial-failure toast THREW. A drag where
+one copy moved and the other did not then said nothing, and the final render
+never ran: one event quietly becoming two, which is the thing that branch
+exists to prevent.
+
+🐛 **The speakers repaint may only repaint an EVENT card.** `S.cardOpen` is set
+by `openList()` as well as by `openCard()` — they share one dialog — and
+`openList()` leaves `S.eventId` null, so `pageEvent()` returned "Not found"
+and wiped an open Home list out from under whoever had just clicked it, inside
+the two and a half seconds the services read takes. `S.eventId` is the test,
+not `cardOpen`; `speakersRepaint()` is its own function so a test can call what
+actually runs, and `cardBack()` is one helper so the repaint cannot drop the
+button `openCard()` prepends.
+
+🐛 **The holiday badge goes to whichever side can hold a READABLE one, and if
+neither can, that is a decision said out loud.** Requiring the full 78px
+beside and 78+46 inside left a band nobody noticed — MLK Day with two free
+columns and a 56px bar satisfied neither, so "US HOLIDAY" was drawn NOWHERE.
+`TAG_MIN` is where it still reads as itself, clipped to "US HOLID…". Where it
+cannot be read anywhere the hover card and the accessible name still say US
+holiday.
+
+**The Admin → Users note may not promise a control that is not there.** It
+once said the person "can change either in their own Settings" when
+`calendar_view` and `calendar_campus` were written only by that card, so
+somebody going to look would not have found them. The pickers are in Profile
+now (above), so the note says both: an admin sets them on someone's behalf and
+the person can change their own. Whichever is true, the note has to say that
+one.
+
+**`calendar_campus` has THREE answers, not two,** which is why it is `text` and
+not `uuid`: nothing stored means "nobody has chosen", which has meant their own
+campus since 8 Sep; `'all'` is an explicit All campuses; anything else is a
+campus id. As a uuid column the first two could not be told apart — All
+campuses stored null, the login fallback read null as "no choice" and put their
+own campus straight back, so the option could never take effect.
+
+🐛 **Three views do not fit on a phone's one row, and shrinking the segment
+hid a button.** The Calendar's controls are one row at 640px and under —
+range, Filter, Month | List — and adding Roadmap for every admin pushed List
+past the right gutter at 375px and 320px. Two things were wrong underneath.
+The earlier 640px block makes `.calhead` a four-column grid with named areas,
+while the later one makes `.calctl` a flex row that is NOT one of those areas,
+so it was auto-placed into a single cell and already ran past the gutter with
+two buttons — invisibly, because nothing fell off the edge. And letting the
+segment shrink only clipped its last button, which reads as a rendering fault
+rather than as a control that moved. So the phone block restates the grid as
+ONE full-width column and the segment keeps its size and WRAPS: with two views
+it is still the single row that block was written for. The overflow test could
+not see the first half of this because it measured the buttons, not the page's
+own width, against a layout viewport that had quietly grown.
+
+## The Overview, the focus, Meeting Rhythms and printing (2 Dec 2026)
+
+Carlos built a 2027 roadmap of his own as a static page (`mosaic.org/2027roadmap`
+— note the address redirects to a Netlify subdomain that CHANGES on each
+deploy, so the link is the only stable thing about it). Hannita, 2 Dec: "this
+is the design that my boss wanted... I'm curious if we can have this version
+available as well? And then having the option to download and print this as
+well. And I think there's things on here that we don't have in the other one."
+Four things came from it, and all four read the SAME cards the Roadmap draws —
+none of them is a second source.
+
+- **Overview is a fourth view** (Roadmap · Overview · Month · List): the
+  period's months side by side, the categories down the page. No day columns,
+  no drag, no zoom — that is the point. The day grid answers "when"; this one
+  fits a screen and a sheet of paper. `overviewBody()` calls `rmCards()` and
+  `rmRow()` like everything else, and it rides on the Roadmap's own permission
+  because it is the same rows read the other way up.
+- **The month's FOCUS is a header, not a row.** We had a Focus row on 1 Dec and
+  took it out the same afternoon, because nothing on calendar@mosaic.org filled
+  it and it sat blank above everything that mattered. Beside the month name it
+  works, and it needs no new table: an entry named **"Focus: Culture"** on the
+  shared calendar is the whole mechanism (`RM_FOCUS`, `focusFor()`). A focus is
+  **dropped from the bars** in `rmCards()` — otherwise it draws a one-day chip
+  in Mosaic LA as well as heading its month.
+- **Meeting Rhythms is a tenth row** (`RM_MEET`, Carlos's dark grey): the
+  Executive Meeting, Campus Leads, Creative Leads, NYC Team Leads and the
+  huddle, which were landing in Mosaic LA or being dropped as staff noise. It
+  is in `RM_NAMED`, and `RM_MEET` is checked BEFORE the MSC, ERM, Arena and
+  campus rules on purpose — "NYC Team Leads" has New York in it and "Executive
+  Meeting · ERM · ACM" has Erwin in it, and neither is New York's work or a
+  trip. **"Team Night" is deliberately not in it**: that is a gathering, and
+  Hannita filed the January one under MSC.
+  **A RHYTHM IS ONE ENTRY A MONTH, NOT ONE A WEEK.** The Executive Meeting is
+  twelve Outlook entries a quarter and the huddle is thirteen; one bar per
+  occurrence buries every other row, which is the Sunday Gathering problem by
+  another name. The Overview collapses them per month and prints the cadence
+  underneath ("Weekly", "Every other week"), worked out from the median gap.
+- **Print / PDF sits beside the views**, not in the Roadmap's own toolbar,
+  because the Overview is the view somebody actually prints. It is
+  `window.print()` — the browser's own dialog, which is also where "Save as
+  PDF" lives, so one button is both things she asked for. The print rules are
+  landscape, every control hidden, the scrollers told to be as tall as their
+  contents, and **`print-color-adjust:exact` on every coloured thing**: a
+  roadmap printed in greyscale says nothing, because the colour IS the
+  category. 🐛 That bullet was not true as written — the property was on five
+  named elements, and the colour key's swatches and the Overview's section bar
+  descend from none of them, so a printout kept its coloured bars and lost the
+  legend that decodes them. It is on `body`, which is what "every" means.
+
+### What the self-review of that commit found (3 Dec)
+
+Codex was out of review credits, so the pass was ours — see CLAUDE.md in
+mosaic-mcp-connectors for the method. Nine findings, every one reproduced on
+the real page, and the pattern in them is worth more than the list: **the
+Overview is a second VIEW of the same cards, so every rule written for the
+Roadmap had to be asked about it too.** Six of the nine were a gate reading
+`S.view==='roadmap'` by name where it meant "a roadmap view".
+
+- 🐛 **A NAMED ROW IS EXEMPT FROM THE LANE TEST — `meetings` HAD TO BE EXEMPT
+  FROM THE TITLE TEST TOO.** `RM_STAFF` matches `huddle` and `staff meeting`
+  by TITLE, and that half of `rmIsStaff` fires before the `RM_NAMED` lane
+  exemption — so the Team Huddle (thirteen entries a quarter) and the Staff
+  Meeting, the two rhythms `RM_MEET` was written to rescue, were dropped as
+  noise on both views while the section above described them as drawn. The
+  exemption is that ONE row, not `RM_NAMED` at large: widening it would
+  un-hide "Erwin PTO", which `rmRow` files under `erm`, and that is the staff
+  noise a trip may not gather. The test was green through it because it asked
+  about "Campus Leads Meeting" — the one `RM_MEET` title that does not also
+  match `RM_STAFF`. Right property, wrong input.
+- 🐛 **A card opened from the Overview must merge the way the Overview
+  merged** — the 2 Dec rule, one view along. `rmViewOn()` is the one question
+  `cardMerge()` and `tripBox()` both ask now. Without it the Overview drew one
+  chip for "Team Night?" and "Mosaic Team Night" and then a card saying it
+  lives on one calendar, with a `+` offering to add it to the other, where it
+  already was — a third copy of the thing the merge exists to consolidate.
+- 🐛 **A trip opened from the Overview lost everything it swallowed.** Same
+  gate, and `tripBox`'s own comment states the rule it was breaking: a detail
+  that is neither on the bar nor on the card has been deleted as far as
+  anybody reading can tell.
+- 🐛 **A run reads its day against the COLUMN it is drawn in.** `cellOf`
+  repeats a run in every month it touches and `day()` read the card's own
+  start date, so Jesus 2027 printed "03 →" in February and March, and Winter
+  Camp (26 Feb – 4 Mar) printed "26 →" in MARCH — a start three weeks after it
+  ended. An arrow now points back when the run began earlier and forward when
+  it runs past the month's end.
+- 🐛 **A filtered Overview says so, and can be undone.** It obeys `S.rmRow`
+  and `S.rmHideRows` — clicking a row on the Roadmap sets the first — and drew
+  no colour key, no All rows, no chip, and a footer counting only what
+  survived. Every control lived in `.rm-bar`, which the Overview does not
+  render. `rmKeyHtml()` is the one key both views draw, and the Filter panel's
+  Roadmap rows row is open to both. "A row that quietly disappears reads as
+  'this is everything'" is this file's own rule and the Overview was breaking
+  it on both filters at once.
+- 🐛 **A cadence is a fact about the RHYTHM, so it is read over the whole
+  period.** Computed inside one month it was wrong in both directions: a
+  MONTHLY rhythm has one entry a month, so it printed nothing and three Campus
+  Leads read as three unexplained one-offs; and two meetings on the 2nd and
+  28th of one February are a 26-day gap, so two meetings in a month were
+  labelled "Monthly". **And the collapse now says how many it collapsed** —
+  one chip stands for the month, so the count is what stops the label telling
+  a story the dates do not support. (`ovCount` was computed and never printed.)
+- 🐛 **The sticky month band only sticks if its box scrolls.** `overflow-x:auto`
+  makes `overflow-y` compute to `auto`, so `.ov-wrap` IS the scrollport — and
+  with no height it never scrolled, so the band scrolled off with the page
+  exactly as a static header would. The same clipping-chain trap this file
+  records for `.rm-ev>span`. The print rules already override `max-height`.
+- 🐛 **The focus DROP and the focus USE must ask the same question.**
+  `focusFor()` requires `e.cal`; `rmCards()`'s drop did not, so a planning-board
+  item named "Focus: …" was taken off both views and then headed no month.
+- `RM_WHAT` had no `meetings` entry, so the one new and least
+  self-explanatory row was the only one of the ten with no hover text.
+
+What was deliberately NOT copied from Carlos's page: it is a static file with
+every event typed into a JavaScript array, and it stops at April. Ours stays
+live against Outlook, which is the thing worth keeping.
+
+**Still open:** his page has LA speakers confirmed through April, written as
+shorthand — ERM, Carlos, Andy, David, "DC or Andy", Eric Johnson. ERM and
+Carlos are safe to expand; Andy, David and DC are not, and guessing a speaker
+onto a Sunday is the kind of wrong nobody re-checks. They go on the planning
+board's `speaker` field once somebody says who they are, and then the LA
+Speakers row, the Monday digest and the "no speaker yet" flags all follow from
+the one change.
+
 ## Somebody already decided this — ask before undoing it
 
 Several people work on these apps, through several separate Claude sessions
@@ -746,3 +1228,50 @@ thorough check than actually happened.
   A module-level set that a function both clears and reads cannot be
   re-entered; `RM_TRIP_OF` is filled where the bars are built and only read
   from the card.
+
+- **A copy's name does not always start the same way** (Hannita, 1 Dec: "I
+  still see tonight in both Irwin Calendar row and the Mosaic LA row...
+  consolidate that in the roadmap to only show in the Mosaic LA row"; and
+  "it should just be 1 El Salvador trip, because they're all saying the same
+  thing"). `rmTitleLink` anchored the shorter name to the FRONT of the longer
+  one, so "Team Night" never joined "Mosaic Team Night" — the word they share
+  is at the end. It now matches anywhere, with a HIGHER FLOOR off the front:
+  3 characters at the start (unchanged, so nothing that merged stops), 8
+  inside, because loosening the anchor without that is how "nyc" would reach
+  "Mosaic NYC Launch".
+  A third case has no shared name at all: "El Salvador — Erwin and Kim" and
+  "El Salvador with Compassion" share only an OPENING. Three things together
+  make that safe — the same start AND end, BOTH multi-day, and eight
+  characters of shared opening ending on a word boundary. The multi-day test
+  is the one that matters: without it "Arena Call Business Focus" and "Arena
+  Call Ministry Focus" share ten characters on one day and are two different
+  calls. The test asserts all three guards, not just the merges.
+- **Duplicate entries on ONE calendar are a DATA fix, not a code one.**
+  `mergeCards` deliberately leaves same-calendar duplicates alone, so three
+  Team Night entries and two El Salvador entries could never be merged by a
+  rule. Consolidated on the calendar 1 Dec: the extra Team Night and the
+  extra El Salvador row were deleted and their detail folded into the entry
+  that stayed, including that the El Salvador trip is with Compassion.
+- **A trip's parts may be multi-day, as long as they are SHORTER.** The rule
+  first said ONE DAY, which was too blunt: "Studio Church Greensville, SC"
+  runs 16–17 Jan inside the South Carolina trip of 15–18, and a two-day
+  speaking engagement in the middle of a four-day trip is what a trip is made
+  of (Hannita, 1 Dec). What still holds is STRICTLY shorter, so two
+  overlapping runs of equal length can never swallow each other.
+- 🐛 **`b-day` is a way of writing birthday.** `b'?day` matched "bday" and
+  "b'day" and not the hyphen, so "David Arcos' b-day" was not staff noise and
+  a staff birthday sat in ERM Travel. A named row is exempt from the lane
+  test, so the title is the only thing that can catch it.
+- **FIVE personal dates stay, and only five** (Hannita, 1 Dec): Erwin's,
+  Kim's, Mariah's and Aaron's birthdays, and the Erwin & Kim anniversary.
+  This AMENDS her earlier "Roadmap does not need the birthday" from the same
+  day — the rest still go, and Erwin's calendar carries dozens of them
+  (Duffy, Chad, Tom Corley, Paulo Lima, Sean Kelly, Sarah Naska, Jamar).
+  `RM_PERSONAL` needs BOTH a name and a birthday word, so "Mariah's wedding
+  anniversary - 2016" is not caught: she asked for Mariah's BIRTHDAY. They
+  land in **Other**, never ERM Travel — "Erwin & Kim's Anniversary" has his
+  name in it and would otherwise read as a trip.
+- **The period list reaches backwards too** (Hannita, 1 Dec: "in case they
+  want to compare something in 2026, they can go back"). It only counted
+  forward from the current quarter. The DEFAULT is untouched: `defaultRange()`
+  still opens on Q1 2027.

@@ -423,6 +423,59 @@ Deno.serve(async (req) => {
       return json(200, { ok: true, event: shape(after, cal as "mosaic" | "erwin") });
     }
 
+    // EDIT THE TITLE OR THE DESCRIPTION (Hannita, 2 Dec: "I want to be able to
+    // double click something and edit or click the pencil next to the title or
+    // section and edit that description or title").
+    //
+    // DATES ARE NOT TOUCHED HERE, and nor is anything else: a drag moves an
+    // event, this renames it. Keeping them apart means an edit cannot quietly
+    // shift a date and a drag cannot quietly rename.
+    //
+    // THE "?" IS THE RECORD OF A PROPOSED DATE, so an edit must carry it
+    // across. Somebody retyping a title is not approving it — if the event was
+    // pending it stays pending, whatever they typed, and the only thing that
+    // takes the "?" off is Approve.
+    if (action === "update") {
+      const id = String(body.id || "");
+      const cal = String(body.cal || "mosaic");
+      if (!id) return json(400, { error: "id is required" });
+      if (cal !== "mosaic" && cal !== "erwin") return json(400, { error: "Unknown calendar" });
+      if (cal === "erwin" && !rights.see_erwin) return json(403, { error: "You can't change Erwin's calendar." });
+      const hasTitle = typeof body.title === "string";
+      const hasBody = typeof body.notes === "string";
+      if (!hasTitle && !hasBody) return json(400, { error: "Nothing to change." });
+      const box = cal === "erwin" ? ERWIN : MAILBOX;
+      const src = await fetch(evAt(box, id) + "?$select=subject,sensitivity,type", { headers: H });
+      if (!src.ok) return json(502, { error: `Couldn't read that event (${src.status}): ${(await src.text()).slice(0, 200)}` });
+      const ev = await src.json();
+      if (cal === "erwin" && (ev.sensitivity === "private" || ev.sensitivity === "confidential"))
+        return json(403, { error: "That entry is private on Erwin's calendar, so it isn't edited from here." });
+      const patch: Record<string, unknown> = {};
+      if (hasTitle) {
+        let t = String(body.title).trim().replace(/\s+/g, " ").slice(0, 255);
+        if (!t) return json(400, { error: "A title can't be empty." });
+        // carry the proposed mark across, and never add one that was not there
+        const wasPending = /\?/.test(String(ev.subject || ""));
+        const typedPending = /\?/.test(t);
+        if (wasPending && !typedPending) t += "?";
+        // 🐛 EVERY question mark, not only a trailing one. isPending() reads
+        // ANY "?" in a title as a proposed date, so renaming an approved
+        // event to "FAQ: Who? What" would have turned it back into a proposal
+        // while the edit was explicitly meant to leave that alone. Codex,
+        // 2 Dec. The "?" is this calendar's mark for "not settled", so a
+        // title that is not proposed cannot carry one anywhere in it.
+        if (!wasPending && typedPending) t = t.replace(/\?/g, "").replace(/\s{2,}/g, " ").trim() || String(ev.subject || "");
+        patch.subject = t;
+      }
+      if (hasBody) patch.body = { contentType: "text", content: String(body.notes).slice(0, 10000) };
+      const res = await fetch(evAt(box, id), { method: "PATCH", headers: H, body: JSON.stringify(patch) });
+      if (!res.ok) return json(502, { error: `Outlook refused the edit (${res.status}): ${(await res.text()).slice(0, 200)}` });
+      // Read back what Outlook actually stored, never echo what was asked for.
+      const after = await res.json();
+      console.log("edited", user.email, JSON.stringify({ cal, fields: Object.keys(patch) }));
+      return json(200, { ok: true, event: shape(after, cal as "mosaic" | "erwin") });
+    }
+
     return json(400, { error: "Unknown action" });
   } catch (e) {
     return json(500, { error: String((e as Error)?.message || e) });
