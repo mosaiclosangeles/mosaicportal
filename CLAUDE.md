@@ -1275,3 +1275,33 @@ thorough check than actually happened.
   want to compare something in 2026, they can go back"). It only counted
   forward from the current quarter. The DEFAULT is untouched: `defaultRange()`
   still opens on Q1 2027.
+
+## When something breaks, it is reported in #ai-troubleshooting
+
+Paola, 16 Dec 2026: every Mosaic agent and scheduled job reports its own problems in one place,
+**#ai-troubleshooting** (`C0CTAD9SKD0`, private: Paola, Hannita and the Slack apps), so the two of
+them can fix it, and nobody else is alerted. This holds for anything in this repo that runs on its
+own or answers people (an edge function, a cron job, a Worker, a Slack bot), including one built
+from now on. The full rule is in mosaic-mcp-connectors' CLAUDE.md ("Every agent reports a problem
+the same way"). In short:
+
+- **Report through Tiff (Troubleshooting).** Its connector is
+  `https://iknjgrltglwupxjtegfh.supabase.co/functions/v1/ai-troubleshooting/mcp`, called with
+  `AI_TROUBLESHOOTING_TOKEN` as the Bearer token. That token is a secret on the service, never in a
+  file or a message.
+  - `report_break` when the agent's own work fails, doesn't run, or stops partway: what broke, what
+    it found, who it affects. The alert goes up with a fix link; the same problem again that day
+    is a line in its thread, not a second alert.
+  - `report_cant_do` when somebody asks it for something it can't do: answer the person with what
+    that tool returns, word for word.
+  - A Supabase edge function in the Mosaic Metrics project may instead write its error to a log
+    table Tiff (Troubleshooting) already reads (`ai_troubleshooting_app_errors()`); add a new table
+    there in the same pull request, or nothing will ever read it.
+  - A new agent that posts as its own Slack app builds its alerts from mosaic-mcp-connectors'
+    `packages/agent-alerts`, never a fresh copy of the logic.
+- **Name the agent** in what it reports ("Kids Roster: …"). Never a name, phone, email or child's
+  detail: the fix link travels in a URL.
+- **Only what affected, or might affect, someone.** A quiet run is logged, not posted.
+- **Not by DM to a person.** A team's own channel only where its owner chose that; say so.
+- Say in the pull request how the agent reports, and add a line to Tiff (Troubleshooting)'s canvas
+  (`F0CTMCT27UJ`) change log.
